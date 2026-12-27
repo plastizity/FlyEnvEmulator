@@ -1,0 +1,772 @@
+/* In-flight instruments: matte acrylic, retained night contrast, no image/font downloads. */
+#fh-shell {
+  --fh-cream: #edf3df; --fh-dim: #a3bcb0; --fh-line: rgba(202,228,210,.31);
+  --fh-dark: #0a191c; --fh-amber:#ffc788; --fh-orange:#fbad68;
+  --fh-mono: ui-monospace, "SFMono-Regular", Consolas, "Liberation Mono", monospace;
+  position:fixed;inset:0;z-index:10;pointer-events:none;color:var(--fh-cream);
+  font:14px/1.45 system-ui,-apple-system,"Segoe UI","PingFang SC","Microsoft YaHei",sans-serif;
+  -webkit-tap-highlight-color:transparent; text-shadow:none;
+}
+#fh-shell *,#fh-shell *::before,#fh-shell *::after{box-sizing:border-box}
+#fh-shell [hidden]{display:none!important}
+#fh-shell :is(h1,h2,b,strong){line-height:1.1}
+#fh-shell button,#fh-shell select{font:inherit;color:inherit;pointer-events:auto;cursor:pointer}
+#fh-shell button{background:none;border:0;padding:0;touch-action:manipulation}
+#fh-shell :focus-visible{outline:2px solid var(--fh-amber);outline-offset:3px}
+#fh-shell button:active{transform:translateY(1px)}
+#fh-shell .fh-flight{position:absolute;inset:0;pointer-events:none;user-select:none}
+#fh-shell:not([data-state="flying"]) .fh-flight{visibility:hidden}
+#fh-shell .fh-modal{position:absolute;inset:0;pointer-events:auto;overflow-x:hidden;overflow-y:auto;overscroll-behavior:contain;scroll-padding-block:16px;-webkit-overflow-scrolling:touch}
+#fh-shell .fh-welcome{
+  display:grid;align-items:center;
+  background:linear-gradient(90deg,rgba(5,19,24,.97) 0%,rgba(6,21,25,.91) 23%,rgba(9,25,29,.73) 38%,rgba(8,22,25,.22) 59%,transparent 80%),
+    linear-gradient(0deg,rgba(6,18,24,.55),transparent 25%,transparent 88%,rgba(6,18,24,.13));
+  padding:clamp(20px,5vh,56px) clamp(22px,6.2vw,100px) max(22px,env(safe-area-inset-bottom));
+}
+#fh-shell .fh-launch{position:relative;width:min(480px,45vw);align-self:center}
+#fh-shell .fh-kicker{display:flex;align-items:center;gap:11px;color:#d4e5d7;font:bold 10px/1 var(--fh-mono);letter-spacing:.19em}
+#fh-shell .fh-kicker>i{width:28px;height:2px;background:var(--fh-orange);position:relative}
+#fh-shell .fh-kicker>i::before{content:"";position:absolute;left:0;top:-4px;width:12px;height:2px;background:var(--fh-orange)}
+#fh-shell .fh-kicker>span{color:#84a197}
+#fh-shell .fh-route{margin:clamp(23px,5vh,60px) 0 11px;display:flex;align-items:center;gap:8px;font:600 11px/1.2 var(--fh-mono);letter-spacing:.08em;color:#e1b888}
+#fh-shell .fh-route>b{font:600 9px/1 var(--fh-mono);color:#efca96;border:1px solid #967956;padding:2px 4px}
+#fh-shell .fh-route>span{letter-spacing:.15em;margin-left:4px;color:#b6c9ba;font-size:10px}
+#fh-shell .fh-launch h1{margin:0;color:#f8f7e8;font-weight:800;font-size:clamp(48px,6.8vw,100px);letter-spacing:.035em}
+#fh-shell .fh-launch h1 span{margin-top:12px;display:block;font-size:clamp(18px,2.1vw,29px);letter-spacing:.18em;font-weight:500;color:#dbe7da}
+#fh-shell .fh-story{margin:18px 0 0;color:#c2d4c9;line-height:1.75;max-width:31em;font-size:clamp(13px,1vw,16px)}
+#fh-shell .fh-specs{display:flex;gap:18px;flex-wrap:wrap;margin:19px 0 26px;font-size:12px;color:#d9e5d9}
+#fh-shell .fh-specs i{font:700 9px/1 var(--fh-mono);font-style:normal;margin-right:4px;color:var(--fh-orange)}
+#fh-shell .fh-before-list{border-top:1px solid var(--fh-line);padding-top:12px;display:flex;justify-content:space-between;align-items:center;gap:10px}
+#fh-shell .fh-before-list>b{font-size:13px;letter-spacing:.05em;font-weight:650}
+#fh-shell .fh-before-list label{font-size:10px;color:var(--fh-dim)}
+#fh-shell .fh-layout{font:600 10px/1.25 var(--fh-mono);border:1px solid var(--fh-line);border-radius:3px;background:#17292a;padding:4px 6px;color:#deebd9}
+#fh-shell .fh-keys{padding:0;list-style:none;display:grid;grid-template-columns:1fr 1fr;gap:7px 20px;margin:12px 0 0;font-size:11px;color:#d2dfd3}
+#fh-shell .fh-keys li{display:flex;gap:5px;justify-content:space-between;align-items:center;min-width:0;line-height:1.4}
+#fh-shell .fh-keys li>b{font-weight:500;white-space:nowrap;color:#a7c2b3;font-size:11px}
+#fh-shell .fh-keys li>span{white-space:nowrap;text-align:right}
+#fh-shell kbd{display:inline-block;text-align:center;min-width:15px;font:600 10px/15px var(--fh-mono);border:1px solid rgba(208,225,208,.32);border-radius:3px;padding:0 3px;background:rgba(180,207,194,.06);color:#e6efd9}
+#fh-shell kbd+kbd{margin-left:3px}
+#fh-shell .fh-launch-foot{display:flex;align-items:center;gap:16px;margin-top:23px}
+#fh-shell .fh-launch-foot>small{font-size:11px;color:#b1c4b9}
+#fh-shell .fh-primary{display:inline-flex;justify-content:space-between;align-items:center;gap:30px;background:#ffca8b;color:#1e251d;padding:11px 19px 11px 21px;min-height:44px;border-radius:4px;line-height:1.2;font-weight:750;letter-spacing:.1em;box-shadow:0 3px 20px #09130d4d}
+#fh-shell .fh-primary:hover{background:#ffe0b4}
+#fh-shell .fh-primary>span{font:600 18px/1 var(--fh-mono)}
+#fh-shell .fh-intro-deco{position:absolute;right:4vw;bottom:4vh;color:rgba(239,244,220,.65);display:flex;align-items:center;gap:9px;text-shadow:0 1px 4px #051017}
+#fh-shell .fh-intro-deco span{font:600 10px/1 var(--fh-mono);letter-spacing:.14em}
+#fh-shell .fh-intro-deco b{font-weight:400;font-size:26px}
+#fh-shell .fh-shade{display:flex;align-items:center;justify-content:center;background:rgba(6,15,19,.62);padding:max(16px,env(safe-area-inset-top)) 16px max(16px,env(safe-area-inset-bottom))}
+#fh-shell .fh-dialog{width:min(100%,490px);background:linear-gradient(143deg,#172b2d,#102023 80%);border:1px solid #70877a;border-top:3px solid var(--fh-orange);border-radius:7px;box-shadow:0 25px 60px #030b0b77;padding:26px;color:var(--fh-cream);margin:auto}
+#fh-shell .fh-dialog .fh-route{margin:0 0 10px}
+#fh-shell .fh-dialog h2{margin:0 0 22px;font-size:31px;letter-spacing:.04em}
+#fh-shell .fh-settings{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:7px;margin:20px 0 12px}
+#fh-shell .fh-settings button{background:#223b39;border:1px solid #547169;border-radius:3px;padding:9px 10px;text-align:left;display:flex;align-items:center;justify-content:space-between;gap:5px}
+#fh-shell .fh-settings button:hover,#fh-shell .fh-actions button:hover{background:#304b45}
+#fh-shell .fh-settings button span{font-size:11px;color:#c1d3c5}
+#fh-shell .fh-settings button b{font:650 12px var(--fh-mono);color:var(--fh-amber)}
+#fh-shell .fh-note{margin:0 0 17px;color:#a6bbb0;font-size:12px;line-height:1.65}
+#fh-shell .fh-crash .fh-kicker{margin-bottom:27px;color:#ffbb95}
+#fh-shell .fh-crash-log{display:grid;grid-template-columns:75px 1fr;gap:8px;margin:20px 0 24px;padding:13px 0;border-block:1px solid var(--fh-line);font:12px/1.4 var(--fh-mono)}
+#fh-shell .fh-crash-log span{color:var(--fh-dim)}
+#fh-shell .fh-top{position:absolute;left:max(18px,env(safe-area-inset-left));right:max(18px,env(safe-area-inset-right));top:max(15px,env(safe-area-inset-top));display:flex;align-items:center;gap:10px}
+#fh-shell .fh-badge,#fh-shell .fh-status,#fh-shell .fh-actions{display:flex;align-items:center;background:rgba(12,28,30,.85);border:1px solid #a9c5b34d;box-shadow:0 2px 12px #0611162e;border-radius:5px}
+#fh-shell .fh-badge{gap:9px;padding:5px 12px 5px 6px;line-height:1}
+#fh-shell .fh-badge i{width:31px;height:31px;display:block;color:var(--fh-amber)}
+#fh-shell .fh-badge i svg{width:100%;height:100%}
+#fh-shell .fh-badge b{display:block;font:800 12px/1.25 var(--fh-mono);letter-spacing:.14em}
+#fh-shell .fh-badge small{display:block;margin-top:2px;font:500 8px/1 var(--fh-mono);color:#b5cabd;letter-spacing:.1em}
+#fh-shell .fh-status{gap:7px;padding:5px 9px;color:#cbe3cb;font:650 10px/1.25 system-ui}
+#fh-shell .fh-status i{background:#a9e3aa;border-radius:50%;width:5px;height:5px}
+#fh-shell[data-assist="true"] .fh-status{color:#ffe1ae}
+#fh-shell[data-assist="true"] .fh-status i{background:var(--fh-orange)}
+#fh-shell .fh-actions{margin-left:auto;gap:0;padding:0 2px;pointer-events:auto}
+#fh-shell .fh-actions button{color:var(--fh-cream);display:flex;align-items:center;gap:5px;font-size:11px;font-weight:600;min-height:37px;padding:6px 12px;line-height:1}
+#fh-shell .fh-actions button+button{border-left:1px solid #acc9b43d}
+#fh-shell .fh-action-glyph{font:600 18px/1 var(--fh-mono);color:var(--fh-amber)}
+#fh-shell .fh-compass{position:absolute;left:50%;top:max(15px,env(safe-area-inset-top));transform:translateX(-50%);width:min(250px,25vw);height:51px;display:flex;flex-direction:column;align-items:center;color:#f1f7df;text-shadow:0 1px 4px #081c28,0 0 9px #091c25}
+#fh-shell .fh-compass>span{font:600 8px/1 var(--fh-mono);letter-spacing:.18em}
+#fh-shell .fh-compass>b{font:700 20px/1.15 var(--fh-mono);letter-spacing:.055em}
+#fh-shell .fh-compass>i{border-left:4px solid transparent;border-right:4px solid transparent;border-bottom:5px solid var(--fh-amber);margin-top:-2px;filter:drop-shadow(0 0 2px #061b23)}
+#fh-shell .fh-compass canvas{width:100%;height:24px;filter:drop-shadow(0 1px 2px #091c24)}
+#fh-shell .fh-alert{position:absolute;top:83px;left:50%;transform:translateX(-50%);border-radius:4px;padding:5px 14px;font:600 12px/1.5 system-ui;background:#182a28ed;border:1px solid #c4d5bb8c;white-space:nowrap}
+#fh-shell .fh-alert[data-stall="true"]{background:#3a2318ed;color:#ffcea2;border-color:#edaa70}
+#fh-shell .fh-reticle{position:absolute;left:50%;top:50%;width:18px;height:12px;transform:translate(-50%,-50%);opacity:.48;filter:drop-shadow(0 1px 1px #193031)}
+#fh-shell .fh-reticle i,#fh-shell .fh-reticle b{position:absolute;top:5px;height:1px;width:5px;background:#e2ead2}
+#fh-shell .fh-reticle i{left:0}#fh-shell .fh-reticle b{right:0}
+#fh-shell .fh-pfd,#fh-shell .fh-nav{position:absolute;bottom:max(17px,env(safe-area-inset-bottom));background:linear-gradient(125deg,rgba(13,30,31,.93),rgba(8,21,24,.88));border:1px solid rgba(178,206,184,.43);border-radius:6px;box-shadow:0 4px 20px rgba(4,14,18,.22)}
+#fh-shell .fh-instrument-label{display:flex;justify-content:space-between;align-items:center;padding:0 0 7px;margin-bottom:7px;border-bottom:1px solid var(--fh-line)}
+#fh-shell .fh-instrument-label span{font:600 9px/1 var(--fh-mono);letter-spacing:.11em;color:#d3cca4}
+#fh-shell .fh-instrument-label b{font:600 9px/1 system-ui;letter-spacing:.12em;color:#d6e4d6}
+#fh-shell .fh-pfd{left:max(18px,env(safe-area-inset-left));width:355px;padding:11px 12px 9px}
+#fh-shell .fh-pfd-row{display:flex;align-items:center;gap:13px}
+#fh-shell .fh-attitude{flex:none;width:88px;text-align:center;display:flex;flex-direction:column;align-items:center}
+#fh-shell .fh-attitude canvas{width:88px;height:88px}
+#fh-shell .fh-attitude small{color:#9eb5a9;letter-spacing:.18em;font:600 7px/1 var(--fh-mono);margin-top:-2px}
+#fh-shell .fh-readings{flex:1;min-width:0;display:grid;grid-template-columns:.94fr 1.18fr;gap:8px 15px}
+#fh-shell .fh-metric{display:grid;grid-template-columns:1fr;align-items:end;white-space:nowrap}
+#fh-shell .fh-metric>span{font:550 10px/1.15 system-ui;color:#b5cdbd}
+#fh-shell .fh-metric>strong{font:650 19px/1.2 var(--fh-mono);letter-spacing:-.04em;color:#edf6df;font-variant-numeric:tabular-nums}
+#fh-shell .fh-metric>small{font:550 8px/1 var(--fh-mono);color:#a0b6ab;letter-spacing:.055em}
+#fh-shell .fh-throttle{display:flex;gap:8px;align-items:center;border-top:1px solid var(--fh-line);margin-top:8px;padding-top:7px;font:600 10px/1 var(--fh-mono);color:var(--fh-amber)}
+#fh-shell .fh-throttle>i{flex:1;height:4px;display:block;border-radius:2px;background:#425752;overflow:hidden}
+#fh-shell .fh-throttle>i>b{display:block;height:100%;background:#e9b77f;width:0}
+#fh-shell .fh-throttle>em{font:600 9px/1 var(--fh-mono);color:#c1d4c3;font-style:normal}
+#fh-shell .fh-nav{right:max(18px,env(safe-area-inset-right));width:181px;padding:9px 10px}
+#fh-shell .fh-nav canvas{width:100%;height:auto;aspect-ratio:2/1;display:block;border:1px solid #92ac9055;border-radius:1px}
+#fh-shell .fh-coords{display:flex;justify-content:space-between;gap:3px;margin-top:7px}
+#fh-shell .fh-coords>b{font:600 10px/1 var(--fh-mono);color:#d0deca}
+#fh-shell .fh-touch{display:none}
+@media (max-width:800px){
+ #fh-shell .fh-launch{width:min(448px,68vw)}
+ #fh-shell .fh-welcome{background:linear-gradient(90deg,#09191deb 0%,#0b1e22dc 38%,#0b1e2288 68%,#0b1e2222 100%)}
+ #fh-shell .fh-keys{gap:6px 12px}
+ #fh-shell .fh-compass{width:125px}
+ #fh-shell .fh-pfd{width:318px}
+ #fh-shell .fh-attitude,#fh-shell .fh-attitude canvas{width:72px}
+ #fh-shell .fh-attitude canvas{height:72px}
+ #fh-shell .fh-nav{width:148px}
+}
+@media (max-width:600px),(any-pointer:coarse) and (max-height:590px){
+ #fh-shell .fh-top{top:max(8px,env(safe-area-inset-top));left:max(8px,env(safe-area-inset-left));right:max(8px,env(safe-area-inset-right));gap:5px}
+ #fh-shell .fh-badge{padding:4px 7px 4px 4px;gap:4px;height:32px}
+ #fh-shell .fh-badge i{width:22px;height:22px}
+ #fh-shell .fh-badge b{font-size:9px}
+ #fh-shell .fh-badge small{font-size:7px}
+ #fh-shell .fh-status{font-size:9px;padding:4px 5px;gap:4px}
+ #fh-shell .fh-actions button{padding:5px 7px;font-size:10px;min-height:32px}
+ #fh-shell .fh-action-glyph{font-size:16px}
+ #fh-shell .fh-compass{width:78px;top:max(8px,env(safe-area-inset-top));height:38px}
+ #fh-shell .fh-compass>span{font-size:7px}
+ #fh-shell .fh-compass>b{font-size:15px}
+ #fh-shell .fh-compass canvas{height:11px}
+ #fh-shell .fh-compass>i{border-width:0 3px 4px}
+ #fh-shell .fh-pfd,#fh-shell .fh-nav{top:calc(max(8px,env(safe-area-inset-top)) + 40px);bottom:auto}
+ #fh-shell .fh-pfd{left:max(8px,env(safe-area-inset-left));width:min(62vw,270px);padding:5px 6px}
+ #fh-shell .fh-instrument-label{padding-bottom:3px;margin-bottom:4px}
+ #fh-shell .fh-instrument-label span,#fh-shell .fh-instrument-label b{font-size:7px}
+ #fh-shell .fh-pfd-row{gap:5px}
+ #fh-shell .fh-attitude,#fh-shell .fh-attitude canvas{width:49px}
+ #fh-shell .fh-attitude canvas{height:49px}
+ #fh-shell .fh-attitude small{font-size:5.5px}
+ #fh-shell .fh-readings{gap:3px 5px}
+ #fh-shell .fh-metric>span{font-size:8px}
+ #fh-shell .fh-metric>strong{font-size:clamp(11px,3.1vw,15px)}
+ #fh-shell .fh-metric>small{font-size:6px}
+ #fh-shell .fh-throttle{margin-top:4px;padding-top:3px;gap:4px;font-size:8px}
+ #fh-shell .fh-throttle>em{font-size:7px}
+ #fh-shell .fh-nav{right:max(8px,env(safe-area-inset-right));width:min(31vw,141px);padding:5px 6px}
+ #fh-shell .fh-coords{margin-top:4px}
+ #fh-shell .fh-coords>b{font-size:clamp(7px,2vw,9px)}
+ #fh-shell .fh-alert{top:calc(max(8px,env(safe-area-inset-top)) + 151px);font-size:10px}
+}
+@media (max-width:600px) {
+ #fh-shell .fh-welcome{align-items:center;padding:20px max(20px,env(safe-area-inset-left)) max(20px,env(safe-area-inset-bottom));background:linear-gradient(90deg,#081a20dc,#091c20c9 64%,#091b20a1),linear-gradient(0deg,#0820279c,transparent)}
+ #fh-shell .fh-launch{width:100%;max-width:440px;margin:auto}
+ #fh-shell .fh-route{margin-top:clamp(18px,4.5vh,34px)}
+ #fh-shell .fh-launch h1{font-size:clamp(48px,12vw,62px)}
+ #fh-shell .fh-launch h1 span{font-size:18px;margin-top:7px}
+ #fh-shell .fh-story{font-size:12px;margin-top:12px}
+ #fh-shell .fh-specs{margin:13px 0 18px;gap:12px;font-size:10px}
+ #fh-shell .fh-launch-foot{margin-top:18px}
+ #fh-shell .fh-intro-deco{display:none}
+ #fh-shell .fh-dialog{padding:18px}
+ #fh-shell .fh-keys{font-size:10px;gap:6px 8px}
+ #fh-shell .fh-keys li>b{font-size:10px}
+}
+@media (max-width:375px){
+ #fh-shell .fh-status{display:none}
+ #fh-shell .fh-pfd{width:62vw}
+ #fh-shell .fh-attitude,#fh-shell .fh-attitude canvas{width:40px}
+ #fh-shell .fh-attitude canvas{height:40px}
+ #fh-shell .fh-keys{grid-template-columns:1fr 1fr;gap:5px 6px}
+ #fh-shell kbd{min-width:12px;padding:0 1px}
+ #fh-shell .fh-keys li{gap:2px}
+}
+@media (max-height:630px) and (min-width:601px){
+ #fh-shell .fh-welcome{padding-block:14px}
+ #fh-shell .fh-launch{width:min(480px,68vw)}
+ #fh-shell .fh-launch .fh-route{margin:12px 0 8px}
+ #fh-shell .fh-launch h1{font-size:45px}
+ #fh-shell .fh-launch h1 span{font-size:16px;margin-top:4px}
+ #fh-shell .fh-launch .fh-story{font-size:12px;margin-top:8px}
+ #fh-shell .fh-specs{margin:8px 0}
+ #fh-shell .fh-before-list{padding-top:6px}
+ #fh-shell .fh-keys{margin-top:6px;gap:4px 14px}
+ #fh-shell .fh-launch-foot{margin-top:9px}
+ #fh-shell .fh-dialog{padding:17px}
+}
+@media (max-height:420px){
+ #fh-shell .fh-shade{padding:6px 10px}
+ #fh-shell .fh-dialog{padding:12px 17px}
+ #fh-shell .fh-dialog h2{font-size:22px;margin:0 0 8px}
+ #fh-shell .fh-settings{margin:9px 0 6px}
+ #fh-shell .fh-note{font-size:10px;margin-bottom:7px}
+ #fh-shell .fh-primary{min-height:36px;padding-block:8px;font-size:12px}
+ #fh-shell .fh-launch h1{font-size:32px}
+ #fh-shell .fh-launch .fh-route{margin:8px 0 4px}
+ #fh-shell .fh-launch h1 span{display:inline-block;font-size:13px;vertical-align:middle;margin:0 0 0 14px}
+ #fh-shell .fh-keys{gap:3px 10px}
+}
+@media (prefers-reduced-motion:reduce) {#fh-shell *{scroll-behavior:auto}}
+
+/* The hangar is part of the flight card, not another screen over the scenery. */
+#fh-shell .fh-launch .fh-route{margin-top:clamp(14px,3vh,32px)}
+#fh-shell .fh-hangar{margin:17px 0 13px;border-block:1px solid var(--fh-line);padding:11px 0 10px;min-width:0}
+#fh-shell .fh-hangar-head,#fh-shell .fh-fleet-name,#fh-shell .fh-switch-row{display:flex;align-items:center;justify-content:space-between;gap:8px}
+#fh-shell .fh-hangar-head>b{font-weight:650;font-size:13px;letter-spacing:.05em}
+#fh-shell .fh-hangar-head small{font:600 9px/1.3 var(--fh-mono);letter-spacing:.09em;color:var(--fh-dim)}
+#fh-shell .fh-hangar-head i{font-style:normal;margin-left:5px;color:var(--fh-amber)}
+#fh-shell .fh-fleet-tabs{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:5px;margin:9px 0}
+#fh-shell .fh-fleet-tabs button{display:flex;align-items:center;justify-content:center;flex-direction:column;gap:3px;min-height:53px;padding:4px;border-radius:4px;border:1px solid #637c715c;background:#122827a3;color:#c2d4c4;font:600 10px/1.3 system-ui;white-space:nowrap}
+#fh-shell .fh-fleet-tabs button svg{width:27px;height:23px;opacity:.77}
+#fh-shell .fh-fleet-tabs button:hover{border-color:#acc8b2;background:#233733}
+#fh-shell .fh-fleet-tabs button[data-selected=true]{color:#ffe1b1;border-color:#e3ae76;background:linear-gradient(144deg,#70553b,#3e4233);box-shadow:inset 0 -2px #ffca8b}
+#fh-shell .fh-fleet-tabs button[data-selected=true] svg{opacity:1}
+#fh-shell .fh-fleet-name{align-items:baseline;flex-wrap:wrap;justify-content:flex-start;gap:3px 8px}
+#fh-shell .fh-fleet-name strong{font-size:16px;color:#f7f5df;line-height:1.35}
+#fh-shell .fh-fleet-name span{font-size:10px;color:#d5bf9d}
+#fh-shell .fh-plane-desc{font-size:11px;line-height:1.55;color:#bdd0c2;margin:4px 0 7px}
+#fh-shell .fh-envelope{display:flex;flex-wrap:wrap;gap:3px 13px;font:500 10px/1.45 system-ui;color:#a8bfb0}
+#fh-shell .fh-envelope b{font:650 12px/1 var(--fh-mono);color:#edf2d8;font-variant-numeric:tabular-nums}
+#fh-shell .fh-envelope i{font-style:normal}
+#fh-shell .fh-switch-row{border-top:1px dashed #69837966;margin-top:9px;padding-top:8px;flex-wrap:wrap}
+#fh-shell .fh-switch-row small{font-size:10px;color:#bac8b8}
+#fh-shell .fh-switch-row button{border:1px solid #c59d6f;border-radius:4px;color:var(--fh-amber);padding:7px 9px;min-height:34px;font:650 11px/1.3 system-ui}
+#fh-shell .fh-switch-row button:hover:not(:disabled){color:#132420;background:#ffcd8d}
+#fh-shell .fh-switch-row button:disabled{border-color:#6c7c68;color:#a6b5a3;cursor:default}
+#fh-shell .fh-guide{font-size:12px;color:#d9e7d8}
+#fh-shell .fh-guide summary{display:list-item;cursor:pointer;pointer-events:auto;padding:5px 1px;min-height:30px;font-weight:650}
+#fh-shell .fh-guide summary::marker{color:var(--fh-amber)}
+#fh-shell .fh-guide summary span{font-size:10px;color:var(--fh-dim);font-weight:500;padding-left:8px}
+#fh-shell .fh-guide .fh-before-list{border:0;padding-top:4px}
+#fh-shell .fh-dialog .fh-hangar{margin:0 0 12px}
+#fh-shell .fh-dialog .fh-guide{margin:3px 0 11px}
+#fh-shell .fh-dialog .fh-settings{margin:12px 0 7px}
+#fh-shell .fh-dialog h2{margin-bottom:14px}
+#fh-shell .fh-launch-foot{margin-top:10px}
+#fh-shell .fh-weather{display:flex;align-items:baseline;gap:6px;margin-top:7px;padding-top:5px;border-top:1px solid var(--fh-line);font:550 10px/1.3 system-ui;color:#d1e1d2}
+#fh-shell .fh-weather span{font:650 9px/1 var(--fh-mono);letter-spacing:.08em;color:var(--fh-amber)}
+#fh-shell .fh-weather b{font-weight:550;line-height:1.3}
+#fh-shell #fh-ab-light{font:700 8px/1 var(--fh-mono);color:var(--fh-amber)}
+#fh-shell #fh-mach{white-space:nowrap}
+#fh-shell #fh-thrust{white-space:nowrap}
+#fh-shell button:disabled:active{transform:none}
+@media (max-width:600px),(any-pointer:coarse) and (max-height:590px){
+ #fh-shell .fh-hangar{margin-block:12px 9px;padding-block:9px}
+ #fh-shell .fh-weather{font-size:8px;gap:4px;margin-top:4px;padding-top:3px}
+ #fh-shell .fh-weather span{font-size:7px}
+ #fh-shell .fh-launch{padding-top:2px}
+ #fh-shell .fh-fleet-tabs{gap:4px}
+ #fh-shell .fh-hangar-head small{font-size:8px}
+ #fh-shell .fh-fleet-name strong{font-size:14px}
+ #fh-shell .fh-fleet-name span{font-size:9px}
+ #fh-shell .fh-switch-row button{min-height:40px}
+}
+@media (max-height:500px){
+ #fh-shell .fh-welcome{align-items:start}
+ #fh-shell .fh-launch{margin-block:0;align-self:start}
+ #fh-shell .fh-hangar{margin-block:8px;padding-block:6px}
+ #fh-shell .fh-fleet-tabs{margin:4px 0;gap:4px}
+ #fh-shell .fh-fleet-tabs button{flex-direction:row;min-height:36px}
+ #fh-shell .fh-fleet-tabs button svg{width:20px;height:19px}
+ #fh-shell .fh-plane-desc{margin:2px 0 4px}
+}
+@media (max-width:360px){#fh-shell .fh-fleet-tabs button{font-size:9px}#fh-shell .fh-envelope{gap:3px 8px}#fh-shell .fh-hangar-head small{letter-spacing:0}}
+
+/* Optional local performance recorder; no layout work in the default flight UI. */
+#fh-shell .fh-perf{position:absolute;right:max(14px,env(safe-area-inset-right));top:76px;z-index:5;max-width:calc(100% - 24px);padding:9px 12px;border:1px solid var(--fh-line);border-radius:6px;color:#d7efe0;background:rgba(8,25,29,.95);pointer-events:auto;text-shadow:none;box-sizing:border-box}
+#fh-shell .fh-perf[hidden]{display:none}
+#fh-shell .fh-perf-head{display:flex;align-items:center;justify-content:space-between;color:var(--fh-amber);font-size:13px;letter-spacing:.04em}
+#fh-shell .fh-perf-head button{border:0;padding:0 8px;font:600 20px/24px system-ui;color:#dcead6;pointer-events:auto}
+#fh-shell .fh-perf pre{margin:4px 0 8px;white-space:pre-wrap;font:500 11px/1.55 var(--fh-mono);font-variant-numeric:tabular-nums}
+#fh-shell .fh-perf .fh-perf-scale{min-height:34px;border:1px solid var(--fh-line);border-radius:4px;padding:3px 8px;text-align:left;font:550 11px/1.4 system-ui;color:#e3eddb;pointer-events:auto}
+@media(max-width:600px){#fh-shell .fh-perf{top:76px;right:8px;padding:7px 9px}#fh-shell .fh-perf pre{font-size:10px}}
+@media(max-height:510px){#fh-shell .fh-perf{top:42px;max-height:calc(100vh - 68px);overflow:auto}}
+#fh-shell .fh-modal{z-index:10}
+@media(any-pointer:coarse){#fh-shell .fh-perf-head button{min-width:40px;min-height:36px}#fh-shell .fh-perf .fh-perf-scale{min-height:40px}}
+/* Full vessel roster: never let the eleventh choice fall outside a short/touch
+   viewport. Desktop has room for all; the entire dialog also remains scrollable. */
+#fh-shell .fh-fleet-tabs{max-block-size:min(32dvh,230px);overflow-y:auto;scroll-padding-block:4px;scrollbar-width:thin;scrollbar-color:#8ba69a #14282c}
+#fh-shell .fh-fleet-tabs button[data-domain="sea"]{border-color:#4d787c;color:#bfdfdc}
+#fh-shell .fh-fleet-tabs button[data-domain="sea"][data-selected=true]{border-color:#78cdc7;background:#204b4c;color:#d6fff1}
+#fh-shell .fh-fleet-tabs button:focus-visible{outline-offset:-2px}
+@media (any-pointer:coarse){#fh-shell .fh-fleet-tabs button{min-height:44px}}
+/* Civil atmospheric telemetry: two compact, measured instrument rows. No
+   layout cost for marine / legacy airframes or when tour assists take over. */
+#fh-shell .fh-aero{--signal:#8dc7ad;margin-top:7px;padding-top:5px;border-top:1px solid var(--fh-line);font:500 10px/1.14 system-ui;color:#b6ccbd;font-variant-numeric:tabular-nums}
+#fh-shell .fh-aero[data-stage="approach"]{--signal:#edc478}
+#fh-shell .fh-aero[data-stage="stalled"]{--signal:#ff977a}
+#fh-shell .fh-aero-row{display:flex;align-items:center;justify-content:space-between;gap:3px;white-space:nowrap}
+#fh-shell .fh-aero-row b{font:650 11px/1.15 var(--fh-mono);color:#e4efd9}
+#fh-shell .fh-aero-row #fh-aero-separation{color:var(--signal)}
+#fh-shell .fh-aero-signal{display:inline-block;width:5px;height:5px;margin-right:3px;vertical-align:middle;border-radius:50%;background:var(--signal)}
+#fh-shell .fh-aero-meter{height:2px;margin:4px 0;background:#30504a;overflow:hidden}
+#fh-shell .fh-aero-meter i{display:block;height:100%;background:var(--signal)}
+#fh-shell .fh-aero-secondary{font-size:9px;color:#a3b9ad}
+#fh-shell #fh-aero-legend .fh-note{margin:8px 0;letter-spacing:normal}
+@media (max-width:600px),(any-pointer:coarse) and (max-height:590px){
+ #fh-shell .fh-aero{margin-top:4px;padding-top:3px;font-size:8px}
+ #fh-shell .fh-aero-row b{font-size:9px}
+ #fh-shell .fh-aero-meter{margin:2px 0}
+ #fh-shell .fh-aero-secondary{font-size:7.5px}
+ #fh-shell[data-aero="on"] .fh-alert{top:calc(max(8px,env(safe-area-inset-top)) + 181px)}
+}
+/* One narrow waterline row, only on surface craft. Both values have the same
+   zero datum; positive is above mean sea level, not crest-to-trough wave size. */
+#fh-shell .fh-waterline,#fh-shell .fh-sun{display:flex;justify-content:space-between;align-items:center;gap:5px;font:500 10px/1.3 system-ui;color:#b1c7b9;white-space:nowrap}
+#fh-shell .fh-waterline{margin-top:7px;padding-top:5px;border-top:1px solid var(--fh-line);color:#a2ccca}
+#fh-shell .fh-waterline b,#fh-shell .fh-sun b{font:650 10px/1.15 var(--fh-mono);font-variant-numeric:tabular-nums;color:#e0eee0}
+#fh-shell .fh-sun{margin-top:4px}
+#fh-shell .fh-sun b{color:#ead4a9}
+@media (max-width:600px),(any-pointer:coarse) and (max-height:590px){
+ #fh-shell .fh-waterline{margin-top:4px;padding-top:3px}
+ #fh-shell .fh-waterline,#fh-shell .fh-sun,#fh-shell .fh-waterline b,#fh-shell .fh-sun b{font-size:8px}
+ #fh-shell .fh-sun{margin-top:2px;gap:2px;flex-wrap:wrap;row-gap:1px}
+}
+
+/* Five aircraft per row on desktop. The three marine cards follow the aircraft. */
+@media (min-width:760px){
+ #fh-shell .fh-fleet-tabs{grid-template-columns:repeat(5,minmax(0,1fr))}
+ #fh-shell .fh-fleet-tabs button{min-width:0;padding-inline:1px}
+}
+@media(max-width:400px){
+ #fh-shell .fh-fleet-tabs button{flex-direction:column;gap:1px}
+}
+@media (min-width:760px) and (min-height:620px){
+ #fh-shell .fh-fleet-tabs{max-block-size:none;gap:4px}
+ #fh-shell .fh-fleet-tabs button{min-height:42px;padding-block:2px;gap:1px}
+ #fh-shell .fh-fleet-tabs button svg{height:19px}
+ #fh-shell .fh-launch .fh-route{margin:12px 0 6px}
+ #fh-shell .fh-launch h1{font-size:min(7vh,62px)}
+ #fh-shell .fh-launch h1 span{margin-top:5px;font-size:18px}
+ #fh-shell .fh-launch .fh-story{margin-top:8px;font-size:13px;line-height:1.4}
+ #fh-shell .fh-launch .fh-hangar{margin-block:10px;padding-block:7px}
+}
+@media (min-width:760px) and (max-height:710px){
+ #fh-shell .fh-launch .fh-story{display:none}
+}
+
+/* Seed actions belong to the scrollable preflight sheet, not the flight viewport. */
+#fh-shell .fh-world{margin:9px 0 3px;border-block:1px solid var(--fh-line);padding:2px 0}
+#fh-shell .fh-world>summary{min-height:36px;line-height:26px}
+#fh-shell .fh-world>summary b{display:inline-block;margin-left:5px;color:var(--fh-amber);font:650 12px var(--fh-mono)}
+#fh-shell .fh-world form{padding:4px 0 0}
+#fh-shell .fh-world form>label{display:block;margin:0 0 5px;font-weight:600}
+#fh-shell .fh-seed-controls{display:grid;grid-template-columns:minmax(8ch,1fr) auto auto;gap:6px;align-items:stretch}
+#fh-shell .fh-seed-controls input,#fh-shell .fh-seed-controls button{
+  min-width:0;min-height:40px;border-radius:5px;border:1px solid #68877d;color:var(--fh-cream);background:#10272c;padding:5px 10px}
+#fh-shell .fh-seed-controls input{pointer-events:auto;width:100%;font:550 16px var(--fh-mono)}
+#fh-shell .fh-seed-controls input[aria-invalid=true]{border-color:#ffae87}
+#fh-shell .fh-seed-controls button{font:600 12px system-ui;color:var(--fh-cream);white-space:nowrap}
+#fh-shell .fh-seed-controls button:hover{border-color:var(--fh-amber)}
+#fh-shell .fh-world form>p{font-size:11px;color:#c0d0c8;margin:6px 0}
+#fh-shell .fh-atlas ul{list-style:none;margin:0;padding:0 2px 8px}
+#fh-shell .fh-atlas li{display:flex;justify-content:space-between;align-items:baseline;gap:6px;flex-wrap:wrap;padding:4px 0;border-bottom:1px solid #b3d7c521}
+#fh-shell .fh-atlas li b{font:540 11px var(--fh-mono);color:var(--fh-amber)}
+#fh-shell .fh-welcome:has(.fh-world[open]){align-items:start}
+#fh-shell .fh-welcome:has(.fh-world[open]) .fh-launch{align-self:start}
+@media (any-pointer:coarse){#fh-shell .fh-world summary,#fh-shell .fh-atlas summary,#fh-shell .fh-seed-controls button,#fh-shell .fh-seed-controls input{min-height:44px}}
+@media (max-width:388px){#fh-shell .fh-seed-controls{grid-template-columns:1fr 1fr}#fh-shell .fh-seed-controls input{grid-column:1 / -1}}
+
+#fh-shell .fh-weather{flex-wrap:wrap;row-gap:2px}
+#fh-shell .fh-atmo-band{margin-left:auto;color:#cbdce5;font:600 10px/1.3 system-ui;white-space:nowrap}
+@media(max-width:600px),(any-pointer:coarse) and (max-height:590px){#fh-shell .fh-atmo-band{font-size:8px}}
+
+/* Environment complexity is independent of raster resolution / physics. */
+#fh-shell .fh-env-quality{margin:12px 0;padding:8px 12px 10px;min-width:0;border:1px solid var(--fh-line);border-radius:4px}
+#fh-shell .fh-env-quality legend{padding:0 5px;color:var(--fh-cream);font:600 12px system-ui}
+#fh-shell .fh-quality-choices{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:5px}
+#fh-shell .fh-quality-choices button{min-height:36px;padding:4px 6px;color:#d3e3d4;background:#223b39;border:1px solid #547169;border-radius:3px;font:600 13px system-ui;cursor:pointer}
+#fh-shell .fh-quality-choices button[aria-pressed="true"]{color:#122522;background:#e5c68e;border-color:#ffe4aa}
+#fh-shell .fh-quality-choices button:focus-visible{outline:2px solid #fff3cc;outline-offset:2px}
+#fh-shell .fh-env-quality p{margin:7px 0 0;color:#c1d3c5;font:11px/1.5 system-ui}
+@media(any-pointer:coarse){#fh-shell .fh-quality-choices button{min-height:44px}}
+
+/* V18b. Paged flight deck; roster scroll does not move the instrument sheet. */
+#fh-shell .fh-launch{width:min(630px,59vw);max-width:100%;min-width:0}
+#fh-shell #fh-help .fh-dialog{width:min(100%,650px)}
+#fh-shell .fh-menu-tabs{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:2px;padding:3px;margin:15px 0 12px;background:#112628f5;border:1px solid #536f64;border-radius:6px}
+#fh-shell .fh-menu-tabs button{display:flex;align-items:center;justify-content:center;gap:.55em;min-width:0;min-height:43px;color:#becec1;border-radius:3px;font-weight:650;font-size:14px}
+#fh-shell .fh-menu-tabs button small,#fh-shell .fh-page-lead small,#fh-shell .fh-dossier-mark{font:600 9px/1.45 var(--fh-mono);letter-spacing:.13em;color:#aec9b8}
+#fh-shell .fh-menu-tabs button[aria-pressed=true]{background:#eed0a2;color:#152521;box-shadow:inset 0 -2px #c59161}
+#fh-shell .fh-menu-tabs button[aria-pressed=true] small{color:#47554a}
+#fh-shell .fh-page{min-width:0}
+#fh-shell .fh-page .fh-hangar{margin:0 0 8px;border-top:0;padding:0 0 8px}
+#fh-shell .fh-hangar-split{display:grid;grid-template-columns:minmax(106px,.88fr) minmax(0,1.6fr);gap:12px;align-items:start;margin:8px 0}
+#fh-shell .fh-hangar-split .fh-fleet-tabs{display:flex;flex-direction:column;align-items:stretch;gap:4px;margin:0;padding:2px 5px 2px 2px;max-height:245px;max-block-size:clamp(154px,30dvh,245px);overflow:auto;overscroll-behavior:contain;touch-action:pan-y;scrollbar-gutter:stable}
+#fh-shell .fh-hangar-split .fh-fleet-tabs button{flex:0 0 auto;flex-direction:row;justify-content:flex-start;gap:9px;min-height:39px;padding:5px 8px;overflow-wrap:anywhere;white-space:normal;text-align:left;font-size:12px}
+#fh-shell .fh-hangar-split .fh-fleet-tabs button svg{width:26px;height:23px;flex-shrink:0}
+#fh-shell .fh-fleet-info{min-width:0;padding:12px;background:linear-gradient(135deg,#193432f7,#102424eb);border:1px solid #728c744d;border-radius:5px;overflow-wrap:anywhere}
+#fh-shell .fh-dossier-mark{display:block;color:#e1bc8e;font-size:9px;margin-bottom:9px}#fh-shell .fh-dossier-mark i{font-style:normal;color:#719486}
+#fh-shell .fh-fleet-info .fh-fleet-name{display:block}#fh-shell .fh-fleet-info .fh-fleet-name strong{display:block;font-size:clamp(16px,2vw,23px)}
+#fh-shell .fh-fleet-info .fh-fleet-name span{display:block;margin-top:4px;color:#e7c595}
+#fh-shell .fh-fleet-info .fh-plane-desc{margin:6px 0 8px}
+#fh-shell .fh-fleet-info .fh-envelope{display:grid;grid-template-columns:1fr;gap:4px;padding-top:7px;border-top:1px solid #708a785e}
+#fh-shell .fh-fleet-info .fh-envelope>span{display:flex;align-items:baseline;gap:5px}
+#fh-shell .fh-fleet-info .fh-envelope>span>i:first-child{min-width:4em;margin-right:auto}
+#fh-shell .fh-fleet-info .fh-envelope b{font-size:14px}
+#fh-shell .fh-page-lead{margin:10px 0}#fh-shell .fh-page-lead small{color:var(--fh-amber)}
+#fh-shell .fh-page-lead h3{margin:3px 0;color:#f5f1da;font-size:20px}
+#fh-shell .fh-page-lead p,#fh-shell .fh-motion-box .fh-note{margin:5px 0;color:#b8d1c0;font-size:12px;line-height:1.55}
+#fh-shell .fh-wx-grid{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:6px;margin:11px 0}
+#fh-shell .fh-wx-grid>div{min-width:0;background:#15302eeb;border:1px solid #637e715e;border-radius:4px;padding:8px}
+#fh-shell .fh-wx-grid dt{font-size:11px;color:#b4c9bc}#fh-shell .fh-wx-grid dd{margin:4px 0 0;font:650 14px/1.25 var(--fh-mono);color:#f0dfb9;overflow-wrap:anywhere}
+#fh-shell .fh-motion-box{min-width:0;border-block:1px solid var(--fh-line);padding-bottom:8px;margin-bottom:10px}
+#fh-shell .fh-motion-status{margin:6px 0;padding:6px 9px;border-left:2px solid #dab98b;background:#203a34b5;font-size:12px;color:#dfecd8}
+#fh-shell .fh-motion-actions{display:flex;flex-wrap:wrap;gap:6px;margin:9px 0}
+#fh-shell .fh-motion-actions button,#fh-shell .fh-stick-choice select{border:1px solid #637c70;border-radius:4px;background:#203b37;color:#e6f1de;min-height:42px;padding:6px 12px;font-size:12px}
+#fh-shell .fh-motion-actions button:disabled{opacity:.54;cursor:default}
+#fh-shell .fh-sense,#fh-shell .fh-stick-choice{display:flex;align-items:center;gap:12px;font-size:12px;color:#cfe3d2;flex-wrap:wrap;margin-block:5px}
+#fh-shell .fh-sense input{flex:1;min-width:75px;max-width:250px;min-height:36px;accent-color:#ffca8b;touch-action:pan-y}
+#fh-shell .fh-sense output{font:600 12px/1 var(--fh-mono);color:#ffca8b}
+#fh-shell .fh-stick-choice select{min-height:35px;padding:3px 8px}
+#fh-shell .fh-stick{display:none}
+@media(max-width:700px){
+ #fh-shell .fh-launch{width:100%;max-width:560px}#fh-shell .fh-welcome{padding-inline:max(13px,env(safe-area-inset-left)) max(13px,env(safe-area-inset-right))}
+ #fh-shell .fh-menu-tabs{margin:9px 0}#fh-shell .fh-menu-tabs button{gap:5px}
+ #fh-shell .fh-hangar-split{grid-template-columns:minmax(98px,.81fr) minmax(0,1.35fr);gap:7px}
+ #fh-shell .fh-hangar-split .fh-fleet-tabs button{font-size:13px;min-height:44px;gap:6px;padding-inline:5px}
+ #fh-shell .fh-fleet-info{padding:9px}#fh-shell .fh-dossier-mark{font-size:8px;margin-bottom:6px}
+ #fh-shell .fh-wx-grid dd{font-size:13px}
+}
+@media(max-width:360px){
+ #fh-shell #fh-help .fh-dialog{padding-inline:11px}#fh-shell .fh-menu-tabs button{font-size:13px}
+ #fh-shell .fh-hangar-split .fh-fleet-tabs button svg{width:20px;height:20px}#fh-shell .fh-wx-grid{grid-template-columns:repeat(2,minmax(0,1fr))}
+ #fh-shell .fh-fleet-info .fh-plane-desc{line-height:1.45}#fh-shell .fh-motion-actions button{padding-inline:9px}
+}
+@media(max-height:440px){
+ #fh-shell .fh-welcome{align-items:start;padding-block:8px}#fh-shell .fh-launch{align-self:start}#fh-shell .fh-menu-tabs{margin:6px 0}
+ #fh-shell .fh-hangar-split .fh-fleet-tabs{max-block-size:clamp(137px,42dvh,183px)}
+}
+#fh-shell[data-domain="sea"] .fh-flow{display:none}
+#fh-shell .fh-flow{padding:13px 15px;border:1px solid #49655e;border-radius:6px;margin-block:12px;background:#102c2e;color:#e3eee7;font-size:12px}
+#fh-shell .fh-flow>div{display:flex;align-items:center;justify-content:space-between;gap:6px}
+#fh-shell .fh-flow b{font-size:11px;color:#86d9c7}
+#fh-shell .fh-flow-track{height:4px;background:#405658;margin:10px 0 6px;border-radius:4px;overflow:hidden}
+#fh-shell .fh-flow-track i{background:linear-gradient(90deg,#60a399,#a6e7d9);height:100%;transition:width .16s}
+#fh-shell .fh-flow span{font-size:11px;color:#c7d9d1;font-variant-numeric:tabular-nums}
+#fh-shell .fh-flow-opts{margin-top:12px}
+#fh-shell .fh-flow-opts span{margin-right:auto}
+#fh-shell .fh-flow-opts button{font-size:12px;padding:7px 13px;background:#203d3d;border:1px solid #536961;border-radius:4px;color:#e3eee7}
+#fh-shell .fh-flow-opts button[aria-pressed=true]{background:#584730;border-color:#d6a368;color:#ffdfae}
+#fh-shell .fh-flow p{font-size:11px;line-height:1.6;margin:10px 0 0;color:#acc4bd}
+@media(max-width:400px){#fh-shell .fh-flow-opts button{padding-inline:7px}}
+@media(min-width:760px) and (max-height:800px){
+ #fh-shell .fh-launch:has(#fh-intro-page-4:not([hidden])) .fh-story{display:none}
+ #fh-shell #fh-intro-page-4 .fh-page-lead{display:none}
+ #fh-shell #fh-intro-page-4 .fh-settings{margin:9px 0}
+}
+#fh-shell .fh-weather-inspector form{display:grid;gap:6px;margin:9px 0}
+#fh-shell .fh-weather-inspector label{display:grid;gap:5px;font-size:12px;color:#b8d1c0}
+#fh-shell .fh-weather-inspector input{min-width:0;width:100%;box-sizing:border-box;padding:8px;border:1px solid #637e71;background:#102b29;color:#f0dfb9;border-radius:4px;font:12px var(--fh-mono)}
+#fh-shell .fh-weather-inspector .fh-wx-detail strong{display:block;color:#b9d3c5;font-size:12px;margin:8px 0 4px}
+#fh-shell .fh-weather-inspector pre{margin:0;background:#102b29;color:#d8e8dc;padding:8px;white-space:pre-wrap;overflow-wrap:anywhere;font:11px/1.6 var(--fh-mono);border-radius:4px}
+
+/* Weather lab: instrument displays use only sampled cells and admitted cloud records. */
+#fh-shell .fh-wx-modes{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:4px;margin:8px 0}
+#fh-shell .fh-wx-modes button{min-width:0;min-height:38px;padding:5px 3px;background:#142f32;border:1px solid #5e7b72;border-radius:4px;font-size:12px;color:#d4e3d6}
+#fh-shell .fh-wx-modes button[aria-pressed=true]{color:#132a2b;background:#c4e1d2;border-color:#dcecdc}
+#fh-shell .fh-wx-title{display:flex;align-items:baseline;justify-content:space-between;flex-wrap:wrap;gap:3px 10px;color:#d8e6db;margin:8px 0 4px;font-size:13px}
+#fh-shell .fh-wx-title b{font:600 12px/1.35 var(--fh-mono);color:#ffda9d}
+#fh-shell .fh-wx-caption{margin:5px 0;color:#aec8bc;font:11px/1.55 system-ui,sans-serif}
+#fh-shell .fh-wx-cells{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:3px;margin:7px 0}
+#fh-shell .fh-wx-cell{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:2px;min-width:0;padding:5px 7px 6px;border:1px solid #4c6965;border-radius:3px;background:#122b2e;color:#dcebe6}
+#fh-shell .fh-wx-cell small{font-size:10px;color:inherit}#fh-shell .fh-wx-cell strong{font:700 12px/1.2 var(--fh-mono);color:inherit}
+#fh-shell .fh-wx-cell span{grid-column:1/-1;font-size:11px}
+#fh-shell .fh-wx-cell[data-wxcell="4"]{outline:2px solid #f1c88f;outline-offset:-2px}
+#fh-shell .fh-wx-cell[data-cover="0"]{background:#17323b}#fh-shell .fh-wx-cell[data-cover="1"]{background:#26454b}
+#fh-shell .fh-wx-cell[data-cover="2"]{background:#3b5a5d}
+#fh-shell .fh-wx-cell[data-cover="3"]{background:#68847c;color:#091818}#fh-shell .fh-wx-cell[data-cover="4"]{background:#a9c1b0;color:#102226}
+#fh-shell .fh-wx-raw{margin-top:5px}#fh-shell .fh-wx-raw summary{font-size:11px;color:#c6dbce}
+#fh-shell .fh-wx-chart{position:relative;min-height:115px;height:clamp(115px,20vh,165px);margin:7px 0 22px;border:1px solid #547269;border-radius:3px;background:repeating-linear-gradient(to top,#294748 0 1px,transparent 1px 25%),linear-gradient(to top,#295252,#12282f)}
+#fh-shell .fh-wx-cloudbars{display:flex;position:absolute;inset:0 6%;align-items:stretch;justify-content:space-around}
+#fh-shell .fh-wx-cloudbars>span{position:relative;display:block;flex:0 1 7%;height:100%}
+#fh-shell .fh-wx-cloudbars>span i{position:absolute;left:4%;width:92%;border-radius:3px;background:linear-gradient(0deg,#829eaa,#cbdfe1);box-shadow:0 0 0 1px #d3e5d544;min-height:1px}
+#fh-shell .fh-wx-cloudbars>span[data-life="forming"] i,#fh-shell .fh-wx-cloudbars>span[data-life="growing"] i{background:linear-gradient(0deg,#5f9e99,#b8e6cc)}
+#fh-shell .fh-wx-cloudbars>span[data-life="eroding"] i,#fh-shell .fh-wx-cloudbars>span[data-life="dissipating"] i{background:repeating-linear-gradient(45deg,#adbdba 0 3px,#68807c 3px 5px)}
+#fh-shell .fh-wx-cloudbars b{position:absolute;top:100%;margin-top:2px;left:50%;transform:translateX(-50%);font:600 10px/1.3 var(--fh-mono);color:#cedbd0}
+#fh-shell .fh-wx-plane-line{position:absolute;left:0;right:0;border-top:2px dashed #f2c682;pointer-events:none}
+#fh-shell .fh-wx-records{max-height:14rem;overflow-y:auto;overscroll-behavior:contain}
+#fh-shell .fh-wx-instruments{border-top:1px solid var(--fh-line);margin-top:8px}
+@media(any-pointer:coarse){#fh-shell .fh-wx-modes button,#fh-shell .fh-wx-instruments summary,#fh-shell .fh-weather-inspector summary{min-height:44px}}
+
+#fh-shell .fh-fleet-info .fh-envelope>span.fh-civil-param[hidden]{display:none}
+
+/* Mobile compatibility: native viewport and safe areas; no forced CSS rotation. */
+#fh-shell{inset:auto;left:var(--vv-left,0px);top:var(--vv-top,0px);width:var(--vv-width,100vw);height:var(--vv-height,100vh);height:var(--vv-height,100dvh)}
+#fh-shell .fh-mobile-diag{min-width:0;margin:8px 0 4px;border:1px solid var(--fh-line);border-radius:4px;background:#10272c;padding:6px 9px;color:#d7e8d9}
+#fh-shell .fh-mobile-diag summary{cursor:pointer;pointer-events:auto;min-height:34px;padding:7px 0;font-size:12px;font-weight:650;line-height:1.45;overflow-wrap:anywhere}
+#fh-shell .fh-mobile-diag summary b{display:inline;color:var(--fh-amber);margin-left:6px;font:600 11px/1.4 system-ui}
+#fh-shell .fh-mobile-diag dl{margin:5px 0;display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:3px 10px}
+#fh-shell .fh-mobile-diag dl>div{min-width:0;border-top:1px solid var(--fh-line);padding:5px 0}
+#fh-shell .fh-mobile-diag dt{font-size:10px;color:var(--fh-dim)}
+#fh-shell .fh-mobile-diag dd{margin:3px 0 0;font:600 11px/1.45 system-ui;overflow-wrap:anywhere;font-variant-numeric:tabular-nums}
+#fh-shell .fh-mobile-diag dl>div:last-child{grid-column:1/-1}
+@media(max-width:360px){#fh-shell .fh-mobile-diag dl{grid-template-columns:1fr}}
+@media(any-pointer:coarse){
+ #fh-shell .fh-mobile-diag summary,#fh-shell .fh-actions button,#fh-shell .fh-primary{min-height:44px}
+ #fh-shell .fh-shade{padding:max(10px,env(safe-area-inset-top)) max(12px,env(safe-area-inset-right)) max(12px,env(safe-area-inset-bottom)) max(12px,env(safe-area-inset-left))}
+ #fh-shell .fh-welcome{padding:max(10px,env(safe-area-inset-top)) max(13px,env(safe-area-inset-right)) max(12px,env(safe-area-inset-bottom)) max(13px,env(safe-area-inset-left))}
+ #fh-shell .fh-dialog,#fh-shell .fh-launch{min-width:0;max-width:100%;overflow-wrap:anywhere}
+ #fh-shell .fh-modal{scroll-padding:8px;overflow-y:auto}
+ #fh-shell .fh-throttle{flex-wrap:wrap}
+}
+/* V23.2: one mobile control layout sized against the actual visual viewport,
+   not device screen dimensions. JS sets the viewport variables and layout
+   class after orientation/fullscreen/address-bar changes. The neutral
+   (portrait) arrangement remains usable if the browser refuses rotation. */
+#fh-shell[data-touch-device="true"]{
+ --touch-l:max(6px,env(safe-area-inset-left,0px));
+ --touch-r:max(6px,env(safe-area-inset-right,0px));
+ --touch-t:max(6px,env(safe-area-inset-top,0px));
+ --touch-b:max(6px,env(safe-area-inset-bottom,0px));
+ --touch-w:calc(var(--vv-width,100vw) - var(--touch-l) - var(--touch-r));
+ --touch-h:calc(var(--vv-height,100vh) - var(--touch-t) - var(--touch-b));
+ --touch-gap:4px;
+ --touch-cell-w:min(88px,calc((var(--touch-w) - 24px)/4));
+ --touch-cell-h:clamp(44px,calc(var(--touch-h)*.105),62px);
+ --touch-stick:min(148px,calc(var(--touch-cell-w)*2 + var(--touch-gap)),calc(var(--touch-h)*.29));
+ --touch-dock-h:max(var(--touch-stick),calc(3*var(--touch-cell-h) + 2*var(--touch-gap)));
+ --touch-hud-start:84px;
+}
+html[data-vv-layout="landscape"] #fh-shell[data-touch-device="true"]{
+ --touch-cell-w:clamp(44px,calc((var(--touch-w) - 166px)/5),72px);
+ --touch-cell-h:clamp(44px,calc((var(--touch-h) - 150px)/2),52px);
+ --touch-stick:min(148px,calc(var(--touch-cell-h)*2 + var(--touch-gap)),calc(var(--touch-cell-w)*2 + var(--touch-gap)));
+ --touch-dock-h:max(var(--touch-stick),calc(2*var(--touch-cell-h) + var(--touch-gap)));
+ --touch-hud-start:48px;
+}
+#fh-shell[data-touch-device="true"] .fh-welcome{align-items:start;padding:var(--touch-t) var(--touch-r) var(--touch-b) var(--touch-l)}
+#fh-shell[data-touch-device="true"] .fh-launch{align-self:start;width:min(650px,100%);max-width:100%;min-width:0;margin:0 auto}
+#fh-shell[data-touch-device="true"] .fh-dialog{min-width:0;max-width:100%;overflow-wrap:anywhere;margin-block:0 auto}
+#fh-shell[data-touch-device="true"] .fh-shade{align-items:flex-start;padding:var(--touch-t) var(--touch-r) var(--touch-b) var(--touch-l)}
+#fh-shell[data-touch-device="true"] .fh-modal{scroll-padding:8px;overflow-y:auto}
+#fh-shell[data-touch-device="true"] .fh-menu-tabs button,#fh-shell[data-touch-device="true"] .fh-motion-actions button,#fh-shell[data-touch-device="true"] .fh-stick-choice select,#fh-shell[data-touch-device="true"] .fh-mobile-diag summary,#fh-shell[data-touch-device="true"] .fh-primary{min-height:44px}
+#fh-shell[data-touch-device="true"] .fh-mobile-diag{overflow-wrap:anywhere}
+#fh-shell[data-touch-device="true"] .fh-mobile-diag .fh-motion-actions{width:100%;flex-wrap:wrap}
+#fh-shell[data-touch-device="true"] .fh-top{top:var(--touch-t);left:var(--touch-l);right:var(--touch-r);height:44px;gap:4px}
+#fh-shell[data-touch-device="true"] .fh-status{display:none}
+#fh-shell[data-touch-device="true"] .fh-badge{padding:3px 5px;height:38px;gap:3px;min-width:0}
+#fh-shell[data-touch-device="true"] .fh-badge i{width:20px;height:20px;flex:none}
+#fh-shell[data-touch-device="true"] .fh-badge b{font-size:9px}
+#fh-shell[data-touch-device="true"] .fh-badge small{font-size:7px}
+#fh-shell[data-touch-device="true"] .fh-actions{flex:none}
+#fh-shell[data-touch-device="true"] .fh-actions button{min-width:44px;min-height:44px;padding:4px 7px;font-size:11px}
+#fh-shell[data-touch-device="true"] .fh-compass{top:calc(var(--touch-t) + 46px);width:78px;height:35px}
+html[data-vv-layout="landscape"] #fh-shell[data-touch-device="true"] .fh-compass{top:var(--touch-t)}
+#fh-shell[data-touch-device="true"] .fh-compass>span{font-size:7px}
+#fh-shell[data-touch-device="true"] .fh-compass>b{font-size:15px}
+#fh-shell[data-touch-device="true"] .fh-compass canvas{height:11px}
+#fh-shell[data-touch-device="true"] .fh-pfd,#fh-shell[data-touch-device="true"] .fh-nav{
+ top:calc(var(--touch-t) + var(--touch-hud-start));bottom:auto;
+ max-height:max(0px,calc(var(--touch-h) - var(--touch-hud-start) - var(--touch-dock-h) - 8px));
+ overflow:hidden;padding:5px 6px
+}
+#fh-shell[data-touch-device="true"] .fh-pfd{left:var(--touch-l);width:min(270px,calc(var(--touch-w)*.62 - 4px))}
+#fh-shell[data-touch-device="true"] .fh-nav{right:var(--touch-r);width:min(150px,calc(var(--touch-w)*.38 - 4px))}
+html[data-vv-layout="landscape"] #fh-shell[data-touch-device="true"] .fh-pfd{width:min(250px,calc(var(--touch-w)*.40))}
+html[data-vv-layout="landscape"] #fh-shell[data-touch-device="true"] .fh-nav{width:min(150px,calc(var(--touch-w)*.25))}
+#fh-shell[data-touch-device="true"] .fh-instrument-label{padding-bottom:3px;margin-bottom:4px}
+#fh-shell[data-touch-device="true"] .fh-instrument-label span,#fh-shell[data-touch-device="true"] .fh-instrument-label b{font-size:7px}
+#fh-shell[data-touch-device="true"] .fh-pfd-row{gap:4px}
+#fh-shell[data-touch-device="true"] .fh-attitude,#fh-shell[data-touch-device="true"] .fh-attitude canvas{width:42px}
+#fh-shell[data-touch-device="true"] .fh-attitude canvas{height:42px}
+#fh-shell[data-touch-device="true"] .fh-attitude small{font-size:6px}
+#fh-shell[data-touch-device="true"] .fh-readings{gap:3px}
+#fh-shell[data-touch-device="true"] .fh-metric>span{font-size:8px}
+#fh-shell[data-touch-device="true"] .fh-metric>strong{font-size:12px}
+#fh-shell[data-touch-device="true"] .fh-metric>small{font-size:6px}
+#fh-shell[data-touch-device="true"] .fh-throttle{margin-top:3px;padding-top:3px;gap:4px;font-size:8px;flex-wrap:wrap}
+#fh-shell[data-touch-device="true"] .fh-throttle>em{font-size:7px}
+#fh-shell[data-touch-device="true"] .fh-coords{margin-top:3px}
+#fh-shell[data-touch-device="true"] .fh-coords>b{font-size:8px}
+#fh-shell[data-touch-device="true"] .fh-aero-row{flex-wrap:wrap;white-space:normal}
+#fh-shell[data-touch-device="true"] .fh-alert{top:calc(var(--touch-t) + var(--touch-hud-start) + 124px);max-width:92%;white-space:normal;text-align:center;font-size:10px}
+html[data-vv-layout="landscape"] #fh-shell[data-touch-device="true"] .fh-alert{top:calc(var(--touch-t) + 48px);max-width:calc(var(--touch-w)*.35)}
+html[data-vv-layout="landscape"][data-vv-height="short"] #fh-shell[data-touch-device="true"] .fh-instrument-label,
+html[data-vv-layout="landscape"][data-vv-height="short"] #fh-shell[data-touch-device="true"] .fh-aero-secondary,
+html[data-vv-layout="landscape"][data-vv-height="short"] #fh-shell[data-touch-device="true"] .fh-sun{display:none}
+html[data-vv-layout="landscape"][data-vv-height="short"] #fh-shell[data-touch-device="true"] .fh-nav canvas{max-height:34px;object-fit:contain}
+html[data-vv-layout="landscape"][data-vv-height="short"] #fh-shell[data-touch-device="true"] .fh-alert{padding:3px 5px}
+#fh-shell[data-touch-device="true"] .fh-touch{
+ display:flex;align-items:flex-end;justify-content:space-between;position:absolute;
+ inset:auto var(--touch-r) var(--touch-b) var(--touch-l);gap:8px;pointer-events:none
+}
+#fh-shell[data-touch-device="true"] .fh-dpad,#fh-shell[data-touch-device="true"] .fh-touch-power{
+ flex:none;display:grid;align-items:stretch;gap:var(--touch-gap);pointer-events:none;
+ grid-template-columns:repeat(2,var(--touch-cell-w));grid-auto-rows:var(--touch-cell-h);
+}
+html[data-vv-layout="landscape"] #fh-shell[data-touch-device="true"] .fh-touch-power{grid-template-columns:repeat(3,var(--touch-cell-w))}
+#fh-shell[data-touch-device="true"] .fh-touch button{
+ min-width:0;height:var(--touch-cell-h);min-height:0;padding:2px;touch-action:none;
+ -webkit-touch-callout:none;user-select:none;border-radius:7px;border:1px solid #adc8b79c;color:#f5f4df;background:#102a2ce8;
+ pointer-events:auto;font-weight:700;font-size:12px;white-space:nowrap;line-height:1.15;text-shadow:0 1px 2px #051514;
+}
+#fh-shell[data-touch-device="true"] .fh-touch-power [data-key="ShiftLeft"],#fh-shell[data-touch-device="true"] .fh-touch-power [data-key="ControlLeft"]{font-size:14px;border-color:#e8c499;background:#2c3d33eb;color:#ffe1ae}
+#fh-shell[data-touch-device="true"] .fh-touch button.held{background:#987247;color:#fff;border-color:#ffdcac}
+#fh-shell[data-touch-device="true"] .fh-touch-power [data-key="ShiftLeft"]{grid-column:1;grid-row:1}
+#fh-shell[data-touch-device="true"] .fh-touch-power [data-key="ControlLeft"]{grid-column:2;grid-row:1}
+#fh-shell[data-touch-device="true"] .fh-touch-power [data-key="YawLeft"]{grid-column:1;grid-row:2}
+#fh-shell[data-touch-device="true"] .fh-touch-power [data-key="KeyE"]{grid-column:2;grid-row:2}
+#fh-shell[data-touch-device="true"] .fh-touch-power [data-key="KeyB"]{grid-column:1/-1;grid-row:3}
+#fh-shell[data-touch-device="true"][data-canab="true"] .fh-touch-power [data-key="KeyB"]{grid-column:1}
+#fh-shell[data-touch-device="true"] .fh-touch-power [data-touchcmd="afterburner"]{grid-column:2;grid-row:3;color:#ffcb91;border-color:#cb9b73}
+#fh-shell[data-touch-device="true"] .fh-touch-power [data-touchcmd="afterburner"][aria-pressed="true"]{background:#8a5536}
+#fh-shell[data-touch-device="true"][data-domain="sea"] .fh-touch-power [data-key="KeyB"]{grid-row:2}
+html[data-vv-layout="landscape"] #fh-shell[data-touch-device="true"] .fh-touch-power [data-key="KeyB"]{grid-column:3;grid-row:1/3;height:auto}
+html[data-vv-layout="landscape"] #fh-shell[data-touch-device="true"][data-canab="true"] .fh-touch-power [data-key="KeyB"]{grid-column:3;grid-row:1;height:var(--touch-cell-h)}
+html[data-vv-layout="landscape"] #fh-shell[data-touch-device="true"] .fh-touch-power [data-touchcmd="afterburner"]{grid-column:3;grid-row:2}
+#fh-shell[data-touch-device="true"] .fh-dpad button:nth-child(1){grid-column:1;grid-row:1}
+#fh-shell[data-touch-device="true"] .fh-dpad button:nth-child(2){grid-column:1;grid-row:2}
+#fh-shell[data-touch-device="true"] .fh-dpad button:nth-child(3){grid-column:2;grid-row:2}
+#fh-shell[data-touch-device="true"] .fh-dpad button:nth-child(4){grid-column:2;grid-row:1}
+#fh-shell[data-touch-device="true"][data-touchmode="stick"] .fh-dpad,#fh-shell[data-touch-device="true"][data-touchmode="keys"] .fh-stick{display:none}
+#fh-shell[data-touch-device="true"][data-touchmode="stick"] .fh-stick{display:block;position:relative;flex:none;pointer-events:auto;touch-action:none;user-select:none;-webkit-touch-callout:none;width:var(--touch-stick);height:var(--touch-stick);border-radius:50%;border:2px solid #ace1cfaa;background:radial-gradient(circle,#112f3099 30%,#193c3b7d 31% 63%,#b3d6bf50 64%,#19302ed4 67%);box-shadow:inset 0 0 17px #0a2124b3}
+#fh-shell[data-touch-device="true"] .fh-stick-cross{position:absolute;inset:14%;border-radius:50%;background:linear-gradient(90deg,transparent 49%,#d7e6ce60 50%,transparent 51%),linear-gradient(0deg,transparent 49%,#d7e6ce60 50%,transparent 51%)}
+#fh-shell[data-touch-device="true"] .fh-stick-knob{position:absolute;top:50%;left:50%;width:35%;aspect-ratio:1;border-radius:50%;transform:translate(-50%,-50%);background:#759d92e8;border:2px solid #e1e8cddb;box-shadow:0 2px 7px #0717159c;pointer-events:none}
+#fh-shell[data-touch-device="true"] .fh-stick.held .fh-stick-knob{background:#c29b6c;border-color:#ffe4b6}
+#fh-shell[data-touch-device="true"] .fh-stick small{position:absolute;bottom:7%;left:0;right:0;text-align:center;font-size:9px;color:#dae8d5;pointer-events:none}
+/* Sensor preview can be opened independently of flight; report remains local. */
+#fh-shell .fh-sensor-shortcut,#fh-shell .fh-motion-copy{
+ min-height:44px;padding:7px 12px;border:1px solid #789b92;border-radius:5px;
+ background:#203c38;color:#e4efe1;font-size:12px;font-weight:650;line-height:1.3;
+ white-space:normal;overflow-wrap:anywhere;max-width:100%
+}
+#fh-shell .fh-motion-copy{margin:6px 0}
+#fh-shell .fh-motion-report{
+ display:block;width:100%;max-width:100%;min-width:0;min-height:80px;resize:vertical;
+ border:1px solid #789b92;border-radius:5px;padding:6px 8px;background:#0d2529;color:#e4efe1;
+ font:11px/1.4 var(--fh-mono);white-space:pre-wrap;overflow-wrap:anywhere
+}
+#fh-shell[data-touch-device="true"] .fh-launch-foot{flex-wrap:wrap;align-items:center;gap:8px}
+#fh-shell[data-touch-device="true"] .fh-launch-foot>small{flex:1;min-width:70px;overflow-wrap:anywhere}
+#fh-shell[data-touch-device="true"] .fh-launch-foot .fh-sensor-shortcut{flex:none}
+
+/* V23.3 device adaptation: compact non-interactive status, no new dock rows. */
+#fh-shell .fh-input-badge{display:none}
+#fh-shell[data-touch-device="true"] .fh-input-badge{display:block;color:#c8ede4;font-size:7px;white-space:nowrap}
+#fh-shell .fh-motion-actions [aria-pressed="true"]{background:#386a5c;border-color:#9be3d1;color:#fff}
+
+/* V24: separate mobile zoom control, stays above the input dock and outside
+   lateral instruments. Desktop zoom is wheel-only. */
+#fh-shell .fh-camera-slider{display:none}
+#fh-shell .fh-compass>span em{font-style:normal;color:#f6ce90;font-weight:800;margin-left:4px}
+#fh-shell[data-touch-device="true"] .fh-camera-slider{
+ display:flex;flex-direction:column;align-items:stretch;justify-content:center;gap:0;
+ position:absolute;left:calc(var(--touch-l) + var(--touch-w)*.20);width:calc(var(--touch-w)*.60);
+ bottom:calc(var(--touch-b) + var(--touch-dock-h) + 5px);height:44px;z-index:8;pointer-events:auto;
+ box-sizing:border-box;padding:2px 5px;background:#102a2ce8;border:1px solid #adc8b79c;border-radius:7px;
+ color:#e5eedc;font-size:10px;touch-action:none;user-select:none
+}
+#fh-shell .fh-camera-slider>span{display:flex;align-items:center;justify-content:space-between;white-space:nowrap;line-height:12px;font-weight:700}
+#fh-shell .fh-camera-slider input{width:100%;min-width:0;height:27px;min-height:27px;margin:0;accent-color:#d9b587;touch-action:none;cursor:ew-resize}
+html[data-vv-layout="landscape"] #fh-shell[data-touch-device="true"] .fh-camera-slider{
+ /* Keep the centreline clear in both key and stick modes. Reserve
+    the larger of the two left-side controls and all three power cells. */
+ left:calc(var(--touch-l) + var(--touch-cell-w)*2 + 12px);
+ right:calc(var(--touch-r) + var(--touch-cell-w)*3 + 16px);
+ width:auto;max-width:224px;bottom:var(--touch-b);margin-inline:auto;
+ background:linear-gradient(145deg,#0e242bab,#0b1c25cf);
+}
+html[data-vv-layout="landscape"] #fh-shell[data-touch-device="true"] :is(.fh-pfd,.fh-nav){
+ background:linear-gradient(120deg,#081c25d6,#081b21b3);box-shadow:0 2px 9px #03131b26
+}
+html[data-vv-layout="landscape"] #fh-shell[data-touch-device="true"] .fh-touch button{
+ background-color:#0c222bbd
+}
+html[data-vv-layout="landscape"] #fh-shell[data-touch-device="true"] .fh-touch button:active{
+ background-color:#375553ec
+}
+@media(max-width:445px){
+ html[data-vv-layout="landscape"] #fh-shell[data-touch-device="true"] .fh-camera-slider>span{font-size:8px}
+ html[data-vv-layout="landscape"] #fh-shell[data-touch-device="true"] .fh-camera-slider>span>small{display:none}
+}
+#fh-shell[data-state="crashed"] .fh-camera-slider{display:none}
+
+
+/* Museum card: ordinary list layout, optically muted, never a selectable craft. */
+#fh-shell .fh-hangar-split .fh-fleet-tabs .fh-static-exhibit-card{color:#9ba9ab;border-color:#566568;background:#1b2327;box-shadow:none;}
+#fh-shell .fh-hangar-split .fh-fleet-tabs .fh-static-exhibit-card small{display:block;color:#b0babc;font-size:9px;font-weight:500;}
+#fh-shell .fh-hangar-split .fh-fleet-tabs .fh-static-exhibit-card:hover,#fh-shell .fh-hangar-split .fh-fleet-tabs .fh-static-exhibit-card:focus-visible{background:#263135;border-color:#7d9091;color:#d2ddda;}
+
+/* AERA 11. Keep the centre of the live view clear at notebook widths.
+   No background blur or offscreen filters in the in-flight instruments. */
+#fh-shell{--fh-amber:#ffc17d;--fh-line:#9ebedf40}
+#fh-shell #fh-welcome{
+ background:linear-gradient(90deg,#061221fa 0%,#0a1927f5 23%,#0b1b2bda 34%,#0b1b2b09 55%,transparent),
+ linear-gradient(0deg,#06142775,transparent 21%);
+ color:#edf3fc;align-items:safe center;padding:clamp(14px,3vh,41px) 4vw;
+}
+#fh-shell #fh-welcome .fh-launch{width:min(494px,40vw);align-self:safe center;margin:0}
+#fh-shell .fh-launch .fh-kicker{font:700 12px/1.2 var(--fh-mono);color:#b2eee6;letter-spacing:.19em;gap:12px}
+#fh-shell .fh-launch .fh-kicker svg{width:41px;height:23px;color:#83e2d5}
+#fh-shell .fh-launch .fh-kicker span{font-size:10px;letter-spacing:.09em;margin-left:auto;color:#a5bdd4}
+#fh-shell .fh-launch h1{display:flex;align-items:baseline;gap:18px;font-size:clamp(38px,5.7vh,62px);line-height:1.2;margin:9px 0;color:#f7fbff}
+#fh-shell .fh-launch h1 span{font-size:15px;margin:0;letter-spacing:.12em;color:#bdcfe2}
+#fh-shell .fh-menu-tabs{margin:13px 0 10px;padding:0;gap:6px;border:none;background:none}
+#fh-shell .fh-menu-tabs button{color:#c6d6e5;border:1px solid transparent;background:#20394ec7;border-radius:6px;font-size:13px;min-height:40px}
+#fh-shell .fh-menu-tabs button:hover{color:white;border-color:#79c1cc}
+#fh-shell .fh-menu-tabs button[aria-pressed=true]{color:#08222c;background:#85e3d8;box-shadow:none}
+#fh-shell .fh-menu-tabs button[aria-pressed=true] small{color:#1f554e}
+#fh-shell .fh-menu-tabs button small{color:#90aec5}
+#fh-shell .fh-launch .fh-world{padding:2px 0;margin:6px 0 10px;border-color:#7c9bb94f}
+#fh-shell .fh-launch .fh-world summary{line-height:31px;color:#ebf5ff;font-size:13px}
+#fh-shell .fh-launch .fh-world summary span{float:right;color:#9accdc;font:500 12px/31px system-ui}
+#fh-shell .fh-launch .fh-world summary b{color:#ffcf96;font:600 13px/1.2 system-ui}
+#fh-shell .fh-terrain-choices{gap:5px;padding:2px 0 5px}
+#fh-shell .fh-terrain-choices strong{grid-column:1/4;font:500 11px/27px system-ui;letter-spacing:.1em;color:#a2ccda}
+#fh-shell .fh-terrain-choices strong:nth-of-type(n+2){grid-column:1/-1;margin-top:3px}
+#fh-shell .fh-terrain-choices button{background:#172e42;border:1px solid #7592ae57;border-radius:5px;font:500 12px/1.3 system-ui;min-height:33px;color:#e1ebf3;padding:4px}
+#fh-shell .fh-terrain-choices button:hover{background:#275069;border-color:#9dd9db}
+#fh-shell .fh-terrain-choices button[aria-pressed=true]{color:#93f0db;background:#1b464d;border-color:#62cfc1}
+#fh-shell .fh-terrain-choices button[data-random-start]{color:#ffc583;min-height:27px}
+#fh-shell .fh-page .fh-hangar{padding:0;border:none}
+#fh-shell .fh-hangar-head b{font-size:12px;color:#deebf4}
+#fh-shell .fh-hangar-head small{color:#9cb4c8}
+#fh-shell .fh-hangar-split{grid-template-columns:minmax(105px,.82fr) minmax(0,1.65fr);gap:9px}
+#fh-shell .fh-hangar-split .fh-fleet-tabs{max-height:unset;max-block-size:clamp(193px,35dvh,307px);scrollbar-color:#527493 #0b1a27;padding-inline:0 3px;gap:3px}
+#fh-shell .fh-fleet-tabs button{background:#152a3bbd;color:#c9dceb;border:1px solid transparent;border-radius:5px}
+#fh-shell .fh-fleet-tabs button:hover{background:#1f3d51}
+#fh-shell .fh-fleet-tabs button[data-selected=true]{background:#1d4350;border-color:#62bcb9;color:#a0f0de;box-shadow:inset 3px 0 #7de1ce}
+#fh-shell .fh-fleet-info{background:linear-gradient(140deg,#1a3449f0,#0d2234f2);border-color:#7796af47;border-radius:7px}
+#fh-shell .fh-dossier-mark{display:none}
+#fh-shell .fh-fleet-info .fh-fleet-name strong{color:#f2f8ff;font-size:clamp(16px,1.52vw,21px);line-height:1.3}
+#fh-shell .fh-fleet-info .fh-plane-desc{color:#b7ccdd;line-height:1.55}
+#fh-shell .fh-fleet-info .fh-envelope{gap:3px;border-color:#7d9db44f}
+#fh-shell .fh-fleet-info .fh-envelope i{color:#a6bdd4;font-size:11px}
+#fh-shell .fh-fleet-info .fh-envelope b{font-size:13px;color:#f0f7ff}
+#fh-shell .fh-launch-foot{position:sticky;bottom:0;z-index:3;gap:12px;margin-top:5px;padding-block:10px;background:linear-gradient(90deg,#0a1927fa,#0b1c2be8 83%,transparent)}
+#fh-shell .fh-launch-foot>small{color:#c3d5e6;flex:1}
+#fh-shell .fh-launch-foot #fh-start{border-radius:7px;min-width:134px;min-height:48px;background:#ffc07e;color:#11202a;border:0;box-shadow:none}
+#fh-shell .fh-launch-foot #fh-start:hover{background:#ffdbac}
+#fh-shell .fh-launch-foot .fh-sensor-shortcut{background:#19354e;border:1px solid #9fbcd25c;color:#e1eef6;border-radius:6px}
+#fh-shell #fh-welcome .mer-obs-launch{font-size:12px;margin:0;color:#aed2e7}
+#fh-shell .fh-site-tag{position:absolute;bottom:6vh;right:4vw;text-align:right;pointer-events:none;color:#fff;text-shadow:0 1px 6px #00162e}
+#fh-shell .fh-site-tag strong{display:block;font-size:24px;letter-spacing:.1em;line-height:1.4}
+#fh-shell .fh-site-tag small{font:600 12px/1.65 var(--fh-mono);letter-spacing:.05em}
+#fh-shell[data-domain=sea] .fh-site-tag{display:none}
+#fh-shell .fh-pfd,#fh-shell .fh-nav,#fh-shell .fh-badge{background:linear-gradient(115deg,#0c2032ed,#0b1b2ae3);border-color:#98c5dd65;color:#eff8ff;border-radius:8px;box-shadow:0 5px 16px #04182926}
+#fh-shell #fh-welcome:has(details[open]){align-items:start}
+#fh-shell #fh-welcome:has(details[open]) .fh-launch{align-self:start}
+@media (max-width:1060px){#fh-shell #fh-welcome .fh-launch{width:min(490px,54vw)}#fh-shell #fh-welcome{padding-inline:2.5vw}}
+@media (max-width:790px),(pointer:coarse){
+ #fh-shell #fh-welcome{padding:max(15px,env(safe-area-inset-top)) max(13px,env(safe-area-inset-right)) max(10px,env(safe-area-inset-bottom)) max(13px,env(safe-area-inset-left));background:linear-gradient(110deg,#091828f5,#0b1d2ec9);align-items:start}
+ #fh-shell #fh-welcome .fh-launch{width:min(100%,565px);margin-inline:auto;align-self:start}
+ #fh-shell .fh-site-tag{display:none}
+ #fh-shell .fh-launch h1{font-size:36px}
+ #fh-shell .fh-launch h1 span{font-size:13px}
+ #fh-shell .fh-menu-tabs button{font-size:13px}
+ #fh-shell .fh-hangar-split{grid-template-columns:minmax(100px,.92fr) minmax(0,1.55fr);gap:6px}
+ #fh-shell .fh-hangar-split .fh-fleet-tabs{max-block-size:min(39dvh,302px);min-block-size:138px}
+ #fh-shell .fh-terrain-choices button,#fh-shell .fh-terrain-choices button[data-random-start]{min-height:41px}
+ #fh-shell .fh-launch-foot{bottom:0;gap:6px;background:#0b1b29fa;padding:7px 2px}
+ #fh-shell .fh-launch-foot #fh-start{min-width:101px;padding:10px 13px}
+ #fh-shell .fh-launch .fh-world summary,#fh-shell .fh-launch .fh-world summary b{font-size:12px}
+}
+@media (max-height:530px){
+ #fh-shell .fh-launch .fh-kicker{display:none}
+ #fh-shell .fh-launch h1{font-size:25px;margin:0 0 5px}
+ #fh-shell .fh-menu-tabs{margin:6px 0}
+}
+
+#fh-shell .fh-launch-foot{background:linear-gradient(90deg,#0a1927,#0e2333);border-radius:6px}
+#fh-shell .fh-site-tag{bottom:5vh}

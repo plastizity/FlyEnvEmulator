@@ -1,0 +1,474 @@
+{
+  "results": [
+    {
+      "ready": 19734
+    },
+    [
+      [
+        15,
+        "getProgramInfoLog",
+        " -2260- -44052-Sky"
+      ],
+      [
+        50,
+        "getProgramInfoLog",
+        " Flight / depth resolve-2228- Flight / depth resolve-7322-"
+      ],
+      [
+        142,
+        "getProgramInfoLog",
+        " Pearl enamel-20442- Pearl enamel-76417-"
+      ],
+      [
+        28,
+        "getProgramInfoLog",
+        " Navigation lenses-19080- Navigation lenses-17896-"
+      ],
+      [
+        244,
+        "getProgramInfoLog",
+        " Local exhaust / heat shimmer-5725- Local exhaust / heat shimmer-12909-"
+      ],
+      [
+        286,
+        "getProgramInfoLog",
+        " Forest / windblown crowns-8003- Forest / windblown crowns-15047-"
+      ]
+    ],
+    {
+      "label": "start",
+      "scale": 1.08,
+      "extent": {
+        "widthPx": 987,
+        "heightPx": 456,
+        "cssWidth": 844,
+        "cssHeight": 390,
+        "environmentWidth": 911,
+        "environmentHeight": 421,
+        "pixelRatio": 1.17,
+        "targetRevision": 3,
+        "glEpoch": 1
+      },
+      "layered": true,
+      "modelLod": "high",
+      "mode": 0,
+      "device": "mobile",
+      "input": "touch",
+      "t": 8.408333333333497,
+      "submitted": 422,
+      "stopped": false,
+      "level": 2,
+      "fps": 42,
+      "aircraft": "business",
+      "height": 1.3251256660586224,
+      "power": 0.18594465344123345,
+      "roll": -0.0008873878172668421,
+      "paused": false,
+      "controls": 0,
+      "joy": [
+        6,
+        276,
+        108
+      ],
+      "layout": "7 个布局控件，0 个超出可见视口；最小 72×27 px；HUD 重叠 0",
+      "dims": [
+        844,
+        390
+      ],
+      "solar": "16:02 · 日间",
+      "decor": {
+        "active": false,
+        "visible": false,
+        "disposed": false,
+        "generation": 1,
+        "lastFrameId": 0,
+        "exhaust": false,
+        "controls": {
+          "PortElevon": 0,
+          "StarboardElevon": 0
+        }
+      }
+    },
+    {
+      "label": "stick",
+      "scale": 1.17,
+      "extent": {
+        "widthPx": 987,
+        "heightPx": 456,
+        "cssWidth": 844,
+        "cssHeight": 390,
+        "environmentWidth": 987,
+        "environmentHeight": 456,
+        "pixelRatio": 1.17,
+        "targetRevision": 4,
+        "glEpoch": 1
+      },
+      "layered": true,
+      "modelLod": "high",
+      "mode": 0,
+      "device": "mobile",
+      "input": "touch",
+      "t": 9.40833333333344,
+      "submitted": 466,
+      "stopped": false,
+      "level": 1,
+      "fps": 38,
+      "aircraft": "business",
+      "height": 1.3251139705134556,
+      "power": 0.18594465344123345,
+      "roll": 15.371412617045866,
+      "paused": false,
+      "controls": 0.8750000706425419,
+      "joy": [
+        6,
+        276,
+        108
+      ],
+      "layout": "7 个布局控件，0 个超出可见视口；最小 72×27 px；HUD 重叠 0",
+      "dims": [
+        844,
+        390
+      ],
+      "solar": "16:02 · 日间",
+      "decor": {
+        "active": false,
+        "visible": false,
+        "disposed": false,
+        "generation": 1,
+        "lastFrameId": 0,
+        "exhaust": false,
+        "controls": {
+          "PortElevon": 0,
+          "StarboardElevon": 0
+        }
+      }
+    },
+    {
+      "label": "released",
+      "scale": 1.17,
+      "extent": {
+        "widthPx": 987,
+        "heightPx": 456,
+        "cssWidth": 844,
+        "cssHeight": 390,
+        "environmentWidth": 987,
+        "environmentHeight": 456,
+        "pixelRatio": 1.17,
+        "targetRevision": 4,
+        "glEpoch": 1
+      },
+      "layered": true,
+      "modelLod": "high",
+      "mode": 0,
+      "device": "mobile",
+      "input": "touch",
+      "t": 9.825000000000083,
+      "submitted": 480,
+      "stopped": false,
+      "level": 1,
+      "fps": 37,
+      "aircraft": "business",
+      "height": 1.3251147822290659,
+      "power": 0.18594465344123345,
+      "roll": 30.371626737910375,
+      "paused": false,
+      "controls": 0,
+      "joy": [
+        6,
+        276,
+        108
+      ],
+      "layout": "7 个布局控件，0 个超出可见视口；最小 72×27 px；HUD 重叠 0",
+      "dims": [
+        844,
+        390
+      ],
+      "solar": "16:02 · 日间",
+      "decor": {
+        "active": false,
+        "visible": false,
+        "disposed": false,
+        "generation": 1,
+        "lastFrameId": 0,
+        "exhaust": false,
+        "controls": {
+          "PortElevon": 0,
+          "StarboardElevon": 0
+        }
+      }
+    },
+    {
+      "label": "portrait",
+      "scale": 1.17,
+      "extent": {
+        "widthPx": 456,
+        "heightPx": 987,
+        "cssWidth": 390,
+        "cssHeight": 844,
+        "environmentWidth": 456,
+        "environmentHeight": 987,
+        "pixelRatio": 1.17,
+        "targetRevision": 5,
+        "glEpoch": 1
+      },
+      "layered": true,
+      "modelLod": "high",
+      "mode": 0,
+      "device": "mobile",
+      "input": "touch",
+      "t": 11.141666666666675,
+      "submitted": 523,
+      "stopped": false,
+      "level": 1,
+      "fps": 33,
+      "aircraft": "business",
+      "height": 1.3245030925702304,
+      "power": 0.18594465344123345,
+      "roll": 33.58442869149975,
+      "paused": false,
+      "controls": 0,
+      "joy": [
+        6,
+        690,
+        148
+      ],
+      "layout": "7 个布局控件，0 个超出可见视口；最小 88×27 px；HUD 重叠 0",
+      "dims": [
+        390,
+        844
+      ],
+      "solar": "16:02 · 日间",
+      "decor": {
+        "active": false,
+        "visible": false,
+        "disposed": false,
+        "generation": 1,
+        "lastFrameId": 0,
+        "exhaust": false,
+        "controls": {
+          "PortElevon": 0,
+          "StarboardElevon": 0
+        }
+      }
+    },
+    {
+      "label": "rotated",
+      "scale": 1.17,
+      "extent": {
+        "widthPx": 865,
+        "heightPx": 409,
+        "cssWidth": 740,
+        "cssHeight": 350,
+        "environmentWidth": 865,
+        "environmentHeight": 409,
+        "pixelRatio": 1.17,
+        "targetRevision": 6,
+        "glEpoch": 1
+      },
+      "layered": true,
+      "modelLod": "medium",
+      "mode": 0,
+      "device": "mobile",
+      "input": "touch",
+      "t": 13.508333333333207,
+      "submitted": 602,
+      "stopped": false,
+      "level": 1,
+      "fps": 33,
+      "aircraft": "business",
+      "height": 1.3221906836107373,
+      "power": 0.18594465344123345,
+      "roll": 33.93096761720712,
+      "paused": false,
+      "controls": 0,
+      "joy": [
+        6,
+        236,
+        108
+      ],
+      "layout": "7 个布局控件，0 个超出可见视口；最小 72×27 px；HUD 重叠 0",
+      "dims": [
+        740,
+        350
+      ],
+      "solar": "16:02 · 日间",
+      "decor": {
+        "active": false,
+        "visible": false,
+        "disposed": false,
+        "generation": 1,
+        "lastFrameId": 0,
+        "exhaust": false,
+        "controls": {
+          "PortElevon": 0,
+          "StarboardElevon": 0
+        }
+      }
+    },
+    {
+      "label": "cruiser",
+      "scale": 1.17,
+      "extent": {
+        "widthPx": 865,
+        "heightPx": 409,
+        "cssWidth": 740,
+        "cssHeight": 350,
+        "environmentWidth": 865,
+        "environmentHeight": 409,
+        "pixelRatio": 1.17,
+        "targetRevision": 6,
+        "glEpoch": 1
+      },
+      "layered": true,
+      "modelLod": "fixed",
+      "mode": 0,
+      "device": "mobile",
+      "input": "touch",
+      "t": 17.19456666666653,
+      "submitted": 774,
+      "stopped": false,
+      "level": 1,
+      "fps": 51,
+      "aircraft": "hypersonic-cruiser",
+      "height": 19.99999999999907,
+      "power": 0,
+      "roll": 0,
+      "rate": 0,
+      "paused": false,
+      "controls": 0,
+      "joy": [
+        6,
+        236,
+        108
+      ],
+      "layout": "7 个布局控件，0 个超出可见视口；最小 72×27 px；HUD 重叠 0",
+      "dims": [
+        740,
+        350
+      ],
+      "solar": "18:38 · 暮光",
+      "decor": {
+        "active": true,
+        "visible": true,
+        "disposed": false,
+        "generation": 1,
+        "lastFrameId": 774,
+        "exhaust": true,
+        "controls": {
+          "PortElevon": 0,
+          "StarboardElevon": 0
+        }
+      }
+    },
+    {
+      "label": "accelerated",
+      "scale": 1.17,
+      "extent": {
+        "widthPx": 865,
+        "heightPx": 409,
+        "cssWidth": 740,
+        "cssHeight": 350,
+        "environmentWidth": 865,
+        "environmentHeight": 409,
+        "pixelRatio": 1.17,
+        "targetRevision": 6,
+        "glEpoch": 1
+      },
+      "layered": true,
+      "modelLod": "fixed",
+      "mode": 0,
+      "device": "mobile",
+      "input": "touch",
+      "t": 18.79426666666652,
+      "submitted": 864,
+      "stopped": false,
+      "level": 1,
+      "fps": 55,
+      "aircraft": "hypersonic-cruiser",
+      "height": 20.00000000000093,
+      "power": 0.43992000000000103,
+      "roll": 0,
+      "rate": 0,
+      "paused": false,
+      "controls": 0,
+      "joy": [
+        6,
+        236,
+        108
+      ],
+      "layout": "7 个布局控件，0 个超出可见视口；最小 72×27 px；HUD 重叠 0",
+      "dims": [
+        740,
+        350
+      ],
+      "solar": "18:37 · 暮光",
+      "decor": {
+        "active": true,
+        "visible": true,
+        "disposed": false,
+        "generation": 1,
+        "lastFrameId": 864,
+        "exhaust": true,
+        "controls": {
+          "PortElevon": 0,
+          "StarboardElevon": 0
+        }
+      }
+    },
+    {
+      "label": "back",
+      "scale": 1.17,
+      "extent": {
+        "widthPx": 865,
+        "heightPx": 409,
+        "cssWidth": 740,
+        "cssHeight": 350,
+        "environmentWidth": 865,
+        "environmentHeight": 409,
+        "pixelRatio": 1.17,
+        "targetRevision": 6,
+        "glEpoch": 1
+      },
+      "layered": true,
+      "modelLod": "medium",
+      "mode": 0,
+      "device": "mobile",
+      "input": "touch",
+      "t": 20.152666666666505,
+      "submitted": 928,
+      "stopped": false,
+      "level": 1,
+      "fps": 48,
+      "aircraft": "business",
+      "height": 1.3252703990545123,
+      "power": 0.18594465344123345,
+      "roll": 0.000017636799325303394,
+      "paused": false,
+      "controls": 0,
+      "joy": [
+        6,
+        236,
+        108
+      ],
+      "layout": "7 个布局控件，0 个超出可见视口；最小 72×27 px；HUD 重叠 0",
+      "dims": [
+        740,
+        350
+      ],
+      "solar": "18:40 · 暮光",
+      "decor": {
+        "active": false,
+        "visible": false,
+        "disposed": false,
+        "generation": 1,
+        "lastFrameId": 888,
+        "exhaust": false,
+        "controls": {
+          "PortElevon": 0,
+          "StarboardElevon": 0
+        }
+      }
+    }
+  ],
+  "errors": []
+}

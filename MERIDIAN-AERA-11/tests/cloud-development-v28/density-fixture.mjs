@@ -1,0 +1,13 @@
+// CPU vs the byte-for-byte GLSL field() implementation, not a translated shader.
+import fs from 'node:fs';import path from 'node:path';import {pathToFileURL} from 'node:url';
+const root=path.resolve(process.argv[2]),out=path.resolve(process.argv[3]);fs.mkdirSync(out,{recursive:true});const imp=n=>import(pathToFileURL(path.join(root,n)).href);
+const T=await imp('vendor/three.module.min.js'),{CloudVolumes}=await imp('cloud-volumes.js'),vol=new CloudVolumes(null,new T.Vector3(0,1,0),null);
+const sh=vol.group.children[0].material.fragmentShader,istart=sh.indexOf('vec2 atlasUV('),iend=sh.indexOf('void main(){',istart);if(istart<0||iend<0)throw Error('shader changed');const glfield=sh.slice(istart,iend);
+fs.writeFileSync(path.join(out,'density.vert'),'#version 300 es\nprecision highp float;\nprecision highp int;\nlayout(location=0) in vec3 pos;layout(location=1) in vec3 qparam;layout(location=2) in vec4 estate;layout(location=3) in vec4 morph;layout(location=4) in vec2 altocu;out float D;uniform sampler2D uVolume;\n#define texture2D texture\n#define uLean qparam.xy\n#define uTemplate qparam.z\n#define uEvolution estate\n#define uMorph morph\n#define uAc altocu\n'+glfield+'\nvoid main(){D=field(pos).r;gl_Position=vec4(0.,0.,0.,1.); }');
+fs.writeFileSync(path.join(out,'density.frag'),'#version 300 es\nprecision highp float;out vec4 C;void main(){C=vec4(0.);}');
+const n=32768,ac=new Float32Array(n*2),morph=new Float32Array(n*4),xyz=new Float32Array(n*3),q=new Float32Array(n*3),ev=new Float32Array(n*4),expected=new Float32Array(n);let seed=9054;const rnd=()=>((seed=(Math.imul(seed,1664525)+1013904223)>>>0),seed/2**32);
+for(let i=0;i<n;i++){const k=i%4,l=i>>2&3,x=rnd(),y=rnd(),z=rnd(),leanX=(rnd()-.5)*.135,leanZ=(rnd()-.5)*.135,phase=l===0?[0,0,0,0]:l===1?[.6,0,0,.7]:l===2?[0,.65,0,1.65]:[0,.88,.77,2.9];
+ xyz.set([x,y,z],3*i);q.set([leanX,leanZ,k],3*i);ev.set(phase,4*i);const stage=(i>>4)%8,m=[0,.12,.41,.97,1,.95,.67,.58][stage],s=[0,0,0,.61,1,1,.76,.37][stage],mamma=[0,0,0,0,.02,1,.6,0][stage],pileus=[0,.35,1,.28,0,0,0,0][stage],flags=[m,s,mamma,pileus],a=(k===2&&stage>1)?1:0,lens=a&&stage>3?(stage-4)/3:0;
+ ac.set([a,lens],2*i);morph.set(flags,4*i);expected[i]=vol._field({leanX,leanZ,tmpl:k,evo:phase,morph:flags,ac:a,acLens:lens},x,y,z);}
+for(const [name,a] of Object.entries({xyz,params:q,evo:ev,morph,ac,expected,atlas:vol.atlas.image.data}))fs.writeFileSync(path.join(out,name+'.bin'),Buffer.from(a.buffer,a.byteOffset,a.byteLength));
+fs.writeFileSync(path.join(out,'info.json'),JSON.stringify({width:vol.atlas.image.width,height:vol.atlas.image.height,source:'production cloud-volume field and trilinear atlas',samples:n}));vol.dispose();

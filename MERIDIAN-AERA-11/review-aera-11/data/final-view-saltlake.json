@@ -1,0 +1,51 @@
+{
+  "info": {
+    "site": {
+      "id": "saltlake",
+      "lat": 21.262813614329023,
+      "lon": -146.65599497727274,
+      "heading": 164.72185647011884,
+      "groundM": 60.44093738513493,
+      "peakM": 706.1688547019244,
+      "peakRadiusM": 6000,
+      "altitudeMSL": 806.1688547019244,
+      "agl": 745.7279173167894,
+      "randomized": false
+    },
+    "worker": {
+      "state": "ready",
+      "reason": null,
+      "inFlight": false,
+      "requests": 98,
+      "received": 98,
+      "used": 98,
+      "discarded": 0,
+      "workMs": 5723.800000015646
+    },
+    "errors": 0,
+    "stopped": false,
+    "tiles": {
+      "worker": "ready",
+      "tiles": 275,
+      "maxLevel": 14,
+      "triangles": 176000,
+      "cached": 426,
+      "pending": 0
+    },
+    "waterfall": false,
+    "plants": {
+      "canopy": 335,
+      "shrubs": 36,
+      "grass": 0,
+      "palms": 0
+    },
+    "clock": 0,
+    "force": {
+      "x": 0,
+      "y": 0,
+      "z": 0,
+      "w": 0
+    }
+  },
+  "errors": []
+}

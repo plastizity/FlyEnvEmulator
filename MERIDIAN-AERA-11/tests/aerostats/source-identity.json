@@ -1,0 +1,17 @@
+{
+  "core": {
+    "exactSourceBytes": 6535,
+    "sha256": "a7ada243d1c4af5732ddf33ba66d4ee90941867ea4ec78e8f853a9ed309ad3fa",
+    "matched": true
+  },
+  "hot-air-balloon": {
+    "exactSourceBytes": 5061,
+    "sha256": "0ded2a430fb98b6b958d86cd49d08700cfdfb328bbea869f118926e66791d844",
+    "matched": true
+  },
+  "lz-127": {
+    "exactSourceBytes": 7200,
+    "sha256": "5104632c951bd2f53d59697a5c29ab03f34a62ec5b1e89122006c81b5648cda9",
+    "matched": true
+  }
+}

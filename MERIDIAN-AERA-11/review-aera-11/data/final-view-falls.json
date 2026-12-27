@@ -1,0 +1,51 @@
+{
+  "info": {
+    "site": {
+      "id": "falls",
+      "lat": -59.272706259242,
+      "lon": -6.181246454588726,
+      "heading": 152.67883315324104,
+      "groundM": 807.6746823143204,
+      "peakM": 2806.8027914387985,
+      "peakRadiusM": 6000,
+      "altitudeMSL": 2906.8027914387985,
+      "agl": 2099.128109124478,
+      "randomized": false
+    },
+    "worker": {
+      "state": "ready",
+      "reason": null,
+      "inFlight": false,
+      "requests": 166,
+      "received": 166,
+      "used": 166,
+      "discarded": 0,
+      "workMs": 5900.29999999702
+    },
+    "errors": 0,
+    "stopped": false,
+    "tiles": {
+      "worker": "ready",
+      "tiles": 476,
+      "maxLevel": 14,
+      "triangles": 304640,
+      "cached": 694,
+      "pending": 0
+    },
+    "waterfall": true,
+    "plants": {
+      "canopy": 0,
+      "shrubs": 0,
+      "grass": 0,
+      "palms": 0
+    },
+    "clock": 0,
+    "force": {
+      "x": 0.00003211542039931792,
+      "y": 0.0002470416953793686,
+      "z": 0,
+      "w": 0
+    }
+  },
+  "errors": []
+}

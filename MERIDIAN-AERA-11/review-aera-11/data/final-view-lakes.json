@@ -1,0 +1,51 @@
+{
+  "info": {
+    "site": {
+      "id": "lakes",
+      "lat": -59.15126914281197,
+      "lon": -6.332414126401071,
+      "heading": 140.51302850216422,
+      "groundM": 733.0873940359114,
+      "peakM": 1972.0629135239506,
+      "peakRadiusM": 6000,
+      "altitudeMSL": 2072.0629135239506,
+      "agl": 1338.975519488039,
+      "randomized": false
+    },
+    "worker": {
+      "state": "ready",
+      "reason": null,
+      "inFlight": false,
+      "requests": 149,
+      "received": 149,
+      "used": 149,
+      "discarded": 0,
+      "workMs": 5436.9000000059605
+    },
+    "errors": 0,
+    "stopped": false,
+    "tiles": {
+      "worker": "ready",
+      "tiles": 415,
+      "maxLevel": 14,
+      "triangles": 265600,
+      "cached": 614,
+      "pending": 0
+    },
+    "waterfall": false,
+    "plants": {
+      "canopy": 0,
+      "shrubs": 0,
+      "grass": 0,
+      "palms": 0
+    },
+    "clock": 0,
+    "force": {
+      "x": 0.00003211542039931792,
+      "y": 0.0002470416953793686,
+      "z": 0,
+      "w": 0
+    }
+  },
+  "errors": []
+}

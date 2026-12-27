@@ -1,0 +1,96 @@
+{
+  "note": "Semantic snapshot of the 13-card roster in both selectors; decorative templates are game-only.",
+  "cards": [
+    {
+      "id": "trainer",
+      "displayName": "岸雀 · 高翼教练机",
+      "domain": "air",
+      "template": null,
+      "index": "01 / 13"
+    },
+    {
+      "id": "turboprop",
+      "displayName": "海燕 · 支线涡桨",
+      "domain": "air",
+      "template": null,
+      "index": "02 / 13"
+    },
+    {
+      "id": "business",
+      "displayName": "MR-07 · 子午线公务机",
+      "domain": "air",
+      "template": null,
+      "index": "03 / 13"
+    },
+    {
+      "id": "airliner",
+      "displayName": "云桥 · 窄体客机",
+      "domain": "air",
+      "template": null,
+      "index": "04 / 13"
+    },
+    {
+      "id": "fighter",
+      "displayName": "星隼 · 超声速表演机",
+      "domain": "air",
+      "template": null,
+      "index": "05 / 13"
+    },
+    {
+      "id": "j20",
+      "displayName": "歼-20 · 外观版",
+      "domain": "air",
+      "template": "business",
+      "index": "06 / 13"
+    },
+    {
+      "id": "f35",
+      "displayName": "F-35 · 外观版",
+      "domain": "air",
+      "template": "business",
+      "index": "07 / 13"
+    },
+    {
+      "id": "b2",
+      "displayName": "B-2 · 外观版",
+      "domain": "air",
+      "template": "airliner",
+      "index": "08 / 13"
+    },
+    {
+      "id": "b21",
+      "displayName": "B-21 · 外观版",
+      "domain": "air",
+      "template": "airliner",
+      "index": "09 / 13"
+    },
+    {
+      "id": "swan",
+      "displayName": "白天鹅 · 外观版",
+      "domain": "air",
+      "template": "airliner",
+      "index": "10 / 13"
+    },
+    {
+      "id": "speedboat",
+      "displayName": "白浪 · 快艇",
+      "domain": "sea",
+      "template": null,
+      "index": "11 / 13"
+    },
+    {
+      "id": "yacht",
+      "displayName": "晨湾 · 游艇",
+      "domain": "sea",
+      "template": null,
+      "index": "12 / 13"
+    },
+    {
+      "id": "sub",
+      "displayName": "蓝晶 · 科考潜航器",
+      "domain": "sea",
+      "template": null,
+      "index": "13 / 13"
+    }
+  ]
+}

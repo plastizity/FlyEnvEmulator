@@ -1,0 +1,51 @@
+{
+  "info": {
+    "site": {
+      "id": "delta",
+      "lat": 7.658694762114431,
+      "lon": 63.15277731257917,
+      "heading": 162.33953282258585,
+      "groundM": 8.285308879161391,
+      "peakM": 602.3929074287338,
+      "peakRadiusM": 6000,
+      "altitudeMSL": 702.3929074287338,
+      "agl": 694.1075985495725,
+      "randomized": false
+    },
+    "worker": {
+      "state": "ready",
+      "reason": null,
+      "inFlight": false,
+      "requests": 118,
+      "received": 118,
+      "used": 118,
+      "discarded": 0,
+      "workMs": 41463.699999999255
+    },
+    "errors": 0,
+    "stopped": false,
+    "tiles": {
+      "worker": "ready",
+      "tiles": 324,
+      "maxLevel": 15,
+      "triangles": 207360,
+      "cached": 478,
+      "pending": 0
+    },
+    "waterfall": false,
+    "plants": {
+      "canopy": 14826,
+      "shrubs": 955,
+      "grass": 0,
+      "palms": 0
+    },
+    "clock": 0,
+    "force": {
+      "x": 0.08310053416532653,
+      "y": 0.6392348781948195,
+      "z": 0,
+      "w": 0
+    }
+  },
+  "errors": []
+}

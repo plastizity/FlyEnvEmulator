@@ -1,0 +1,4 @@
+import assert from 'node:assert/strict';import {bootEntry} from './entry-dom-fixture.mjs';
+const {sim,hudRoot,frame}=await bootEntry({href:'file:///tmp/MERIDIAN.html?weatherSeed=1234'});
+const frames=n=>{for(let i=0;i<n;i++)frame();};hudRoot.querySelector('[data-do="start"]').click();frames(40);const t=sim.worldSeconds;assert(t>0);sim.changeAircraft('trainer');frames(2);assert(sim.worldSeconds>=t&&sim.flight.time<t,'world clock survives fresh flight');assert(Math.abs(sim.weather._initializedAt-sim.worldSeconds)<1e-9,'all weather sampling follows world clock');
+sim.setEnvironmentQuality('standard');frames(2);assert(Math.abs(sim.weather._initializedAt-sim.worldSeconds)<1e-9);console.log('PASS: global weather time persists across civilian vehicle swap; current sample time matches global sun/atmosphere time.');

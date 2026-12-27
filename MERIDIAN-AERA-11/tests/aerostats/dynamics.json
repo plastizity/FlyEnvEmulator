@@ -1,0 +1,63 @@
+{
+  "method": "Native JS; synthetic fixed vectors/terrain, zero wind unless specified; independent of real-aircraft flight tests. SI unless indicated.",
+  "data": {
+    "hot-air-balloon": {
+      "meshes": 51,
+      "triangles": 53152,
+      "vertices": 40414,
+      "AABB": [
+        [
+          -8.94654,
+          -14.084,
+          -8.94654
+        ],
+        [
+          8.94654,
+          11.929,
+          8.94654
+        ]
+      ],
+      "stillAirSteady": {
+        "altitude": 800,
+        "speedKmh": 0
+      },
+      "dynamics": {
+        "driftAt5ms": 5,
+        "airspeed": 0.00039,
+        "afterPoint1s": 0.00076,
+        "after15s": 1.92077,
+        "after30sVenting": -1.95964
+      }
+    },
+    "lz-127": {
+      "meshes": 130,
+      "triangles": 122896,
+      "vertices": 101784,
+      "AABB": [
+        [
+          -16.46,
+          -19.83,
+          -118.32
+        ],
+        [
+          16.46,
+          15.24,
+          118.3
+        ]
+      ],
+      "stillAirSteady": {
+        "altitude": 800,
+        "speedKmh": 118
+      },
+      "dynamics": {
+        "stillAirMaximumKmh": 129.99731,
+        "turn60sDeg": 56.10066,
+        "deltaAlt60sM": 97.64924,
+        "after300sCoastMs": 0.0035
+      }
+    },
+    "coreSourceSHA256": "a7ada243d1c4af5732ddf33ba66d4ee90941867ea4ec78e8f853a9ed309ad3fa",
+    "hot-air-balloonSourceSHA256": "0ded2a430fb98b6b958d86cd49d08700cfdfb328bbea869f118926e66791d844",
+    "lz-127SourceSHA256": "5104632c951bd2f53d59697a5c29ab03f34a62ec5b1e89122006c81b5648cda9"
+  }
+}

@@ -1,0 +1,73 @@
+import assert from 'node:assert/strict';
+import * as T from '../vendor/three.module.min.js';
+import {RenderBudget} from '../render-budget.js';
+import {SolarCycle,isCurrentSolarPacket} from '../solar-state.js';
+import {createCruiserView,cruiserGameKmh} from '../cruiser-view.js';
+import {ScenicPresentation} from '../scenic-presentation.js';
+import {instruments} from '../hud.js';
+
+const near=(a,b,e=1e-6)=>assert.ok(Math.abs(a-b)<e,`${a} differs from ${b}`);
+const budget=new RenderBudget();
+budget.configure(1366,768,1,false);
+const samples=(n,value,automatic=true)=>{for(let i=0;i<n;i++)budget.sample(value,automatic);};
+assert.equal(budget.profile.mode,'auto');assert.ok(Object.isFrozen(budget.profile));
+samples(65,53);assert.ok(budget.level>2);samples(160,58);assert.equal(budget.level,7);
+samples(520,17);assert.ok(budget.level<7);
+budget.configure(844,390,3,true);assert.equal(budget.profile.scale,1);
+samples(500,16);
+assert.ok(budget.profile.scale<=1.17);
+budget.configure(390,844,3,true);assert.equal(budget.profile.mobile,true);
+budget.select('high');const pinned=budget.profile;samples(500,60,false);
+assert.equal(pinned,budget.profile);assert.equal(budget.profile.clouds,'high');
+budget.select('low');assert.equal(budget.profile.detail,2);
+assert.equal(budget.select('unknown'),false);
+assert.ok(budget.select('auto'));assert.ok(budget.profile.mobile);
+console.log('OK - adaptive quality, recovery, DPR and manual override');
+
+const site=new T.Vector3(1,0,0),origin=site.clone().multiplyScalar(6371000);
+const cycle=new SolarCycle(new T.Vector3(.6,0,.8));
+const old=cycle.advance(8400,origin);
+for(const [hour,want] of [[6,0],[12,1],[18,0],[0,-1]]){
+ assert.ok(cycle.setLocalHour(hour,origin,8400));
+ const packet=cycle.advance(8400,origin);
+ assert.equal(packet.simulationTimeS,8400);near(packet.sunDot,want);
+ assert.ok(isCurrentSolarPacket(packet,cycle.direction,origin));
+ assert.ok(!isCurrentSolarPacket(old,cycle.direction));
+}
+assert.equal(cycle.setLocalHour(NaN,origin,8400),false);
+console.log('OK - solar presets preserve time and invalidate stale packets');
+
+const make=()=>createCruiserView(T,{siteDirection:site,readView:()=>null});
+const fly=(c,dt,secs,input={})=>{for(let i=0;i<Math.round(secs/dt);i++)c.advance(dt,input)};
+const c=make();
+const s=c.displayState;
+c.reset(false);fly(c,.1,2,{pitch:1});near(s.time,0);
+c.setPlaying(true);
+near(cruiserGameKmh(c.nominalPace),48960);near(s.vel.length(),13600);
+fly(c,.1,1,{roll:1,pitch:.25,throttleUp:true});
+assert.ok(s.vel.y>0 && s.pos.y>0,'right turn from due west must turn north');
+assert.ok(s.bank>.5 && s.speed>13600 && s.climbMps>0);
+assert.ok(s.q.angleTo(s.chaseAttitude)>.26);
+const hud=instruments(s);
+assert.ok(Number.isFinite(hud.heading)&&hud.pitch>0);
+const scene=new T.Scene(),renderer=new ScenicPresentation(T,scene),camera=new T.PerspectiveCamera();
+renderer.activate();renderer.applyDecor(camera,origin,0,s,1);
+const hull=scene.children[0],p=renderer.snapshot();
+assert.ok(p.visible&&p.exhaust&&p.controls.PortElevon>p.controls.StarboardElevon);
+assert.equal(hull.vehicle.attachment('PortExhaust').isObject3D,true);
+assert.ok(hull.getObjectByName('PortElevon').children[0].morphTargetInfluences.some(x=>x>0));
+renderer.applyDecor(camera,origin,1,s,2);assert.ok(!hull.visible);
+renderer.applyDecor(camera,origin,2,s,3);assert.ok(hull.visible);
+const frozen=s.pos.clone(),clock=s.time;
+c.setPlaying(false);fly(c,.1,1,{pitch:1});near(frozen.distanceTo(s.pos),0);near(clock,s.time);
+c.setPlaying(true);fly(c,.1,35,{pitch:1,throttleUp:true});
+near(c.displayAltitudeKm,102,.01);near(s.vel.length(),20000);
+fly(c,.1,48,{pitch:-1,brake:true});near(c.displayAltitudeKm,12,.01);near(s.speed,13600);
+fly(c,.1,3,{});near(s.climbMps,0,.01);near(s.bank,0,.001);
+c.reset(true);near(s.travelKm,0);near(c.displayAltitudeKm,20);
+const d=make();d.reset(true);const input={pitch:.21,roll:-.38,throttleUp:true};
+fly(c,1/30,4,input);fly(d,1/120,4,input);near(s.pos.distanceTo(d.displayState.pos),0,.001);
+assert.ok(s.vel.toArray().every(Number.isFinite));
+renderer.deactivate();assert.equal(scene.children.length,0);renderer.dispose();c.dispose();d.dispose();
+console.log('OK - Cruiser controls, motion, HUD, sockets, morphs, camera, pause, bounds, 30/120 Hz and disposal');
+

@@ -1,0 +1,159 @@
+{
+  "note": "V15 roster for both selectors",
+  "cards": [
+    {
+      "id": "trainer",
+      "displayName": "岸雀 · 高翼教练机",
+      "domain": "air",
+      "template": null,
+      "index": "01 / 22"
+    },
+    {
+      "id": "turboprop",
+      "displayName": "海燕 · 支线涡桨",
+      "domain": "air",
+      "template": null,
+      "index": "02 / 22"
+    },
+    {
+      "id": "business",
+      "displayName": "MR-07 · 子午线公务机",
+      "domain": "air",
+      "template": null,
+      "index": "03 / 22"
+    },
+    {
+      "id": "airliner",
+      "displayName": "云桥 · 窄体客机",
+      "domain": "air",
+      "template": null,
+      "index": "04 / 22"
+    },
+    {
+      "id": "fighter",
+      "displayName": "F-22",
+      "domain": "air",
+      "template": null,
+      "index": "05 / 22"
+    },
+    {
+      "id": "j20",
+      "displayName": "J-20",
+      "domain": "air",
+      "template": "business",
+      "index": "06 / 22"
+    },
+    {
+      "id": "f35",
+      "displayName": "F-35",
+      "domain": "air",
+      "template": "business",
+      "index": "07 / 22"
+    },
+    {
+      "id": "b2",
+      "displayName": "B-2",
+      "domain": "air",
+      "template": "airliner",
+      "index": "08 / 22"
+    },
+    {
+      "id": "b21",
+      "displayName": "B-21",
+      "domain": "air",
+      "template": "airliner",
+      "index": "09 / 22"
+    },
+    {
+      "id": "swan",
+      "displayName": "图-160（白天鹅）",
+      "domain": "air",
+      "template": "airliner",
+      "index": "10 / 22"
+    },
+    {
+      "id": "sr71",
+      "displayName": "SR-71",
+      "domain": "air",
+      "template": "business",
+      "index": "11 / 22"
+    },
+    {
+      "id": "xb70",
+      "displayName": "XB-70",
+      "domain": "air",
+      "template": "airliner",
+      "index": "12 / 22"
+    },
+    {
+      "id": "yf23",
+      "displayName": "YF-23",
+      "domain": "air",
+      "template": "business",
+      "index": "13 / 22"
+    },
+    {
+      "id": "su47",
+      "displayName": "Su-47",
+      "domain": "air",
+      "template": "business",
+      "index": "14 / 22"
+    },
+    {
+      "id": "concorde",
+      "displayName": "Concorde",
+      "domain": "air",
+      "template": "airliner",
+      "index": "15 / 22"
+    },
+    {
+      "id": "speedboat",
+      "displayName": "白浪 · 快艇",
+      "domain": "sea",
+      "template": null,
+      "index": "16 / 22"
+    },
+    {
+      "id": "yacht",
+      "displayName": "晨湾 · 游艇",
+      "domain": "sea",
+      "template": null,
+      "index": "17 / 22"
+    },
+    {
+      "id": "sub",
+      "displayName": "蓝晶 · 科考潜航器",
+      "domain": "sea",
+      "template": null,
+      "index": "18 / 22"
+    },
+    {
+      "id": "lun",
+      "displayName": "Lun 地效飞行器",
+      "domain": "sea",
+      "template": null,
+      "index": "19 / 22"
+    },
+    {
+      "id": "seashadow",
+      "displayName": "Sea Shadow",
+      "domain": "sea",
+      "template": null,
+      "index": "20 / 22"
+    },
+    {
+      "id": "zumwalt",
+      "displayName": "朱姆沃尔特级",
+      "domain": "sea",
+      "template": null,
+      "index": "21 / 22"
+    },
+    {
+      "id": "earthrace",
+      "displayName": "Earthrace",
+      "domain": "sea",
+      "template": null,
+      "index": "22 / 22"
+    }
+  ]
+}

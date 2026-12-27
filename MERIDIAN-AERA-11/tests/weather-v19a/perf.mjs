@@ -1,0 +1,10 @@
+// JS microbenchmark only. Same ECEF points, clock sequence and recycled outputs; no GPU or rendering.
+import fs from 'node:fs';import path from 'node:path';import {pathToFileURL,fileURLToPath} from 'node:url';import {performance} from 'node:perf_hooks';
+import * as T from '../../vendor/three.module.min.js';import {WeatherSystem as W} from '../../weather.js';
+const base=process.argv[2]?await import(pathToFileURL(path.resolve(process.argv[2],'weather.js')).href):null,iterations=32768,repeats=7;
+const n=new W(null,1234),o=base?new base.WeatherSystem(null,1234):null;const v=(...v)=>new T.Vector3(...v);
+const pts=[];for(let j=0;j<512;j++){let p;if(j%4===0)p=n.frontDirection(1,115);else {const y=(j+.5)*2/512-1,c=Math.sqrt(1-y*y),a=j*2.399963229728653;p=v(c*Math.cos(a),y,-c*Math.sin(a));}pts.push(p.multiplyScalar(6371000+[300,1800,3900,7800,14500][j%5]));}
+function run(w,clockGroups){let sum=0;const st=performance.now();for(let i=0;i<iterations;i++){const s=w.sample(pts[i%512],Math.floor(i/clockGroups)/60,w.current);sum+=s.wind.y;}return {ns:(performance.now()-st)*1e6/iterations,sum};}
+const results={iterations,repeats,note:'Single Node process, 512 reusable ECEF samples including 25% at optional coastal storm, five altitudes. Real devices/renderer not measured.'};
+for(const [scenario,step] of [['mixedProbeQueriesPerFrame',64],['newWorldTimeEveryCall',1]]){const rows={V19a:[]};if(o)rows.baseline=[];for(let j=-2;j<repeats;j++){for(const [name,weather] of j%2===0?[['V19a',n],['baseline',o]]:[['baseline',o],['V19a',n]])if(weather){const z=run(weather,step);if(j>=0)rows[name].push(z.ns);}}results[scenario]={};for(const [name,a] of Object.entries(rows)){a.sort((x,y)=>x-y);results[scenario][name]={medianNanosecondsPerSample:Math.round(a[repeats>>1]),minNanosecondsPerSample:Math.round(a[0]),maxNanosecondsPerSample:Math.round(a[repeats-1])};}}
+n.dispose();o?.dispose();console.log(JSON.stringify(results,null,2));if(process.argv[3])fs.writeFileSync(process.argv[3],JSON.stringify(results,null,2));

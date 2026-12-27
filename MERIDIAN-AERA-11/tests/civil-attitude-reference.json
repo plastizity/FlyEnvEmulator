@@ -1,0 +1,111 @@
+{
+  "description": "Four fictional civilian game aircraft; paired solver-only tests; no real-aircraft validation.",
+  "v6": {
+    "trainer": {
+      "slowLevelCalledStall": false,
+      "observedRollHighAoAVsTrim": 0.26,
+      "maxSeparationStepAt0p12Deg": 0.0114,
+      "deepSeparationFraction": 1,
+      "liftFractionDeepVsPeak": 0.3826,
+      "dragDeepVsTrim": 14.8631,
+      "stallPowerFraction": 1,
+      "neutralRecoveryLastStallS": 0.575,
+      "maxOrientationIncrementDeg": 0.4677,
+      "uncommandedBankAfterOneStep": 28,
+      "rollLowVsNominal": 0.3165,
+      "neutralTrimDeltaM": 0.0499
+    },
+    "turboprop": {
+      "slowLevelCalledStall": false,
+      "observedRollHighAoAVsTrim": 0.26,
+      "maxSeparationStepAt0p12Deg": 0.0113,
+      "deepSeparationFraction": 1,
+      "liftFractionDeepVsPeak": 0.361,
+      "dragDeepVsTrim": 17.1256,
+      "stallPowerFraction": 1,
+      "neutralRecoveryLastStallS": 0.6333,
+      "maxOrientationIncrementDeg": 0.4502,
+      "uncommandedBankAfterOneStep": 28,
+      "rollLowVsNominal": 0.4335,
+      "neutralTrimDeltaM": 0.067
+    },
+    "business": {
+      "slowLevelCalledStall": false,
+      "observedRollHighAoAVsTrim": 0.26,
+      "maxSeparationStepAt0p12Deg": 0.0113,
+      "deepSeparationFraction": 1,
+      "liftFractionDeepVsPeak": 0.5449,
+      "dragDeepVsTrim": 30.5069,
+      "stallPowerFraction": 1,
+      "neutralRecoveryLastStallS": 0.5667,
+      "maxOrientationIncrementDeg": 0.4573,
+      "uncommandedBankAfterOneStep": 28,
+      "rollLowVsNominal": 0.3276,
+      "neutralTrimDeltaM": 0.0642
+    },
+    "airliner": {
+      "slowLevelCalledStall": false,
+      "observedRollHighAoAVsTrim": 0.26,
+      "maxSeparationStepAt0p12Deg": 0.0113,
+      "deepSeparationFraction": 1,
+      "liftFractionDeepVsPeak": 0.425,
+      "dragDeepVsTrim": 19.155,
+      "stallPowerFraction": 1,
+      "neutralRecoveryLastStallS": 0.8333,
+      "maxOrientationIncrementDeg": 0.3612,
+      "uncommandedBankAfterOneStep": 28,
+      "rollLowVsNominal": 0.4873,
+      "neutralTrimDeltaM": 0.0782
+    }
+  },
+  "v5": {
+    "trainer": {
+      "slowLevelCalledStall": true,
+      "observedRollHighAoAVsTrim": 1,
+      "liftFractionDeepVsPeak": 0.4624,
+      "dragDeepVsTrim": 8.5398,
+      "stallPowerFraction": 1,
+      "neutralRecoveryLastStallS": 0.5,
+      "maxOrientationIncrementDeg": 0.5,
+      "uncommandedBankAfterOneStep": 28,
+      "rollLowVsNominal": 0.3165,
+      "neutralTrimDeltaM": 0.0499
+    },
+    "turboprop": {
+      "slowLevelCalledStall": true,
+      "observedRollHighAoAVsTrim": 1,
+      "liftFractionDeepVsPeak": 0.4363,
+      "dragDeepVsTrim": 9.9598,
+      "stallPowerFraction": 1,
+      "neutralRecoveryLastStallS": 0.5583,
+      "maxOrientationIncrementDeg": 0.4803,
+      "uncommandedBankAfterOneStep": 28,
+      "rollLowVsNominal": 0.4334,
+      "neutralTrimDeltaM": 0.067
+    },
+    "business": {
+      "slowLevelCalledStall": true,
+      "observedRollHighAoAVsTrim": 0.9999,
+      "liftFractionDeepVsPeak": 0.6585,
+      "dragDeepVsTrim": 16.3309,
+      "stallPowerFraction": 1,
+      "neutralRecoveryLastStallS": 0.475,
+      "maxOrientationIncrementDeg": 0.4951,
+      "uncommandedBankAfterOneStep": 28,
+      "rollLowVsNominal": 0.3276,
+      "neutralTrimDeltaM": 0.0642
+    },
+    "airliner": {
+      "slowLevelCalledStall": true,
+      "observedRollHighAoAVsTrim": 1,
+      "liftFractionDeepVsPeak": 0.5136,
+      "dragDeepVsTrim": 10.724,
+      "stallPowerFraction": 1,
+      "neutralRecoveryLastStallS": 0.7333,
+      "maxOrientationIncrementDeg": 0.3878,
+      "uncommandedBankAfterOneStep": 28,
+      "rollLowVsNominal": 0.4873,
+      "neutralTrimDeltaM": 0.0782
+    }
+  }
+}

@@ -1,0 +1,26 @@
+// Exercise real entry and HUD, with synthetic secure device events. No phone hardware or GPU is simulated.
+import assert from 'node:assert/strict';import {bootEntry} from '../entry-dom-fixture.mjs';
+const {sim,hudRoot,trigger,frame}=await bootEntry();
+assert.equal(sim.aircraftId,'business');sim.changeAircraft('trainer');
+window.isSecureContext=true;window.DeviceOrientationEvent=class{};
+window.screen={orientation:{angle:90,type:'landscape-primary'}};window.innerHeight=400;window.innerWidth=840;
+let ms=0;sim.motion.now=()=>ms;
+const sensor=(beta=0,gamma=0)=>{ms+=1000/60;window.dispatchEvent({type:'deviceorientation',beta,gamma,alpha:0});frame();};
+const hold=(b,g,n)=>{for(let i=0;i<n;i++)sensor(b,g);};
+const up=code=>window.dispatchEvent({type:'keyup',code,key:code,target:window,preventDefault(){}});
+hudRoot.querySelector('[data-motcmd="enable"]').dispatchEvent({type:'click',isTrusted:true,bubbles:true});
+await Promise.resolve();assert.equal(sim.motion.status().enabled,true);
+hold(0,0,10);assert.equal(sim.motion.status().state,'active');
+hudRoot.querySelector('[data-do="start"]').click();hold(11,-13,22);
+const motion=sim.controls();
+assert(motion.pitch>.27 && motion.roll>.24,'real main input packet receives verified sensor command signs');
+sim.setJoystick(.7,-.4,true);sensor(11,-13);
+assert.equal(sim.controls().pitch,.7);assert.equal(sim.controls().roll,-.4);
+sim.setJoystick(0,0,true);sensor(11,-13);assert.equal(sim.controls().pitch,0);assert.equal(sim.controls().roll,0);
+sim.setJoystick(.7,-.4,true);trigger('ArrowUp');assert.equal(sim.controls().pitch,1);assert.equal(sim.controls().roll,-.4);
+trigger('ArrowDown');assert.equal(sim.controls().pitch,0,'opposed keyboard keys must override touch');
+up('ArrowUp');up('ArrowDown');sim.setJoystick(0,0,false);hold(11,-13,20);
+trigger('ArrowLeft');assert.equal(sim.controls().roll,-1);assert(sim.controls().pitch>.2,'other axis still controlled by sensor');
+up('ArrowLeft');hudRoot.querySelector('[data-motcmd="disable"]').dispatchEvent({type:'click',isTrusted:true,bubbles:true});
+sensor(11,-13);assert.equal(sim.controls().pitch,0);assert.equal(sim.controls().roll,0);assert.equal(sim.motion.status().enabled,false);
+console.log('PASS actual game input precedence, keyboard per axis > held joystick including center > fresh motion; airplane flown in test: civilian trainer. No real phone claim.');

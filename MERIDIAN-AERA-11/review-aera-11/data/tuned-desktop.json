@@ -1,0 +1,131 @@
+{
+  "layout": {
+    "startBottom": 673.125,
+    "height": 768,
+    "xOverflow": 0,
+    "buttons": 16
+  },
+  "rows": [
+    {
+      "name": "中心  盐滩  ·  海拔 57 m",
+      "res": "地形采样 80 m  ·  等高距 100 m",
+      "zoom": "1618.0×",
+      "mode": "worker",
+      "follow": "跟随中",
+      "timeMs": 3515,
+      "workerEvents": [
+        [
+          39123,
+          "preview",
+          2
+        ],
+        [
+          39817,
+          "sample",
+          2
+        ],
+        [
+          40482,
+          "sample",
+          2
+        ],
+        [
+          41044,
+          "complete",
+          2
+        ]
+      ]
+    },
+    {
+      "name": "中心  盐滩  ·  海拔 57 m",
+      "res": "地形采样 12 m  ·  等高距 50 m",
+      "zoom": "8192.0×",
+      "mode": "worker",
+      "follow": "跟随中",
+      "timeMs": 15258,
+      "workerEvents": [
+        [
+          55888,
+          "sample",
+          3
+        ],
+        [
+          56570,
+          "sample",
+          3
+        ],
+        [
+          57223,
+          "sample",
+          3
+        ],
+        [
+          57627,
+          "complete",
+          3
+        ]
+      ]
+    },
+    {
+      "name": "中心  风积沙地  ·  海拔 65 m",
+      "res": "地形采样 16 m  ·  等高距 50 m",
+      "zoom": "8192.0×",
+      "mode": "worker",
+      "follow": "手动浏览",
+      "timeMs": 21479,
+      "workerEvents": [
+        [
+          79211,
+          "sample",
+          7
+        ],
+        [
+          79888,
+          "sample",
+          7
+        ],
+        [
+          80600,
+          "sample",
+          7
+        ],
+        [
+          80758,
+          "complete",
+          7
+        ]
+      ]
+    },
+    {
+      "name": "中心  盐滩  ·  海拔 57 m",
+      "res": "地形采样 12 m  ·  等高距 50 m",
+      "zoom": "8192.0×",
+      "mode": "worker",
+      "follow": "跟随中",
+      "timeMs": 94,
+      "workerEvents": [
+        [
+          79211,
+          "sample",
+          7
+        ],
+        [
+          79888,
+          "sample",
+          7
+        ],
+        [
+          80600,
+          "sample",
+          7
+        ],
+        [
+          80758,
+          "complete",
+          7
+        ]
+      ]
+    }
+  ],
+  "errors": []
+}

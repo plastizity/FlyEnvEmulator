@@ -1,0 +1,57 @@
+<!doctype html><html lang="zh"><meta charset=utf-8><meta name=viewport content="width=device-width,initial-scale=1"><title>MERIDIAN · V19 机库</title>
+<style>
+*{box-sizing:border-box}body{margin:0;overflow:hidden;background:radial-gradient(ellipse at 60% 50%,#414f61,#111928);color:#dce5ec;font:14px system-ui}
+canvas{display:block;touch-action:none;cursor:grab}nav,footer{position:fixed;left:3vw;right:3vw;display:flex;align-items:center;gap:9px;flex-wrap:wrap}nav{top:4vh}footer{bottom:4vh}strong{letter-spacing:3px;font-size:13px;margin-right:auto}button,select{color:inherit;background:#192538;border:1px solid #536375;border-radius:6px;padding:8px 13px;font:inherit;cursor:pointer}button:hover{border-color:#f7c27e}input{accent-color:#f7c27e;width:112px}label{display:flex;align-items:center;gap:8px}small{color:#c1cddb;margin-left:auto}h1{position:fixed;left:3vw;top:11vh;margin:0;font:500 clamp(20px,3vw,40px) system-ui;pointer-events:none}
+</style>
+<nav><strong>MERIDIAN / 19</strong><select id="fleet" aria-label="机型"></select><button id="prev">←</button><button id="next">→</button></nav><h1 id="name"></h1>
+<footer><button id="side">侧面</button><button id="top">俯视</button><button id="rear">尾部</button><button id="reset">复位</button><label>尾焰预览<input id="power" type="range" min="0" max="100" value="0"><span id="pct"></span></label><button id="vapor">气流预览 · 关</button><small>拖动旋转 · 滚轮缩放 · ← → 切换</small></footer>
+<!--MODULES-->
+<script type=module>
+import * as T from '@planet/three';
+import {Visuals} from '@planet/visuals';
+import {Airflow} from '@planet/airflow';
+import {JetEffects} from '@planet/jet-effects';
+const $=id=>document.getElementById(id),menu=$('fleet'),slider=$('power');
+const ids='f35 fighter j20 b2 b21 swan sr71 xb70 yf23 su47 concorde trainer turboprop business airliner'.split(' ');
+const labels='F-35 F-22 J-20 B-2 B-21 图-160 SR-71 XB-70 YF-23 Su-47 Concorde 教练机 涡桨客机 公务机 客机'.split(' ');
+ids.forEach((id,i)=>menu.add(new Option(labels[i],id)));
+const scene=new T.Scene(),cam=new T.PerspectiveCamera(32,1,.04,1500),r=new T.WebGLRenderer({antialias:true,alpha:true});
+r.setPixelRatio(Math.min(2,devicePixelRatio));document.body.append(r.domElement);
+const sun=new T.DirectionalLight(0xfff1db,2.5),rim=new T.DirectionalLight(0xafdbff,1.6);
+sun.position.set(5,9,-4);rim.position.set(-5,3,6);scene.add(sun,rim,new T.HemisphereLight(0xe5f1ff,0x948a85,1.65));
+const v=new Visuals(new T.Scene(),cam,new T.Vector3(0,1,0),()=>0),fx=new JetEffects(scene),air=new Airflow(scene);
+let preview=0;const f={density:.91,vel:new T.Vector3(),q:new T.Quaternion(),pos:new T.Vector3(),profile:{kind:'jet',staticN:100},enginePower:0,thrustN:0};
+let model,az=.79,el=.55,zoom=1,size,center,drag,dirty=true;
+function select(){
+ const id=menu.value;
+ if(model)scene.remove(model.plane);
+ model=v.setAircraft(id);scene.add(model.plane);fx.setAircraft(id,model);air.setAircraft(model.airflowAnchors,95);
+ const box=new T.Box3().setFromObject(model.plane,true),d=box.getSize(new T.Vector3());
+ center=box.getCenter(new T.Vector3());size=Math.max(d.x,d.z);
+ $('name').textContent=labels[menu.selectedIndex];slider.disabled=!fx.portCount;zoom=1;dirty=true;
+}
+function cycle(k){menu.selectedIndex=(menu.selectedIndex+k+ids.length)%ids.length;select()}
+menu.onchange=select;$('prev').onclick=()=>cycle(-1);$('next').onclick=()=>cycle(1);
+onkeydown=e=>{if(e.target===menu||e.target===slider)return;if(e.key==='ArrowRight')cycle(1);if(e.key==='ArrowLeft')cycle(-1)};
+function view(a,h){az=a;el=h;zoom=1;dirty=true}
+$('top').onclick=()=>view(Math.PI,Math.PI/2-.0001);$('side').onclick=()=>view(Math.PI/2,0);$('rear').onclick=()=>view(2.75,.22);$('reset').onclick=()=>view(.79,.55);
+const canvas=r.domElement;
+canvas.onpointerdown=e=>{drag=e;canvas.setPointerCapture(e.pointerId)};
+canvas.onpointermove=e=>{if(!drag)return;az-=(e.clientX-drag.clientX)*.008;el=T.MathUtils.clamp(el+(e.clientY-drag.clientY)*.008,-1.57,1.57);dirty=true;drag=e};
+canvas.onlostpointercapture=()=>drag=null;
+canvas.onwheel=e=>{zoom=T.MathUtils.clamp(zoom*Math.exp(e.deltaY*.001),.26,2.6);dirty=true};
+$('vapor').onclick=()=>{preview=(preview+1)%3;$('vapor').textContent='气流预览 · '+['关','高速','跨音速'][preview];dirty=true};
+slider.oninput=()=>dirty=true;
+function resize(){r.setSize(innerWidth,innerHeight);cam.aspect=innerWidth/innerHeight;cam.updateProjectionMatrix();dirty=true}
+window.onresize=resize;resize();select();
+let last=0;
+function draw(t){
+ requestAnimationFrame(draw);if(!dirty&&!preview&&(!fx.portCount||!+slider.value))return;
+ const dist=size*2.26*zoom/Math.min(cam.aspect,1);
+ cam.position.set(Math.sin(az)*Math.cos(el),Math.sin(el),-Math.cos(az)*Math.cos(el)).multiplyScalar(dist).add(center);cam.lookAt(center);
+ f.thrustN=fx.portCount?+slider.value:0;f.enginePower=f.thrustN/100;$('pct').textContent=fx.portCount?f.thrustN+'%':'无';
+ f.mach=[0,.72,1][preview];f.vel.z=-340*f.mach;air.update(f,f.pos,Math.min(.1,(t-last)/1000),0,preview>0);
+ fx.update(f,f.pos,Math.min(.1,(t-last)/1000),cam,0,'high',1);
+ r.render(scene,cam);last=t;dirty=false;
+}requestAnimationFrame(draw)
+</script></html>

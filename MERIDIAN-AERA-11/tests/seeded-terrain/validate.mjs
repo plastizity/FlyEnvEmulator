@@ -1,0 +1,10 @@
+import {surfaceFixture} from '../environment-owner-fixture.mjs';
+// Multi-seed consistency and geometry/contact checks independent of the visual reference.
+import assert from 'node:assert/strict';import * as T from '../../vendor/three.module.min.js';import {WORLD_SEED,WORLD_LANDMARKS,R,COAST_SPAWN,elevation,landMask,mapColor} from '../../terrain.js';import {findOceanSpawn,oceanDepth} from '../../ocean-floor.js';
+const D=Math.PI/180,V=(x=0,y=0,z=0)=>new T.Vector3(x,y,z),geo=(a,b)=>V(Math.cos(a*D)*Math.cos(b*D),Math.sin(a*D),-Math.cos(a*D)*Math.sin(b*D));
+let maxSeam=0,land=0,sea=0;for(let i=0;i<2500;i++){const a=Math.asin(2*(i+.5)/2500-1)/D,b=i*137.50776,p=geo(a,b),m=landMask(p),h=elevation(p),c=mapColor(p);assert(Number.isFinite(m)&&Number.isFinite(h)&&c.every(Number.isFinite));assert.equal(elevation(p),h);if(m<=0){sea++;assert.equal(h,0);}else land++;}assert(land>300&&sea>300);
+for(const a of [-90,-80,-60,-20,0,30,60,85,90]){const p=geo(a,-180),q=geo(a,180);maxSeam=Math.max(maxSeam,Math.abs(elevation(p)-elevation(q)));assert(Math.abs(landMask(p)-landMask(q))<1e-10);}
+assert(maxSeam<1e-5);const home=geo(COAST_SPAWN.lat,COAST_SPAWN.lon);assert(oceanDepth(findOceanSpawn(home))>45);
+const scene=new T.Scene(),surface=surfaceFixture(scene,V(1,1,.4).normalize()),terrain=surface.terra,rows=[];for(const p of [{id:'spawn',...COAST_SPAWN},...WORLD_LANDMARKS]){
+ const u=geo(p.lat,p.lon),h=elevation(u),origin=u.clone().multiplyScalar(R+h+100);for(let i=0;i<1500;i++){surface.prepareTerrainOnly(origin,origin);if(!terrain.stats.pending)break;}assert(!terrain.stats.pending);scene.updateMatrixWorld(true);const ray=new T.Raycaster(V(),u.clone().negate(),0,10000),hit=ray.intersectObjects(terrain.group.children);assert(hit.length,`${p.id} has ground beneath eye`);const error=hit[0].distance-100;assert(Math.abs(error)<2.5,`${p.id} contact error ${error}`);rows.push({id:p.id,h:Math.round(h),mask:landMask(u),contact_error_m:error,tiles:terrain.stats.tiles,maxLevel:terrain.stats.maxLevel});}
+surface.dispose();assert.equal(terrain.cacheTiles,0);console.log(JSON.stringify({seed:WORLD_SEED,land,sea,maxSeam,rows},null,2));

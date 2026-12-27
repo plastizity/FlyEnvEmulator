@@ -1,0 +1,51 @@
+{
+  "info": {
+    "site": {
+      "id": "reef",
+      "lat": 7.352851593379728,
+      "lon": 63.003705971837036,
+      "heading": 196.89428094585378,
+      "groundM": 3.359061794524205,
+      "peakM": 459.1911545573206,
+      "peakRadiusM": 6000,
+      "altitudeMSL": 559.1911545573206,
+      "agl": 555.8320927627964,
+      "randomized": false
+    },
+    "worker": {
+      "state": "ready",
+      "reason": null,
+      "inFlight": false,
+      "requests": 83,
+      "received": 83,
+      "used": 83,
+      "discarded": 0,
+      "workMs": 12153.49999999255
+    },
+    "errors": 0,
+    "stopped": false,
+    "tiles": {
+      "worker": "ready",
+      "tiles": 231,
+      "maxLevel": 16,
+      "triangles": 147840,
+      "cached": 354,
+      "pending": 0
+    },
+    "waterfall": false,
+    "plants": {
+      "canopy": 8920,
+      "shrubs": 70,
+      "grass": 0,
+      "palms": 4850
+    },
+    "clock": 0,
+    "force": {
+      "x": 0.08310053416532653,
+      "y": 0.6392348781948195,
+      "z": 0,
+      "w": 0
+    }
+  },
+  "errors": []
+}

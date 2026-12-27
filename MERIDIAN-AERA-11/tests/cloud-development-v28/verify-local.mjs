@@ -1,0 +1,27 @@
+// Independent tests of the existing local cloud field and its time history.
+import fs from 'node:fs';import path from 'node:path';import assert from 'node:assert/strict';import {pathToFileURL} from 'node:url';
+const root=path.resolve(process.argv[2]),out=path.resolve(process.argv[3]),poses=JSON.parse(fs.readFileSync(path.join(out,'convective-poses.json'))).poses;
+const imp=n=>import(pathToFileURL(path.join(root,n)).href),T=await imp('vendor/three.module.min.js'),{CloudVolumes}=await imp('cloud-volumes.js'),{WeatherSystem}=await imp('weather.js'),{elevation,R}=await imp('terrain.js'),V=(...a)=>new T.Vector3(...a);
+const wx=new WeatherSystem(1234);wx.setSurfaceSampler(elevation);const v=new CloudVolumes(null,V(.6,.72,.37).normalize(),wx);
+function at(p){const u=V(...p.point),e=u.multiplyScalar(R+p.alt);v.update(e,e,p.timeS,true);const c=v._live.find(x=>x.id===p.sourceCell);assert(c,p.id);return c;}
+const by=id=>poses.find(q=>q.id===id);
+const layer={};
+for(const [id,feature] of [['accessory-pileus','pileus'],['supplementary-mamma','mamma'],['local-ac-lenticularis','lens'],['dev-anvil','incus']]){
+ const p=by(id),cell=at(p),mut={...cell,morph:[...cell.morph]};if(feature==='lens')mut.acLens=0;else mut.morph[{pileus:3,mamma:2,incus:1}[feature]]=0;
+ let n=0,changed=0,added=0,lost=0,peak=0,ys=0,changedxs=0;for(let z=.006;z<1;z+=.018)for(let y=.003;y<1;y+=.012)for(let x=.006;x<1;x+=.018){const a=v._field(cell,x,y,z),b=v._field(mut,x,y,z),d=a-b;n++;if(Math.abs(d)>.045){changed++;if(d>0)added++;else lost++;ys+=y;changedxs+=x;}peak=Math.max(peak,Math.abs(d));}
+ assert(changed>32&&peak>.13,feature+' failed to materially affect true density');
+ layer[feature]={productionCell:cell.id,worldTime:p.timeS,activeStrength:feature==='lens'?cell.acLens:cell.morph[{pileus:3,mamma:2,incus:1}[feature]],normalizedVolumePoints:n,pointsChangedAbove0045:changed,pointsAdded:added,pointsRemoved:lost,meanNormalizedYOfChange:ys/changed,meanNormalizedXOfChange:changedxs/changed,maxDensityChange:peak};
+}
+assert(layer.pileus.meanNormalizedYOfChange>.73);assert(layer.mamma.meanNormalizedYOfChange>.51&&layer.mamma.meanNormalizedYOfChange<.80);assert(layer.incus.meanNormalizedXOfChange>.54);
+const coast=v._coast[1],seen=new Set(),seq=[],prevD=new Float64Array(96);let prev=null,maxD=0,maxH=0,maxW=0,minVisible=1,peakDepth=0,minHeight=Infinity;let signJump=0;
+for(let j=10;j<=193;j++){const phase=j/200,t=60+(phase-.54+1)*coast.life,u=V();wx.frontDirection(1,t,u);const eye=u.multiplyScalar(R+3000);v.update(eye,eye,t,true);const c=v._live.find(x=>x.id===coast.id);if(!c)continue;
+ const hh=c.top-c.base,dd=c.wNom*c.footprintAge,st=c.convectiveStage;seen.add(st);peakDepth=Math.max(peakDepth,hh);minHeight=Math.min(minHeight,hh);minVisible=Math.min(minVisible,c.opacity);if(j===10||seq.at(-1)?.stage!==st)seq.push({phase,stage:st,matureBlend:c.morph[0],anvil:c.morph[1],depthM:hh});
+ if(prev){maxH=Math.max(maxH,Math.abs(prev[0]-hh));maxW=Math.max(maxW,Math.abs(prev[1]-dd));for(let n=0;n<96;n++){const x=.15+.70*(n*.6173%1),y=.12+.85*(n*.379%1),z=.2+.62*(n*.7369%1),a=c.opacity*v._field(c,x,y,z);maxD=Math.max(maxD,Math.abs(a-prevD[n]));prevD[n]=a;}}
+ else for(let n=0;n<96;n++){const x=.15+.70*(n*.6173%1),y=.12+.85*(n*.379%1),z=.2+.62*(n*.7369%1);prevD[n]=c.opacity*v._field(c,x,y,z);}
+ prev=[hh,dd];}
+assert.equal(seen.size,8);assert(minHeight<650&&peakDepth>8000&&minVisible<.20&&maxH<300&&maxW<530&&maxD<.16,JSON.stringify({minHeight,peakDepth,minVisible,maxH,maxW,maxD}));
+let weak=null;
+for(let j=0;j<11000&&!weak;j++){const yy=1-2*((j*7133%11000)+.5)/11000,lon=j*2.3999632297,xx=Math.sqrt(1-yy*yy),point=V(xx*Math.cos(lon),yy,xx*Math.sin(lon));const eye=point.clone().multiplyScalar(R+2500);v.update(eye,eye,600,true);const c=v._live.find(o=>o.kind&&o.lifecyclePhase>.38&&o.lifecyclePhase<.65&&o.thermalPotential<.53&&o.opacity>.012&&o.visualGenus==='Cu');if(c)weak={source:c.id,phase:c.lifecyclePhase,thermalPotential:c.thermalPotential,genus:c.visualGenus,anvil:c.morph[1],opacity:c.opacity};}
+assert(weak&&weak.anvil<.02,'need actual seeded weak storm candidate');const p=by('local-ac-lenticularis'),l=at(p),speed=l.wind.length(),h=l.landProbe.elevationM,up=l.nominal.clone(),w=l.wind.clone().normalize(),offset=l.up.clone().sub(up).multiplyScalar(R),along=offset.dot(w),cross=offset.clone().addScaledVector(w,-along).length();assert(h>450&&speed>5&&l.acLens>.60&&along>300);
+const result={sampling:'Production WeatherSystem + production terrain elevation; no edits to meteorology. Changes computed by disabling ONE optical feature on same shader input only as a diagnostic counterfactual; not the browser render.',featuresActuallyAffectDensity:layer,localLens:{cell:l.id,windMS:speed,reliefMSL:h,windwardIndex:l.landProbe.windwardLiftIndex,downwindOffsetM:along,crosswindOffsetM:cross},continuousCoastalCell:{id:coast.id,lifetimeSeconds:coast.life,phaseStep:.005,secondsPerStep:.005*coast.life,states:seq,minSampledDepthM:minHeight,maxSampledDepthM:peakDepth,maxDepthChangePerStepM:maxH,maxWidthChangePerStepM:maxW,maxCellRelativeExtinctionIndexDeltaPerStep:maxD,lowestVisibleOpacity:minVisible},regionalCellNotRequiredToBecomeStorm:weak,limitations:'Optical age and humidity, not cloud microphysics or a solved mountain-wave oscillator; local bank envelopes need not equal optically dense vertical extent. No physical climatology or device FPS asserted.'};
+fs.writeFileSync(path.join(out,'development-verification.json'),JSON.stringify(result,null,2));console.log(JSON.stringify(result,null,2));v.dispose();

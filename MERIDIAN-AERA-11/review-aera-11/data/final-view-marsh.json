@@ -1,0 +1,51 @@
+{
+  "info": {
+    "site": {
+      "id": "marsh",
+      "lat": 7.765027980809996,
+      "lon": 63.25418960891579,
+      "heading": 200.5052030644142,
+      "groundM": 14.431008255829116,
+      "peakM": 596.2808514464649,
+      "peakRadiusM": 6000,
+      "altitudeMSL": 696.2808514464649,
+      "agl": 681.8498431906357,
+      "randomized": false
+    },
+    "worker": {
+      "state": "ready",
+      "reason": null,
+      "inFlight": false,
+      "requests": 112,
+      "received": 112,
+      "used": 112,
+      "discarded": 0,
+      "workMs": 4861.400000002235
+    },
+    "errors": 0,
+    "stopped": false,
+    "tiles": {
+      "worker": "ready",
+      "tiles": 324,
+      "maxLevel": 15,
+      "triangles": 207360,
+      "cached": 478,
+      "pending": 0
+    },
+    "waterfall": false,
+    "plants": {
+      "canopy": 9608,
+      "shrubs": 642,
+      "grass": 0,
+      "palms": 0
+    },
+    "clock": 0,
+    "force": {
+      "x": 0.08310053416532653,
+      "y": 0.6392348781948195,
+      "z": 0,
+      "w": 0
+    }
+  },
+  "errors": []
+}

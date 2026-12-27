@@ -1,0 +1,68 @@
+[
+  {
+    "scene": "coast100",
+    "opaquePixelsPct": 68.7,
+    "trainerPixels": 6656,
+    "changedRGBA8": [
+      0,
+      0
+    ],
+    "effectPixels": {
+      "cloud": 71123
+    },
+    "oldSkyMs": 14.568,
+    "lateSkyMs": 5.397,
+    "oldP95": 17.879,
+    "lateP95": 9.383
+  },
+  {
+    "scene": "cockpit3500",
+    "opaquePixelsPct": 48.7,
+    "trainerPixels": 43713,
+    "changedRGBA8": [
+      0,
+      0
+    ],
+    "effectPixels": {
+      "cloud": 95189
+    },
+    "oldSkyMs": 15.528,
+    "lateSkyMs": 8.689,
+    "oldP95": 32.751,
+    "lateP95": 21.129
+  },
+  {
+    "scene": "orbit400k",
+    "opaquePixelsPct": 64.5,
+    "trainerPixels": 0,
+    "changedRGBA8": [
+      0,
+      0
+    ],
+    "effectPixels": {
+      "cloud": 130100
+    },
+    "oldSkyMs": 47.168,
+    "lateSkyMs": 17.355,
+    "oldP95": 63.792,
+    "lateP95": 21.471
+  },
+  {
+    "scene": "skim4",
+    "opaquePixelsPct": 90.7,
+    "trainerPixels": 229,
+    "changedRGBA8": [
+      0,
+      0
+    ],
+    "effectPixels": {
+      "wake": 5291,
+      "mist": 551,
+      "cloud": 25890
+    },
+    "oldSkyMs": 14.686,
+    "lateSkyMs": 4.045,
+    "oldP95": 38.817,
+    "lateP95": 9.412
+  }
+]

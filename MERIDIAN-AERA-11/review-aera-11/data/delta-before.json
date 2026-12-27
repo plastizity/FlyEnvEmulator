@@ -1,0 +1,260 @@
+{
+  "site": "delta",
+  "wx": "893",
+  "hour": "16.02",
+  "shots": [
+    {
+      "m": 510,
+      "state": {
+        "paused": true,
+        "camera": 516.0509509351104,
+        "clock": 0,
+        "submitted": 18,
+        "stopped": false,
+        "layers": [
+          [
+            9720,
+            true,
+            0
+          ],
+          [
+            35376,
+            true,
+            0
+          ],
+          [
+            9720,
+            true,
+            0
+          ]
+        ],
+        "local": 1
+      }
+    },
+    {
+      "m": 1080,
+      "state": {
+        "paused": true,
+        "camera": 1086.0509509285912,
+        "clock": 0,
+        "submitted": 48,
+        "stopped": false,
+        "layers": [
+          [
+            10584,
+            true,
+            0
+          ],
+          [
+            35376,
+            true,
+            0
+          ],
+          [
+            10584,
+            true,
+            0
+          ]
+        ],
+        "local": 1
+      }
+    },
+    {
+      "m": 1500,
+      "state": {
+        "paused": true,
+        "camera": 1506.050950924866,
+        "clock": 0,
+        "submitted": 84,
+        "stopped": false,
+        "layers": [
+          [
+            11016,
+            true,
+            0
+          ],
+          [
+            35376,
+            true,
+            0
+          ],
+          [
+            11016,
+            true,
+            0
+          ]
+        ],
+        "local": 1
+      }
+    },
+    {
+      "m": 1870,
+      "state": {
+        "paused": true,
+        "camera": 1876.0509509211406,
+        "clock": 0,
+        "submitted": 120,
+        "stopped": false,
+        "layers": [
+          [
+            11016,
+            true,
+            0
+          ],
+          [
+            36432,
+            true,
+            0
+          ],
+          [
+            11016,
+            true,
+            0
+          ]
+        ],
+        "local": 1
+      }
+    },
+    {
+      "m": 2430,
+      "state": {
+        "paused": true,
+        "camera": 2436.0509509155527,
+        "clock": 0,
+        "submitted": 159,
+        "stopped": false,
+        "layers": [
+          [
+            11448,
+            true,
+            0
+          ],
+          [
+            36432,
+            true,
+            0
+          ],
+          [
+            11448,
+            true,
+            0
+          ]
+        ],
+        "local": 1
+      }
+    },
+    {
+      "m": 3100,
+      "state": {
+        "paused": true,
+        "camera": 3106.050950908102,
+        "clock": 0,
+        "submitted": 209,
+        "stopped": false,
+        "layers": [
+          [
+            11880,
+            true,
+            0
+          ],
+          [
+            36432,
+            true,
+            0
+          ],
+          [
+            11880,
+            true,
+            0
+          ]
+        ],
+        "local": 1
+      }
+    },
+    {
+      "m": 4800,
+      "state": {
+        "paused": true,
+        "camera": 4806.050950890407,
+        "clock": 0,
+        "submitted": 259,
+        "stopped": false,
+        "layers": [
+          [
+            12744,
+            true,
+            0
+          ],
+          [
+            37488,
+            true,
+            0
+          ],
+          [
+            12744,
+            true,
+            0
+          ]
+        ],
+        "local": 1
+      }
+    },
+    {
+      "m": 6200,
+      "state": {
+        "paused": true,
+        "camera": 6206.050950876437,
+        "clock": 0,
+        "submitted": 315,
+        "stopped": false,
+        "layers": [
+          [
+            13608,
+            true,
+            0
+          ],
+          [
+            37488,
+            true,
+            0
+          ],
+          [
+            13608,
+            true,
+            0
+          ]
+        ],
+        "local": 1
+      }
+    },
+    {
+      "m": 10500,
+      "state": {
+        "paused": true,
+        "camera": 10506.050950832665,
+        "clock": 0,
+        "submitted": 360,
+        "stopped": false,
+        "layers": [
+          [
+            14040,
+            true,
+            0
+          ],
+          [
+            38544,
+            true,
+            0
+          ],
+          [
+            14040,
+            true,
+            0
+          ]
+        ],
+        "local": 1
+      }
+    }
+  ],
+  "errors": []
+}

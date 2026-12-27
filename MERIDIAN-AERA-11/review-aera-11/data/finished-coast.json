@@ -1,0 +1,255 @@
+{
+  "site": "coast",
+  "wx": "893",
+  "hour": "16.02",
+  "shots": [
+    {
+      "m": 640,
+      "state": {
+        "paused": true,
+        "camera": 646.0509509332478,
+        "clock": 0,
+        "submitted": 18,
+        "stopped": false,
+        "layers": [
+          [
+            34128,
+            true,
+            0
+          ],
+          [
+            35376,
+            true,
+            0
+          ],
+          [
+            34128,
+            true,
+            0
+          ]
+        ],
+        "local": 4,
+        "cap": 5,
+        "immersion": 0,
+        "crests": []
+      }
+    },
+    {
+      "m": 1350,
+      "state": {
+        "paused": true,
+        "camera": 1356.0509509257972,
+        "clock": 0,
+        "submitted": 54,
+        "stopped": false,
+        "layers": [
+          [
+            34128,
+            true,
+            0
+          ],
+          [
+            35376,
+            true,
+            0
+          ],
+          [
+            34128,
+            true,
+            0
+          ]
+        ],
+        "local": 4,
+        "cap": 5,
+        "immersion": 0,
+        "crests": []
+      }
+    },
+    {
+      "m": 1750,
+      "state": {
+        "paused": true,
+        "camera": 1756.050950922072,
+        "clock": 0,
+        "submitted": 91,
+        "stopped": false,
+        "layers": [
+          [
+            34992,
+            true,
+            0
+          ],
+          [
+            36432,
+            true,
+            0
+          ],
+          [
+            34992,
+            true,
+            0
+          ]
+        ],
+        "local": 5,
+        "cap": 5,
+        "immersion": 0,
+        "crests": [
+          {
+            "id": "crest-3219227943",
+            "base": 1500.2093745674938,
+            "top": 2712.370604991007
+          }
+        ]
+      }
+    },
+    {
+      "m": 2310,
+      "state": {
+        "paused": true,
+        "camera": 2316.050950916484,
+        "clock": 0,
+        "submitted": 135,
+        "stopped": false,
+        "layers": [
+          [
+            34992,
+            true,
+            0
+          ],
+          [
+            36432,
+            true,
+            0
+          ],
+          [
+            34992,
+            true,
+            0
+          ]
+        ],
+        "local": 5,
+        "cap": 5,
+        "immersion": 0,
+        "crests": [
+          {
+            "id": "crest-3219227943",
+            "base": 1500.2093745674938,
+            "top": 2712.370604991007
+          }
+        ]
+      }
+    },
+    {
+      "m": 5100,
+      "state": {
+        "paused": true,
+        "camera": 5106.050950888544,
+        "clock": 0,
+        "submitted": 180,
+        "stopped": false,
+        "layers": [
+          [
+            35856,
+            true,
+            0
+          ],
+          [
+            37488,
+            true,
+            0
+          ],
+          [
+            35856,
+            true,
+            0
+          ]
+        ],
+        "local": 5,
+        "cap": 5,
+        "immersion": 0,
+        "crests": [
+          {
+            "id": "crest-3219227943",
+            "base": 1500.2093745674938,
+            "top": 2712.370604991007
+          }
+        ]
+      }
+    },
+    {
+      "m": 5900,
+      "state": {
+        "paused": true,
+        "camera": 5906.050950880162,
+        "clock": 0,
+        "submitted": 222,
+        "stopped": false,
+        "layers": [
+          [
+            35856,
+            true,
+            0
+          ],
+          [
+            37488,
+            true,
+            0
+          ],
+          [
+            35856,
+            true,
+            0
+          ]
+        ],
+        "local": 5,
+        "cap": 5,
+        "immersion": 0,
+        "crests": [
+          {
+            "id": "crest-3219227943",
+            "base": 1500.2093745674938,
+            "top": 2712.370604991007
+          }
+        ]
+      }
+    },
+    {
+      "m": 11400,
+      "state": {
+        "paused": true,
+        "camera": 11406.050950823352,
+        "clock": 0,
+        "submitted": 263,
+        "stopped": false,
+        "layers": [
+          [
+            36720,
+            true,
+            0
+          ],
+          [
+            38544,
+            true,
+            0
+          ],
+          [
+            36720,
+            true,
+            0
+          ]
+        ],
+        "local": 5,
+        "cap": 5,
+        "immersion": 0,
+        "crests": [
+          {
+            "id": "crest-3219227943",
+            "base": 1500.2093745674938,
+            "top": 2712.370604991007
+          }
+        ]
+      }
+    }
+  ],
+  "errors": []
+}

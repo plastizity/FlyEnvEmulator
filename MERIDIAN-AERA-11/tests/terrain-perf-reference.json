@@ -1,0 +1,97 @@
+{
+  "scope": "CPU-only simulation-side terrain.update + Three scene.updateMatrixWorld, no GPU or browser frame timing. Original V3 vs V4 snapshots; same settled tile buffers/matrices. Transient LOD timing can differ.",
+  "procedure": "Six alternating A/B runs after warm-up; deterministic six checkpoint route with 100 m, 3100 m, 8000 m and 400 km. Same 628 non-root patches built on every run. Timings include runtime and host noise, no hard realtime guarantees.",
+  "validation": "A/B byte-identical settled route: 152 tiles/L13, 231 tiles/L17, 260 tiles/L17, 268 tiles/L17, 152 tiles/L12, 61 tiles/L6",
+  "results": [
+    {
+      "build": "V3",
+      "pairedRuns": 6,
+      "rows": [
+        {
+          "stage": "terrain build/stream (excluding initial 95 ms bootstrap)",
+          "n": 675,
+          "p50Ms": 4.3877,
+          "p95Ms": 9.5893,
+          "p99Ms": 18.7235
+        },
+        {
+          "stage": "steady (warm, fixed altitude, eye slowly moving)",
+          "n": 12960,
+          "p50Ms": 0.0175,
+          "p95Ms": 0.0333,
+          "p99Ms": 0.1346
+        },
+        {
+          "stage": "first update (bootstrap policy leaves coarse parent visible until children complete)",
+          "n": 6,
+          "p50Ms": 97.1779,
+          "p95Ms": 101.1464,
+          "p99Ms": 101.1545
+        }
+      ],
+      "routeCPUmsPerRun": [
+        772.18,
+        579.12,
+        530.56,
+        933.71,
+        614.86,
+        860
+      ],
+      "medianRouteCPUms": 693.52,
+      "newPatches": [
+        628,
+        628,
+        628,
+        628,
+        628,
+        628
+      ],
+      "peakHeightCacheKiB": 0
+    },
+    {
+      "build": "V4",
+      "pairedRuns": 6,
+      "rows": [
+        {
+          "stage": "terrain build/stream (excluding initial 95 ms bootstrap)",
+          "n": 564,
+          "p50Ms": 3.9426,
+          "p95Ms": 8.6885,
+          "p99Ms": 17.4234
+        },
+        {
+          "stage": "steady (warm, fixed altitude, eye slowly moving)",
+          "n": 12960,
+          "p50Ms": 0.0095,
+          "p95Ms": 0.0176,
+          "p99Ms": 0.089
+        },
+        {
+          "stage": "first update (bootstrap policy leaves coarse parent visible until children complete)",
+          "n": 6,
+          "p50Ms": 98.9646,
+          "p95Ms": 127.3156,
+          "p99Ms": 134.3509
+        }
+      ],
+      "routeCPUmsPerRun": [
+        547.03,
+        690.33,
+        410.17,
+        582.51,
+        522.17,
+        483.31
+      ],
+      "medianRouteCPUms": 534.6,
+      "newPatches": [
+        628,
+        628,
+        628,
+        628,
+        628,
+        628
+      ],
+      "peakHeightCacheKiB": 943.8
+    }
+  ]
+}

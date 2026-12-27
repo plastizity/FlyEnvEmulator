@@ -1,0 +1,119 @@
+{
+  "a": {
+    "seed": 65903,
+    "mode": "cooperative",
+    "worker": {
+      "state": "ready",
+      "reason": null,
+      "inFlight": true,
+      "requests": 5,
+      "received": 4,
+      "used": 4,
+      "discarded": 0,
+      "workMs": 299.70000000298023
+    },
+    "commits": 4,
+    "stale": 0,
+    "failed": 0,
+    "stage": "WorkerPending",
+    "submitted": 11,
+    "stopped": false,
+    "terrain": {
+      "worker": "ready",
+      "tiles": 12,
+      "maxLevel": 4,
+      "triangles": 7680,
+      "cached": 22,
+      "pending": 12
+    },
+    "lod": {
+      "level": "high",
+      "projectedPx": 535.6357318040024,
+      "baseTriangles": 32766,
+      "triangles": 32766,
+      "buildMs": {
+        "medium": 0,
+        "low": 0
+      },
+      "pending": false
+    },
+    "resource": {
+      "residentBackingBytes": 404174,
+      "uniqueSharedIndexBytes": 3840,
+      "retainedNativeSplitCacheBytes": 29400,
+      "stageReservationBytes": 102188,
+      "stagedCompletedAttributeBytes": 0,
+      "maxGroupReservationBytes": 102188,
+      "stageCapBytes": 131072,
+      "totalCapBytes": 20971520,
+      "attachedWithoutFirstDraw": 2,
+      "attachedWithFirstDraw": 10,
+      "unobservedAttachedUploadBytes": 39450,
+      "verifiedReadyCharts": 0,
+      "verifiedChartResidentBytes": 0,
+      "chartBakeTypedScratchLowerBound": 232375,
+      "externalChartBackingsNotCounted": true,
+      "driverCompletion": null,
+      "physicalVRAMBytes": null
+    }
+  },
+  "b": {
+    "seed": 65903,
+    "mode": "cooperative",
+    "worker": {
+      "state": "ready",
+      "reason": null,
+      "inFlight": false,
+      "requests": 124,
+      "received": 124,
+      "used": 124,
+      "discarded": 0,
+      "workMs": 13474.50000000745
+    },
+    "commits": 124,
+    "stale": 0,
+    "failed": 0,
+    "stage": "Idle",
+    "submitted": 546,
+    "stopped": false,
+    "terrain": {
+      "worker": "ready",
+      "tiles": 337,
+      "maxLevel": 14,
+      "triangles": 215680,
+      "cached": 502,
+      "pending": 0
+    },
+    "lod": {
+      "level": "high",
+      "projectedPx": 535.6357318040024,
+      "baseTriangles": 32766,
+      "triangles": 32766,
+      "buildMs": {
+        "medium": 0,
+        "low": 0
+      },
+      "pending": false
+    },
+    "resource": {
+      "residentBackingBytes": 9117926,
+      "uniqueSharedIndexBytes": 3840,
+      "retainedNativeSplitCacheBytes": 29400,
+      "stageReservationBytes": 0,
+      "stagedCompletedAttributeBytes": 0,
+      "maxGroupReservationBytes": 102188,
+      "stageCapBytes": 131072,
+      "totalCapBytes": 20971520,
+      "attachedWithoutFirstDraw": 191,
+      "attachedWithFirstDraw": 146,
+      "unobservedAttachedUploadBytes": 3767475,
+      "verifiedReadyCharts": 0,
+      "verifiedChartResidentBytes": 0,
+      "chartBakeTypedScratchLowerBound": 232375,
+      "externalChartBackingsNotCounted": true,
+      "driverCompletion": null,
+      "physicalVRAMBytes": null
+    }
+  },
+  "errors": []
+}

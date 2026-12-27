@@ -1,0 +1,51 @@
+{
+  "info": {
+    "site": {
+      "id": "braids",
+      "lat": -59.03791474533146,
+      "lon": -6.626572987688949,
+      "heading": 348.23655155014546,
+      "groundM": 42.312284738569396,
+      "peakM": 385.28928775765587,
+      "peakRadiusM": 6000,
+      "altitudeMSL": 485.28928775765587,
+      "agl": 442.97700301908645,
+      "randomized": false
+    },
+    "worker": {
+      "state": "ready",
+      "reason": null,
+      "inFlight": false,
+      "requests": 120,
+      "received": 120,
+      "used": 120,
+      "discarded": 0,
+      "workMs": 5547.500000003725
+    },
+    "errors": 0,
+    "stopped": false,
+    "tiles": {
+      "worker": "ready",
+      "tiles": 331,
+      "maxLevel": 16,
+      "triangles": 211840,
+      "cached": 506,
+      "pending": 0
+    },
+    "waterfall": false,
+    "plants": {
+      "canopy": 20921,
+      "shrubs": 0,
+      "grass": 0,
+      "palms": 0
+    },
+    "clock": 0,
+    "force": {
+      "x": 0.00003211542039931792,
+      "y": 0.0002470416953793686,
+      "z": 0,
+      "w": 0
+    }
+  },
+  "errors": []
+}

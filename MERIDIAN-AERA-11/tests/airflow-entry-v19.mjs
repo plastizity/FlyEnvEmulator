@@ -1,0 +1,13 @@
+import assert from 'node:assert/strict';
+import {bootEntry} from './entry-dom-fixture.mjs';
+const {sim,frame,trigger,hudRoot}=await bootEntry();
+const go=n=>{for(let i=0;i<n;i++)frame()};
+const btn=val=>hudRoot.querySelector('[data-flowpick="'+val+'"]');
+go(3);
+const read=()=>sim.effectsDisplay.readAirflow();
+const base=read().threshold;
+btn('0.9').click();go(3);assert.equal(read().threshold,base*.9);assert.equal(btn('0.9').getAttribute('aria-pressed'),'true');
+hudRoot.querySelector('[data-do="start"]').click();go(45);assert(read().meshVisible);
+trigger('KeyF');go(2);assert(!read().meshVisible);
+sim.changeAircraft('speedboat');go(3);assert(!read().meshVisible&&!read().mistVisible);
+console.log('Menu selection, early onset, keyboard suppression and vessel switch PASS');

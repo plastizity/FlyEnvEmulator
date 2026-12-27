@@ -1,0 +1,88 @@
+<!doctype html>
+<html lang="zh-CN"><meta charset="utf-8"><title>MERIDIAN · 云层、地貌与植被</title>
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<style>
+*{box-sizing:border-box}html{color-scheme:dark;background:#081420;color:#edf3fd;font:16px/1.7 "Segoe UI","Microsoft YaHei",system-ui,sans-serif}
+body{max-width:1290px;margin:auto;padding:4vw}header{display:flex;align-items:center;justify-content:space-between;border-bottom:1px solid #2d465a;padding-bottom:1rem}
+header b,small{font:600 .85rem/1.6 Consolas,monospace;color:#85dfca;letter-spacing:.09em}
+a{color:#95dcca;text-decoration:none}header a,article a:last-child{border:1px solid #527585;padding:.45em .85em;border-radius:6px}
+a:hover,a:focus-visible{color:#ffd4a3;border-color:currentColor}
+h1{font-size:clamp(2.2rem,4vw,3.5rem);margin:2.2rem 0 .45rem;letter-spacing:.04em}
+p{color:#b4c8db;margin:.2rem 0 .9rem}h2{margin:3rem 0 .2rem;font-size:1.7rem}
+img{width:100%;display:block;height:auto;border-radius:9px;border:1px solid #345164;background:#152b39}
+.grid{display:grid;gap:1.7rem 1.3rem;grid-template-columns:repeat(2,minmax(0,1fr));margin-top:1.2rem}
+article{min-width:0}article h3{display:flex;align-items:center;justify-content:space-between;margin:.7rem 0 0;font-size:1.22rem}
+article a:last-child{font-size:.84rem;font-weight:500}article small{color:#92a9bf;letter-spacing:0}
+figure{margin:0}figcaption{font-size:.95rem;color:#acc4d7;margin:.6rem 0 1rem}.mobile{grid-template-columns:repeat(3,minmax(0,1fr))}
+footer{margin:3.5rem 0 1rem;border-top:1px solid #2d465a;padding-top:1rem}footer a{margin-right:1.4rem}
+@media(max-width:720px){.grid,.mobile{grid-template-columns:1fr}header b{font-size:.72rem}header a{font-size:.82rem}.mobile img{max-width:400px}}
+.comparison{max-width:1080px;margin:1.6rem auto 2.6rem}.comparison figcaption{display:flex;justify-content:space-between;gap:1em;align-items:center;flex-wrap:wrap;font-size:1rem;color:#edf3fd}
+.slide{position:relative;overflow:hidden;border:1px solid #345164;border-radius:9px;--pct:38%}
+.slide img{border:0;border-radius:0}.slide img:first-child{position:absolute;inset:0;clip-path:inset(0 calc(100% - var(--pct)) 0 0)}
+.slide input{position:absolute;inset:0;width:100%;height:100%;margin:0;cursor:ew-resize;opacity:0;touch-action:pan-y}.slide:focus-within{outline:2px solid #8fe4cb;outline-offset:3px}
+.divide{position:absolute;top:0;bottom:0;left:var(--pct);width:2px;background:#fff;pointer-events:none}
+.divide:before{content:'↔';position:absolute;top:50%;left:1px;transform:translate(-50%,-50%);font:18px/2 system-ui;text-align:center;width:2em;border:1px solid #eee;border-radius:50%;background:#0b2334cc;color:white}
+.side{position:absolute;top:10px;padding:.25rem .7rem;font-size:.8rem;color:#fff;border-radius:4px;background:#081420c9;pointer-events:none}.prior{left:10px}.new{right:10px}.comparison a{font-size:.87rem;margin-left:1rem}
+.links{display:flex;gap:.9em;flex-wrap:wrap;margin:.7em 0 1.3em}.links a{border-bottom:1px solid #456457}
+</style>
+<header><b>MERIDIAN　/　AERA 11</b><a href="../Planet-Flight-Offline.html">随机起飞 ↗</a></header>
+<main><h1>穿过云层</h1>
+<p>拖动白线对照改动前后的同机位画面。两次拍摄均在 Edge 运行离线版，固定地形、天气、太阳、飞行器与镜头，暂停模拟时间。标注高度为载具海拔，追尾相机在其上方约 6 米。</p>
+<nav class="links"><a href="#water">流域飞行</a><a href="#plants">植被图谱</a><a href="#map">地形图</a><a href="#touch">触控布局</a><a href="REPORT.md">验证记录</a></nav>
+<section><figure class="comparison">
+<figcaption><strong>海岸 · 积雨云下方的碎云与高空薄云　5,900 m</strong><span><a href="images/coast-5900-before.png">改前原图 ↗</a><a href="images/coast-5900-after.png">改后原图 ↗</a></span></figcaption>
+<div class="slide"><img width="1080" height="608" src="images/coast-5900-before.png" alt="改前，海岸 · 积雨云下方的碎云与高空薄云"><img width="1080" height="608" src="images/coast-5900-after.png" alt="改后，海岸 · 积雨云下方的碎云与高空薄云">
+<span class="side prior">改前</span><span class="side new">改后</span><span class="divide"></span>
+<input type="range" min="0" max="100" value="38" aria-label="海岸 · 积雨云下方的碎云与高空薄云，调节改前画面占比"></div></figure>
+<figure class="comparison">
+<figcaption><strong>三角洲 · 从低云云顶突起的积云　1,870 m</strong><span><a href="images/delta-1870-before.png">改前原图 ↗</a><a href="images/delta-1870-after.png">改后原图 ↗</a></span></figcaption>
+<div class="slide"><img width="1080" height="608" src="images/delta-1870-before.png" alt="改前，三角洲 · 从低云云顶突起的积云"><img width="1080" height="608" src="images/delta-1870-after.png" alt="改后，三角洲 · 从低云云顶突起的积云">
+<span class="side prior">改前</span><span class="side new">改后</span><span class="divide"></span>
+<input type="range" min="0" max="100" value="38" aria-label="三角洲 · 从低云云顶突起的积云，调节改前画面占比"></div></figure>
+<figure class="comparison">
+<figcaption><strong>三角洲 · 从两层云之间望向地平线　3,100 m</strong><span><a href="images/delta-3100-before.png">改前原图 ↗</a><a href="images/delta-3100-after.png">改后原图 ↗</a></span></figcaption>
+<div class="slide"><img width="1080" height="608" src="images/delta-3100-before.png" alt="改前，三角洲 · 从两层云之间望向地平线"><img width="1080" height="608" src="images/delta-3100-after.png" alt="改后，三角洲 · 从两层云之间望向地平线">
+<span class="side prior">改前</span><span class="side new">改后</span><span class="divide"></span>
+<input type="range" min="0" max="100" value="38" aria-label="三角洲 · 从两层云之间望向地平线，调节改前画面占比"></div></figure>
+<figure class="comparison">
+<figcaption><strong>三角洲 · 靠近云底　1,080 m</strong><span><a href="images/delta-1080-before.png">改前原图 ↗</a><a href="images/delta-1080-after.png">改后原图 ↗</a></span></figcaption>
+<div class="slide"><img width="1080" height="608" src="images/delta-1080-before.png" alt="改前，三角洲 · 靠近云底"><img width="1080" height="608" src="images/delta-1080-after.png" alt="改后，三角洲 · 靠近云底">
+<span class="side prior">改前</span><span class="side new">改后</span><span class="divide"></span>
+<input type="range" min="0" max="100" value="38" aria-label="三角洲 · 靠近云底，调节改前画面占比"></div></figure>
+<figure class="comparison">
+<figcaption><strong>三角洲 · 进入厚云　4,800 m</strong><span><a href="images/delta-4800-before.png">改前原图 ↗</a><a href="images/delta-4800-after.png">改后原图 ↗</a></span></figcaption>
+<div class="slide"><img width="1080" height="608" src="images/delta-4800-before.png" alt="改前，三角洲 · 进入厚云"><img width="1080" height="608" src="images/delta-4800-after.png" alt="改后，三角洲 · 进入厚云">
+<span class="side prior">改前</span><span class="side new">改后</span><span class="divide"></span>
+<input type="range" min="0" max="100" value="38" aria-label="三角洲 · 进入厚云，调节改前画面占比"></div></figure>
+<figure class="comparison">
+<figcaption><strong>海岸 · 云顶俯视　11,400 m</strong><span><a href="images/coast-11400-before.png">改前原图 ↗</a><a href="images/coast-11400-after.png">改后原图 ↗</a></span></figcaption>
+<div class="slide"><img width="1080" height="608" src="images/coast-11400-before.png" alt="改前，海岸 · 云顶俯视"><img width="1080" height="608" src="images/coast-11400-after.png" alt="改后，海岸 · 云顶俯视">
+<span class="side prior">改前</span><span class="side new">改后</span><span class="divide"></span>
+<input type="range" min="0" max="100" value="38" aria-label="海岸 · 云顶俯视，调节改前画面占比"></div></figure></section>
+<h2 id="water">从冰川到入海口</h2>
+<p>八处新起点的浏览器实景。点击图片查看原图，选择「在此起飞」载入对应地点。画面来自程序生成的星球，坐标仅用于游戏内定位。</p>
+
+<section class="grid"><article><a href="images/meltwater.png"><img src="images/meltwater.png" alt="冰川源流飞行实景" loading="lazy"></a><h3>冰川源流<a href="../Planet-Flight-Offline.html?seed=893&amp;weatherSeed=136&amp;terrainSite=meltwater&amp;sunHour=15.1">在此起飞 ↗</a></h3><small>59.45°S　5.84°W　海拔 5017 m</small></article>
+<article><a href="images/falls.png"><img src="images/falls.png" alt="山地瀑布飞行实景" loading="lazy"></a><h3>山地瀑布<a href="../Planet-Flight-Offline.html?seed=893&amp;weatherSeed=136&amp;terrainSite=falls&amp;sunHour=15.1">在此起飞 ↗</a></h3><small>59.27°S　6.18°W　海拔 2907 m</small></article>
+<article><a href="images/lakes.png"><img src="images/lakes.png" alt="高山湖群飞行实景" loading="lazy"></a><h3>高山湖群<a href="../Planet-Flight-Offline.html?seed=893&amp;weatherSeed=136&amp;terrainSite=lakes&amp;sunHour=15.1">在此起飞 ↗</a></h3><small>59.15°S　6.33°W　海拔 2072 m</small></article>
+<article><a href="images/braids.png"><img src="images/braids.png" alt="辫状河谷飞行实景" loading="lazy"></a><h3>辫状河谷<a href="../Planet-Flight-Offline.html?seed=893&amp;weatherSeed=136&amp;terrainSite=braids&amp;sunHour=15.1">在此起飞 ↗</a></h3><small>59.04°S　6.63°W　海拔 485 m</small></article>
+<article><a href="images/marsh.png"><img src="images/marsh.png" alt="河漫湿地飞行实景" loading="lazy"></a><h3>河漫湿地<a href="../Planet-Flight-Offline.html?seed=893&amp;weatherSeed=136&amp;terrainSite=marsh&amp;sunHour=15.1">在此起飞 ↗</a></h3><small>7.77°N　63.25°E　海拔 696 m</small></article>
+<article><a href="images/delta.png"><img src="images/delta.png" alt="三角洲飞行实景" loading="lazy"></a><h3>三角洲<a href="../Planet-Flight-Offline.html?seed=893&amp;weatherSeed=136&amp;terrainSite=delta&amp;sunHour=15.1">在此起飞 ↗</a></h3><small>7.66°N　63.15°E　海拔 702 m</small></article>
+<article><a href="images/reef.png"><img src="images/reef.png" alt="环礁潟湖飞行实景" loading="lazy"></a><h3>环礁潟湖<a href="../Planet-Flight-Offline.html?seed=893&amp;weatherSeed=136&amp;terrainSite=reef&amp;sunHour=15.1">在此起飞 ↗</a></h3><small>7.35°N　63.00°E　海拔 559 m</small></article>
+<article><a href="images/saltlake.png"><img src="images/saltlake.png" alt="沙漠盐湖飞行实景" loading="lazy"></a><h3>沙漠盐湖<a href="../Planet-Flight-Offline.html?seed=893&amp;weatherSeed=136&amp;terrainSite=saltlake&amp;sunHour=15.1">在此起飞 ↗</a></h3><small>21.26°N　146.66°W　海拔 806 m</small></article></section>
+<h2 id="plants">植被图谱</h2>
+<p>以下轮廓从运行中的植被图集读取，使用统一光照。各格单独缩放，仅用于检查外形。在飞行中，光照、风、距离、密度和倾斜变化都会影响观感。</p>
+<a href="images/plants.png"><img loading="lazy" src="images/plants.png" alt="16 种植被轮廓"></a>
+<h2 id="map">从起点放大到湖岸</h2>
+<p>点开小地图，用滑杆或滚轮放大。拖动查看十字线位置的地貌和高程。红点表示载具位置。</p>
+<div class="grid"><figure><a href="images/map-launch.png"><img loading="lazy" src="images/map-launch.png" alt="桌面端起飞页"></a><figcaption>桌面端起飞页</figcaption></figure><figure><a href="images/map-routes.png"><img loading="lazy" src="images/map-routes.png" alt="按地貌选择起点"></a><figcaption>按地貌选择起点</figcaption></figure><figure><a href="images/map-map.png"><img loading="lazy" src="images/map-map.png" alt="沙漠盐湖全景"></a><figcaption>沙漠盐湖全景</figcaption></figure><figure><a href="images/map-closeup.png"><img loading="lazy" src="images/map-closeup.png" alt="放大到 8192 倍，观察盐滩和岸线"></a><figcaption>放大到 8192 倍，观察盐滩和岸线</figcaption></figure></div>
+<h2 id="touch">触控布局</h2>
+<p>Edge 触屏模拟。横竖屏读数以设备实测为准。</p>
+<div class="grid mobile"><figure><a href="images/mobile-routes.png"><img loading="lazy" src="images/mobile-routes.png" alt="竖屏选择起点"></a><figcaption>竖屏选择起点</figcaption></figure><figure><a href="images/mobile-flight.png"><img loading="lazy" src="images/mobile-flight.png" alt="飞行操纵区"></a><figcaption>飞行操纵区</figcaption></figure><figure><a href="images/mobile-closeup.png"><img loading="lazy" src="images/mobile-closeup.png" alt="地图精细采样"></a><figcaption>地图精细采样</figcaption></figure></div>
+<footer><a href="../Planet-Flight-Offline.html">打开模拟器 ↗</a><a href="REPORT.md">测试报告</a><a href="../docs/TERRAIN-AERA-11.md">地形规则</a></footer>
+</main><script>
+for(const control of document.querySelectorAll('.slide input')){
+ const update=()=>control.parentElement.style.setProperty('--pct',control.value+'%');
+ control.addEventListener('input',update);update();
+}
+</script></html>

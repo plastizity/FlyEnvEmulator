@@ -1,0 +1,39 @@
+{
+  "status": "PASS",
+  "fiveChapters": [
+    "岸上微光",
+    "云层之间",
+    "蓝色薄边",
+    "星下静观",
+    "归来余晖"
+  ],
+  "movieDurationS": 72,
+  "samples": 7201,
+  "largestRadialErrorM": 1.433363649994135e-9,
+  "largestUnitColumnDrift": 2.5438405243138006e-16,
+  "finiteDifferenceAdjacentDerivativeDifferenceMPerSecondAt0_00002s": 0.29929797165095806,
+  "hold": {
+    "time": [
+      52,
+      54
+    ],
+    "altitudeAboveGroundAtSiteM": 102000
+  },
+  "checks": [
+    "known and invalid poles",
+    "no launch reset during active",
+    "pause keeps pose",
+    "end stops, replay returns to start",
+    "seek retains pause",
+    "invalid clocks rejected",
+    "exit/dispose restore",
+    "safe aspect 0.37–2.70",
+    "camera-local art not shifted twice by origin",
+    "free-look yaw/pitch while paused with fixed ECEF",
+    "Earth view nonparallel up",
+    "2x only advances editorial clock",
+    "return to identical director pose"
+  ],
+  "decorationTriangles": 80,
+  "renderer": "no WebGL for this numerical test"
+}

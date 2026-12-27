@@ -1,0 +1,133 @@
+// Original, textureless decoration of ordinary game-model PBR finishes.
+// Keep the silhouette in the geometry. Small variations bend reflected light,
+// not the outline: no post pass, planar mirrors, baked photos or projected grids.
+import {Vector3,Vector4} from './vendor/three.module.min.js';
+
+const patched=new WeakSet(), defaultUp={value:new Vector3(0,1,0)};
+const tag='meridian-vehicle-finish/2';
+const vdecl='varying vec2 vMeridianCoatCoord;\n';
+const axes='const vec3 meridianA=vec3(1.53,.92,.61),meridianB=vec3(-.77,2.93,1.68);\n';
+const decl=vdecl+axes+`
+#ifndef USE_NORMALMAP_OBJECTSPACE
+ uniform mat3 normalMatrix; // already provided per draw by Three
+#endif
+uniform vec3 uVehicleGeodeticUp;
+uniform vec3 uVehicleFinish; // environment exposure, pigment roll-off, glass backing
+uniform vec4 uVehicleCoat;   // broad roughness, conductive fraction, variation, waviness in metres
+`;
+const albedo=`
+  float meridianHi=max(max(diffuseColor.r,diffuseColor.g),diffuseColor.b);
+  diffuseColor.rgb*=1.-uVehicleFinish.y*smoothstep(.30,.91,meridianHi);
+  // The windows in this offline game are an opaque, tinted interior backing
+  // plus the ordinary Fresnel reflection, not emissive cobalt plastic.
+  float meridianY=dot(diffuseColor.rgb,vec3(.2126,.7152,.0722));
+  diffuseColor.rgb=mix(diffuseColor.rgb,mix(vec3(meridianY),diffuseColor.rgb,.67)*.39,uVehicleFinish.z);
+`;
+const finishLayer=`
+  // Use object coordinates: moving/rolling the craft or rebasing the origin
+  // cannot slide the surface. This C1 periodic polynomial costs no texture
+  // reads or sine/noise loops. Two nonparallel scales avoid a printed grid.
+  // Detail fades before Nyquist rather than turning the far craft into glitter.
+  float meridianGrain=0.;
+  if(uVehicleCoat.z>0.){
+    vec2 p=vMeridianCoatCoord;
+    vec2 dx=dFdx(p),dy=dFdy(p),ft=abs(dx)+abs(dy);
+    vec2 keep=vec2(1.)-smoothstep(vec2(.13),vec2(.47),ft);
+    vec2 z=fract(p)-.5,w=2.*abs(z);
+    vec2 c=w*w*(3.-2.*w);
+    vec2 mixW=keep*vec2(.67,.33);
+    meridianGrain=dot(2.*c-1.,mixW);
+    // Analytic height derivative (including only the prefiltered amplitudes);
+    // do not take second screen derivatives or rely on a UV/tangent basis.
+    vec2 dc=24.*sign(z)*w*(1.-w)*mixW;
+    // The gradient is known analytically in object space. Transform it as
+    // a covector and project onto the tangent plane in view space. No inverse
+    // per pixel, no finite difference of the camera position, no degenerate UV.
+    vec3 grad=normalMatrix*(meridianA*dc.x+meridianB*dc.y);
+    normal=normalize(normal-faceDirection*uVehicleCoat.w*(grad-normal*dot(normal,grad)));
+  }
+  // Preserve the artist's material, but paint and glass must not become
+  // colored conductors just because there was no environment map in V1.
+  roughnessFactor=clamp(mix(roughnessFactor,uVehicleCoat.x,.42)+uVehicleCoat.z*meridianGrain,.075,1.);
+  metalnessFactor=clamp(metalnessFactor*uVehicleCoat.y,0.,1.);
+`;
+const skyReflection=`
+#if NUM_HEMI_LIGHTS > 0 && !defined(USE_ENVMAP)
+  vec3 meridianUp=mat3(viewMatrix)*uVehicleGeodeticUp;
+  float mr=material.roughness, rr=mr*mr;
+  vec3 ray=reflect(-geometryViewDir,geometryNormal);
+  float e=clamp(dot(ray,meridianUp),-1.,1.);
+  // Approximate the *blurred* whole-sky radiance field of a smooth coating.
+  // Broad flecks of horizon/cloud light are azimuthal, not an outline effect.
+  float mw=.052+.63*rr, upper=smoothstep(-mw,mw,e);
+  float band=1.-smoothstep(.075+.11*rr,.46+.39*rr,abs(e-.075));
+  vec3 mcSky=hemisphereLights[0].skyColor;
+  vec3 mcGround=hemisphereLights[0].groundColor;
+  float msun=0.;
+  #if NUM_DIR_LIGHTS > 0
+    float toward=clamp(.5+.5*dot(ray,directionalLights[0].direction),0.,1.);
+    msun=toward*toward*toward*min(1.,dot(directionalLights[0].color,vec3(.2126,.7152,.0722))*.50);
+  #endif
+  vec3 ns=mix(vec3(dot(mcSky,vec3(.2126,.7152,.0722))),mcSky,.70);
+  vec3 field=mix(mcGround*.34,ns*(.90-.37*max(e,0.)),upper)
+             + ns*(band*(.36+.85*msun)*(1.-.41*rr));
+  #if defined(USE_FOG) && defined(FOG_EXP2)
+    // In this game only the underwater optical medium installs exponential
+    // scene fog. Reflect its filtered radiance rather than an above-water sky.
+    field=mix(fogColor*.90,fogColor*(1.78+.38*msun),upper);
+  #endif
+  vec3 meridianBRDF=EnvironmentBRDF(geometryNormal,geometryViewDir,material.specularColor,material.specularF90,mr);
+  reflectedLight.indirectSpecular+=field*meridianBRDF*uVehicleFinish.x;
+#endif
+`;
+
+const finish={
+  // [reflection exposure, bright pigment rolloff, dark backing, rough aim, metal multiplier, grain Δroughness, height m]
+  paint:[1.08,.096,0,.46,.33,.029,.00079],
+  metal:[1.34,.025,0,.33,1.15,.038,.00043],
+  glass:[2.65,0,1,.128,.16,0,0],
+  matte:[.27,0,0,.78,.17,0,0],
+};
+function kind(m){
+ const override=m.userData?.vehicleFinish;
+ if(override==='skip'||Object.hasOwn(finish,override))return override;
+ const n=(m.name||'').toLowerCase();
+ if(/glaz|glass|canop|acrylic|window|porthole/.test(n))return 'glass';
+ if(/metal|nickel|fitting|anodi|brushed|alumi|alloy|machined|brightwork|bezel|chrome|steel/.test(n))return 'metal';
+ // Composite batches may include "enamel • timber and fabric"; most of their
+ // surface is paint. Keep all baked vertex colours and existing material slots.
+ if(/enamel|lacquer|paint|gelcoat|pearl|porcelain/.test(n))return 'paint';
+ if(/rubber|seal|carbon|fabric|charcoal|interior|upholster|leather|timber|teak|wood/.test(n))return 'matte';
+ return 'paint';
+}
+/** Patch opaque standard materials once in place. LOD swaps geometry, never the material. */
+export function applyVehicleFinish(group,radialUniform=defaultUp,{cockpit=false}={}){
+ if(!group?.traverse)return 0;
+ const up=radialUniform?.value?.isVector3?radialUniform:defaultUp;
+ let applied=0;
+ group.traverse(obj=>{
+  if(!obj.isMesh)return;
+  for(const m of (Array.isArray(obj.material)?obj.material:[obj.material])){
+   if(!m?.isMeshStandardMaterial||m.transparent||m.opacity!==1||m.envMap||patched.has(m))continue;
+   const k=kind(m);
+   if(k==='skip'||(m.emissive&&m.emissive.getHex()!==0&&m.emissiveIntensity>0))continue;
+   const a=finish[k],fn=m.onBeforeCompile,key=m.customProgramCacheKey();
+   const f={value:new Vector3(a[0]*(cockpit?.44:1),a[1]*(cockpit?.35:1),a[2])};
+   // Dashboard/small instruments: no coating ripple or loss of printed detail.
+   const coat={value:new Vector4(a[3],a[4],cockpit?0:a[5],cockpit?0:a[6])};
+   m.onBeforeCompile=function(shader,renderer){
+    fn.call(this,shader,renderer);
+    const s=shader.fragmentShader,v=shader.vertexShader;
+    if(!s.includes('#include <normal_fragment_maps>')||!s.includes('#include <lights_fragment_end>')
+     ||!s.includes('#include <color_fragment>')||(v!=null&&!v.includes('#include <begin_vertex>')))return;
+    if(v!=null)shader.vertexShader=vdecl+axes+v.replace('#include <begin_vertex>','#include <begin_vertex>\n vMeridianCoatCoord=vec2(dot(transformed,meridianA),dot(transformed,meridianB))+vec2(.19,.64);');
+    shader.uniforms.uVehicleGeodeticUp=up;shader.uniforms.uVehicleFinish=f;shader.uniforms.uVehicleCoat=coat;
+    shader.fragmentShader=decl+s.replace('#include <color_fragment>','#include <color_fragment>'+albedo)
+         .replace('#include <normal_fragment_maps>','#include <normal_fragment_maps>'+finishLayer)
+         .replace('#include <lights_fragment_end>','#include <lights_fragment_end>'+skyReflection);
+   };
+   m.customProgramCacheKey=()=>key+'|'+tag;patched.add(m);m.needsUpdate=true;applied++;
+  }
+ });
+ return applied;
+}

@@ -1,0 +1,12 @@
+// Reproducible world-space environmental camera fixtures, no vehicle data.
+import fs from 'node:fs';import {WeatherSystem} from '../../weather.js';import * as T from '../../vendor/three.module.min.js';import {R,COAST_SPAWN,WORLD_LANDMARKS,landMask} from '../../terrain.js';
+const D=Math.PI/180,V=(...x)=>new T.Vector3(...x),geo=(a,b)=>V(Math.cos(a*D)*Math.cos(b*D),Math.sin(a*D),-Math.cos(a*D)*Math.sin(b*D));
+const w=new WeatherSystem(1234),home=geo(COAST_SPAWN.lat,COAST_SPAWN.lon),east=V(home.z,0,-home.x).normalize(),north=V().crossVectors(home,east).normalize(),forward=north.clone().multiplyScalar(Math.cos(135*D)).addScaledVector(east,Math.sin(135*D)),right=east.clone().multiplyScalar(Math.cos(135*D)).addScaledVector(north,-Math.sin(135*D));
+const wet=w.cells[1];const storm=home.clone().addScaledVector(forward,wet.x*1000/R).addScaledVector(right,wet.y*1000/R).normalize();
+let clear=null,dense=null,broken=null,ocean=null,land=null;const p=V();
+for(let lat=-60;lat<=60;lat+=3)for(let lon=-180;lon<180;lon+=3){const u=geo(lat,lon),s=w.sample(p.copy(u).multiplyScalar(R+1500),60),h=s.humidity;const m=landMask(u);if(Math.abs(lat)<45&&(!clear||h<clear.score))clear={u,score:h};if(!dense||h>dense.score)dense={u,score:h};const mid=Math.abs(h-.54);if(!broken||mid<broken.score)broken={u,score:mid};if(m<-.035&&(!ocean||h<ocean.score))ocean={u,score:h};if(m>.04&&Math.abs(lat)<45&&(!land||h<land.score))land={u,score:h};}
+const c=(id,p,alt,pitch,solar,heading)=>({id,point:p.toArray(),alt,pitch,solar,heading});
+const plan=[c('clear-sky',clear.u,6500,-4,.8,90),c('above-dense',dense.u,14000,-18,.72,135),c('broken-layer',broken.u,7800,-17,.75,90),c('storm-near',storm,4500,1,.6,135),c('cirrus-band',dense.u,6500,22,.63,90),c('above-ocean',ocean.u,5500,-22,.75,90),c('distant-land',land.u,8500,-15,.62,90),c('storm-sunset',storm.clone().addScaledVector(forward,-17000/R).normalize(),10500,-7,.03,135),c('space-transition',clear.u,40000,-8,.55,90)];
+// A second frame translating 3000m in the same tangent direction, same time and seed.
+const moved=storm.clone().addScaledVector(forward,3000/R).normalize();plan.push(c('storm-parallax',moved,4500,1,.6,135));const edge=storm.clone().addScaledVector(forward,-17000/R).normalize();plan.push(c('tower-from-side',edge,4800,6,.60,135),c('tower-from-above',edge,12500,-9,.72,135));
+fs.writeFileSync(process.argv[2],JSON.stringify(plan,null,2));console.log(JSON.stringify({weatherSeed:1234,clearHumidity:clear.score,denseHumidity:dense.score,brokenDistanceFromMid:broken.score,plan:plan.map(p=>p.id)}));

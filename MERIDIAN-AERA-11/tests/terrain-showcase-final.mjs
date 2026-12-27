@@ -1,0 +1,24 @@
+import {TERRAIN_SITES} from '../departure.js';
+import assert from 'node:assert/strict';
+import {bootEntry} from './entry-dom-fixture.mjs';
+import {R,terrainShowcaseSpawn,elevation,COAST_SPAWN} from '../terrain.js';
+const {sim,hudRoot,frame,THREE}=await bootEntry({href:'file:///offline.html?worldSeed=893&weatherSeed=1234&terrainSite=canyon'});
+const site=terrainShowcaseSpawn('canyon');
+const unit=(lat,lon)=>{const a=lat*Math.PI/180,b=lon*Math.PI/180;return new THREE.Vector3(Math.cos(a)*Math.cos(b),Math.sin(a),-Math.cos(a)*Math.sin(b));};
+const pos=sim.flight.pos.clone(),ref=unit(site.lat,site.lon).multiplyScalar(R+site.altitudeMSL);
+assert(pos.distanceTo(ref)<1e-6);
+assert.equal(site.altitudeMSL,site.peakM+100);
+assert.equal(hudRoot.querySelectorAll('[data-terrainsite]').length,Object.keys(TERRAIN_SITES).length);
+for(const id of Object.keys(TERRAIN_SITES))assert(hudRoot.querySelector('[data-terrainsite="'+id+'"]'));
+hudRoot.querySelector('[data-terrainsite="fjord"]').click();
+const changed=new URL(window.location.assigned);assert.equal(changed.searchParams.get('terrainSite'),'fjord');assert.equal(changed.searchParams.get('weatherSeed'),'1234');assert.equal(changed.searchParams.get('worldSeed'),'893');
+hudRoot.querySelector('[data-terrainsite="coast"]').click();
+assert.equal(new URL(window.location.assigned).searchParams.get('terrainSite'),'coast');
+sim.changeAircraft('speedboat');assert(sim.isMarine);
+const coast=unit(COAST_SPAWN.lat,COAST_SPAWN.lon);
+assert(sim.flight.pos.clone().normalize().distanceTo(coast)*R<1000000,'ship still spawns near original ocean');
+sim.changeAircraft('business');assert(sim.flight.pos.distanceTo(ref)<1e-6);
+for(const id of ['alpine','fjord','volcano','canyon','dunes','archipelago','snowpeaks']){const p=terrainShowcaseSpawn(id);assert(p&&p.peakRadiusM===6000&&p.peakM>=p.groundM-.001&&p.altitudeMSL===p.peakM+100);console.log(id,p.lat,p.lon,p.altitudeMSL,p.agl);}
+assert.equal(terrainShowcaseSpawn('unknown'),null);
+hudRoot.querySelector('[data-do="start"]').click();for(let k=0;k<12;k++) frame();assert(!sim.flight.crashed);
+console.log('PASS: actual game entry, showcase URL/reload parameters, marine fallback, default flight site switch, local peak + 100 m.');

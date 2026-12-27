@@ -1,0 +1,240 @@
+// MERIDIAN • fictional civilian craft, designed for a sightseeing game; NOT a
+// marine navigation, dive planning, vessel engineering or training tool.
+// Position in ECEF metres, time in seconds, speed in m/s, HUD angles in degrees.
+// Radial zero is MEAN sea level; bow is local -Z, starboard +X and deck-up +Y.
+// `depth` is the dive command datum (zero on surface craft); actual position
+// and camera ride the hull. `surfaceRelativeDepth` references the local swell.
+import {Vector3 as V,Quaternion as Q,Matrix4} from './vendor/three.module.min.js';
+import {R} from './terrain.js';
+import {oceanDepth,findOceanSpawn} from './ocean-floor.js';
+import {sampleHullWaves,sampleOceanWaves,oceanWaveGain,createSeaEnvironment,sampleSeaEnvironment,configureSea} from './ocean-waves.js';
+
+const K=1852/3600,DEG=180/Math.PI,UP=new V(0,1,0),EPS=1e-7;
+const clamp=(x,l,h)=>Math.min(h,Math.max(l,x));
+const near=(x,y,rate,h)=>x+(y-x)*(-Math.expm1(-rate*h));
+// Analytic critically damped 2nd-order spring for a held target over h.
+// Bounded even when JS frames arrive irregularly; settled values are invariant.
+function spring(s,xKey,vKey,target,w,h,e){const d=s[xKey]-target,v=s[vKey],k=v+w*d;s[xKey]=target+(d+h*k)*e;s[vKey]=(v-w*h*k)*e;}
+const axis=x=>Number.isFinite(x)?clamp(x,-1,1):0;
+const spec=o=>Object.freeze({...o,marine:true,kind:o.id==='sub'?'submersible':'surface',throttleLabel:'动力',speedKts:o.maxSpeedKts,ref:null,refMetric:'虚构民用游戏设定，非实船性能或潜水参数'});
+// Surface game settings only. Display scale and steering are independent of real vessels.
+const surface=(id,name,description,length,span,clearance,cruiseKts,maxSpeedKts,turn,respond,wakeBeam,wakeLag)=>spec({
+ id,name,description,engineLabel:'游戏水面动力',length,span,clearance,spawnAltitude:0,cruiseKts,maxSpeedKts,turn,respond,
+ coast:.19,tilt:id==='earthrace'?6:id==='lun'?4:1.5,wakeBeam,wakeLag
+});
+export const MARINE_PROFILES=Object.freeze({
+ speedboat:spec({id:'speedboat',name:'白浪 · 快艇',description:'灵活的双座观光快艇',engineLabel:'游戏舷外动力',cruiseKts:25,maxSpeedKts:47,spawnAltitude:0,span:2.80,length:8.65,clearance:.48,turn:.53,respond:.34,coast:.20,tilt:10}),
+ yacht:spec({id:'yacht',name:'晨湾 · 游艇',description:'沉稳的巡游游艇',engineLabel:'游戏巡航动力',cruiseKts:12,maxSpeedKts:18,spawnAltitude:0,span:4.62,length:14.62,clearance:1.35,turn:.22,respond:.17,coast:.105,tilt:4}),
+ sub:spec({id:'sub',name:'蓝晶 · 科考潜航器',description:'用于水下观光的虚构民用科考潜航器',engineLabel:'游戏电驱',cruiseKts:4,maxSpeedKts:7,spawnAltitude:-12,span:3.25,length:5.4,clearance:1.55,turn:.38,respond:.25,coast:.19,tilt:0,maxDepth:180,climbRate:2.2}),
+ lun:surface('lun','Lun 地效飞行器','水面起步 · 持续加速自动掠海，减速回落',45,27.5,1.6,28,98,.28,.39,1.94,7.5),
+ seashadow:surface('seashadow','Sea Shadow','多面体双体船 · 水面巡航',36,16.2,2.8,12,24,.21,.26,7.42,14),
+ zumwalt:surface('zumwalt','朱姆沃尔特级','大型舰船 · 水面巡航',100,13.2,4.8,15,27,.135,.174,5.42,46),
+ earthrace:surface('earthrace','Earthrace','穿浪三体船 · 高速水面航行',24,8,1.65,24,48,.46,.36,3.76,9)
+});
+
+// V24: low-cost feel presets for the four explicitly civilian game craft.
+// These coefficients express relative game response, not real vessel measurements.
+// No geometry, water-datum, shared wave solution or collision constraints depend on them.
+export const CIVIL_MARINE_FEEL=Object.freeze(Object.fromEntries(Object.entries({
+ // Quick controls and broad speed-dependent steering; turns bleed some speed.
+ speedboat:{gasRate:.36,rise:4.0,fall:4.7,driveLow:1.42,coastLow:.68,brake:1.95,pivot:.34,fastSteerLoss:.20,yawResponse:3.4,cornerLoss:.12,trim:3.6,accelTrim:1.3,attitudeResponse:3.0},
+ // Heavy-feeling cruise; gradual thrust buildup, slow decay, deliberately sedate helm.
+ yacht:{gasRate:.145,rise:1.25,fall:1.75,driveLow:1.02,coastLow:.58,brake:1.22,pivot:.29,fastSteerLoss:.11,yawResponse:1.25,cornerLoss:.065,trim:1.0,accelTrim:.65,attitudeResponse:1.3},
+ // Sightseeing capsule: modest surge, easy low-speed reorientation, no induced roll.
+ sub:{gasRate:.22,rise:2.4,fall:2.85,driveLow:1.26,coastLow:.86,brake:1.55,pivot:.52,fastSteerLoss:.32,yawResponse:1.9,cornerLoss:.045,trim:0,accelTrim:0,attitudeResponse:1.8},
+ // Racing-style civilian display craft: builds speed smoothly, favors broad
+ // turns at speed, and coasts strongly. No real craft specifications implied.
+ earthrace:{gasRate:.24,rise:2.2,fall:1.55,driveLow:1.05,coastLow:.50,brake:1.25,pivot:.32,fastSteerLoss:.60,yawResponse:1.75,cornerLoss:.31,trim:1.75,accelTrim:.75,attitudeResponse:1.65}
+}).map(([id,p])=>[id,Object.freeze(p)])));
+const gameSteeringScale=(feel,ratio)=> (feel.pivot+(1-feel.pivot)*Math.sqrt(ratio))*(1-feel.fastSteerLoss*ratio*ratio);
+
+const wet=(fn,u)=>{if(Math.abs(u.y)>=.944)return 0;const d=fn(u);return Number.isFinite(d)?Math.max(0,d):0};
+export class MarineState{
+ constructor(id='speedboat',sampleDepth=oceanDepth,initialUnit=null){
+  if(typeof sampleDepth!=='function')throw new TypeError('Expected a water-depth sampler');
+  this.marine=true;this._sample=sampleDepth;
+  this.pos=new V();this.vel=new V();this.q=new Q();this.airVelocity=new V();this.rates=new V();
+  this._u=new V();this._track=new V();this._uc=new V();this._tc=new V();this._east=new V();this._north=new V();this._side=new V();this._probe=new V();this._beam=new V();
+  this.seaEnvironment=null;this._seaPacket=createSeaEnvironment();this._seaSwitchTime=NaN;this._seaEnabled=null;this._seaWindFrom=new V();
+  this._wave={height:0,hullHeight:0,foreSlope:0,sideSlope:0,gx:0,gy:0,gz:0,verticalVelocity:0};
+  this._bow=new V();this._deck=new V();this._right=new V();this._roof=new V();this._back=new V();this._basis=new Matrix4();
+  this.setProfile(id);this.reset(initialUnit||findOceanSpawn(),90,this.profile.spawnAltitude);
+ }
+ // Optional shared water packet. Raw weather is sampled at the vessel, NEVER
+ // the orbit camera. Only water samples change; propulsion/control/geometry do not.
+ setOceanEnvironment(weather,enabled,worldTime){
+  const first=!this.seaEnvironment;const p=this._seaPacket,old=this.seaEnvironment?.strength,toggle=this._seaEnabled!==null&&!!enabled!==this._seaEnabled;
+  if(toggle)this._seaWindFrom.copy(p.seaWind);sampleSeaEnvironment(weather,enabled,this.pos,worldTime,p);
+  if(toggle){this._seaSwitchTime=worldTime;this._seaFrom=old;}
+  this._seaEnabled=!!enabled;
+  const age=worldTime-this._seaSwitchTime;if(age>=0&&age<9&&Number.isFinite(this._seaFrom)){const z=age/9,a=z*z*(3-2*z);p.strength=this._seaFrom+(p.strength-this._seaFrom)*a;p.seaWind.lerp(this._seaWindFrom,1-a);configureSea(p,this.pos,p.seed);}
+  p.timeOffset=worldTime-this.time;this.seaEnvironment=p;if(first&&this.time===0){this._wavePose(0,this.time,true);this._report();}return p;
+ }
+ setProfile(id='speedboat'){
+  if(!Object.hasOwn(MARINE_PROFILES,id))throw new RangeError('Unknown marine craft: '+id);
+  this.profile=MARINE_PROFILES[id];return this;
+ }
+ _compass(){
+  this._east.crossVectors(UP,this._u);
+  if(this._east.lengthSq()<1e-18)this._east.set(0,0,-1);else this._east.normalize();
+  this._north.crossVectors(this._u,this._east).normalize();
+ }
+ _orient(headingDeg){
+  this._compass();const a=headingDeg/DEG;
+  this._track.copy(this._north).multiplyScalar(Math.cos(a)).addScaledVector(this._east,Math.sin(a)).normalize();
+ }
+ _keel(u,t,centerDepth){
+  // The centre alone is insufficient for long craft turning beside a beach.
+  // Four waterline support samples plus centre give a cheap game hull guard;
+  // this is not a watertight mesh/hydrodynamic collision model.
+  const d=this.profile.length*.5/R,b=this.profile.span*.5/R;
+  const lateral=this._beam.crossVectors(t,u).normalize(),q=this._probe,f=this._sample;
+  return Math.min(centerDepth,wet(f,q.copy(u).addScaledVector(t,d).normalize()),
+   wet(f,q.copy(u).addScaledVector(t,-d).normalize()),
+   wet(f,q.copy(u).addScaledVector(lateral,b).normalize()),
+   wet(f,q.copy(u).addScaledVector(lateral,-b).normalize()));
+ }
+ reset(unitDir,headingDeg=90,altitudeMSL=this.profile.spawnAltitude){
+  if(!unitDir||![unitDir.x,unitDir.y,unitDir.z,headingDeg,altitudeMSL].every(Number.isFinite))throw new TypeError('Invalid marine reset');
+  if(!unitDir.lengthSq||unitDir.lengthSq()<1e-16)throw new RangeError('Zero radial direction');
+  const p=this.profile;this._u.copy(unitDir).normalize();this._orient(headingDeg);let sea=wet(this._sample,this._u),keel=this._keel(this._u,this._track,sea);
+  // Explicit reset on dry ground is moved to a known safe area, never rendered
+  // inside a beach. Normal sailing never relocates or teleports the vessel.
+  if(keel<=p.clearance+EPS){const safe=findOceanSpawn(this._u);this._u.copy(safe).normalize();this._orient(headingDeg);sea=wet(this._sample,this._u);keel=this._keel(this._u,this._track,sea);}
+  if(keel<=p.clearance+EPS)throw new RangeError('No navigable water at marine spawn');
+  this.waterDepth=sea;this._keelDepth=keel;const underwater=p.id==='sub';
+  this.depth=underwater?clamp(-altitudeMSL,0,Math.min(p.maxDepth,keel-p.clearance)):0;
+  this.throttle=clamp(p.cruiseKts/p.maxSpeedKts,0,1);this.enginePower=this.throttle;
+  this._speed=p.cruiseKts*K;this._vr=this._tilt=this._pitch=this._turn=0;
+  this.seaEnvironment=null;this._seaEnabled=null;this._seaSwitchTime=NaN;this.time=0;this.crashed=false;this.grounded=false;this.stalled=false;this.afterburner=false;this.afterburnerLevel=0;
+  this.assist='off';this.lastImpact=null;this.blockedBy=null;this.aoa=0;this.beta=0;this.mach=0;this.density=0;this.thrustN=0;
+  this.glideHeight=this.glideRate=0;this.heave=this.heaveRate=this.wavePitch=this.waveRoll=this._wavePitchRate=this._waveRollRate=0;
+  this._wavePose(0,0,true);this._report();return this;
+ }
+ step(dt,input={},_unusedTerrainElevation){
+  // Only the sea-floor sampler can determine a water column. The optional flight
+  // elevation callback is intentionally ignored: it clamps sea to 0 on V3/V4.
+  if(!Number.isFinite(dt)||dt<=0)return this;
+  dt=Math.min(dt,1);const count=Math.max(1,Math.ceil(dt*30)),h=dt/count;
+  let turn=clamp(axis(input.roll)+axis(input.yaw),-1,1),vert=axis(input.pitch);
+  const gas=(input.throttleUp?1:0)-(input.throttleDown?1:0),brake=!!input.brake;
+  for(let i=0;i<count;i++){this._move(h,gas,turn,vert,brake);this.time+=h;this._wavePose(h,this.time,false);}
+  this._report();return this;
+ }
+ _move(h,gas,steer,vert,brake){
+  const p=this.profile,isSub=p.id==='sub',u=this._u,t=this._track,uc=this._uc,tc=this._tc,side=this._side;
+  const feel=CIVIL_MARINE_FEEL[p.id],vmax=p.maxSpeedKts*K,speedBefore=this._speed;
+  // Keep the previous behavior unchanged for all other display craft.
+  if(feel){
+   this.throttle=clamp(this.throttle+gas*feel.gasRate*h,0,1);
+   this.enginePower=near(this.enginePower,this.throttle,this.throttle>=this.enginePower?feel.rise:feel.fall,h);
+   const priorRatio=clamp(this._speed/vmax,0,1);
+   const corner=clamp(Math.abs(this._turn)/p.turn,0,1)*priorRatio*priorRatio;
+   const target=brake?0:vmax*this.enginePower*(1-feel.cornerLoss*corner);
+   // Extra drive authority at low speed fades smoothly at the top of the dial.
+   // Coasting resistance grows with speed; brake retains the familiar game stop.
+   const rate=brake?feel.brake:target>this._speed?p.respond*(feel.driveLow+(1-feel.driveLow)*priorRatio):p.coast*(feel.coastLow+(1-feel.coastLow)*priorRatio);
+   this._speed=near(this._speed,target,rate,h);
+   const ratio=clamp(this._speed/vmax,0,1);
+   this._turn=near(this._turn,steer*p.turn*gameSteeringScale(feel,ratio),feel.yawResponse,h);
+  }else{
+   this.throttle=clamp(this.throttle+gas*.25*h,0,1);
+   this.enginePower=near(this.enginePower,this.throttle,2.5,h);
+   const target=brake?0:vmax*this.enginePower;
+   this._speed=near(this._speed,target,brake?1.6:target>this._speed?p.respond:p.coast,h);
+   const ratio=clamp(this._speed/vmax,0,1);
+   this._turn=near(this._turn,steer*p.turn*(.29+.71*Math.sqrt(ratio)),isSub?2.1:2.7,h);
+  }
+  const ratio=clamp(this._speed/vmax,0,1);
+  // All variants keep small stopped steering to escape the shoreline guard.
+  const turn=this._turn*h;side.crossVectors(t,u).normalize();
+  t.multiplyScalar(Math.cos(turn)).addScaledVector(side,Math.sin(turn)).normalize();
+  const dz=isSub?p.climbRate:0;
+  this._vr=near(this._vr,isSub?vert*dz:0,1.9,h);
+  const raw=this.depth-this._vr*h;
+  let newDepth=clamp(raw,0,isSub?Math.min(p.maxDepth,Math.max(0,this._keelDepth-p.clearance)):0);
+  if(raw!==newDepth)this._vr=0;
+  // Integrate along a great circle and parallel-transport its tangent; there is
+  // no longitude-dependent tangent plane or discontinuity at the date line.
+  const angle=this._speed*h/(R-.5*(newDepth+this.depth)),co=Math.cos(angle),si=Math.sin(angle);
+  uc.copy(u).multiplyScalar(co).addScaledVector(t,si).normalize();
+  tc.copy(t).multiplyScalar(co).addScaledVector(u,-si).normalize();
+  const ahead=wet(this._sample,uc),keel=this._keel(uc,tc,ahead);this.blockedBy=null;
+  const required=p.clearance+Math.max(0,-this.heave);
+  if(keel<=required+EPS||(isSub&&newDepth>keel-p.clearance+EPS)){
+   this.blockedBy=keel<=required+EPS?'shore':'floor';this._speed=0;
+  }else{
+   u.copy(uc);t.copy(tc);this.waterDepth=ahead;this._keelDepth=keel;newDepth=Math.min(newDepth,Math.max(0,keel-p.clearance));
+  }
+  this.depth=newDepth;
+  if(feel){
+   // Filtered helm response drives deck attitude, not raw pointer input. The
+   // acceleration cue is capped and is deliberately independent of hull waves.
+   const steerResponse=clamp(this._turn/(p.turn*gameSteeringScale(feel,ratio)),-1,1);
+   const trimAccel=clamp((this._speed-speedBefore)/(h*1.6),-1,1);
+   this._tilt=near(this._tilt,steerResponse*p.tilt*ratio,feel.attitudeResponse,h);
+   this._pitch=near(this._pitch,isSub?11*clamp(this._vr/dz,-1,1):feel.trim*ratio+feel.accelTrim*trimAccel,feel.attitudeResponse,h);
+  }else{
+   this._tilt=near(this._tilt,steer*p.tilt*ratio,2.75,h);
+   this._pitch=near(this._pitch,isSub?11*clamp(this._vr/dz,-1,1):(p.id==='speedboat'?3.6:1.0)*ratio,1.8,h);
+  }
+ }
+ _wavePose(h,time,initial){
+  const p=this.profile,u=this._u,t=this._track,S=this._wave;
+  this.waveStrength=oceanWaveGain(this._keelDepth);
+  if(p.id==='sub'){
+   // A surfaced sightseeing capsule rides the free surface. Blend continuously
+   // through the upper three mean-depth metres so neither the hull nor its
+   // low-set observation port snaps when crossing the waterline. No induced
+   // rolling, and exactly the existing piloted motion below the skin layer.
+   sampleOceanWaves(u,time,S,this.seaEnvironment);this.waveHeight=S.height*this.waveStrength;
+   const x=clamp(1-this.depth/3,0,1),r=x*x*x*(x*(6*x-15)+10),prior=this.heave;
+   this.heave=Math.max(p.clearance+this.depth-this._keelDepth,r*this.waveHeight);
+   // Includes both the encounter rate along the moving path and changing depth
+   // exposure. Surface datum and the pilot's depth command remain independent.
+   this.heaveRate=initial||h<=0?0:(this.heave-prior)/h;return;
+  }
+  const side=this._side.crossVectors(t,u).normalize();
+  sampleHullWaves(u,time,t,side,p.length,p.span,S,this.seaEnvironment);this.waveHeight=S.height*this.waveStrength;
+  const speedFraction=clamp(this._speed/(p.maxSpeedKts*K),0,1),fast=p.id==='speedboat',g=this.waveStrength;
+  // Smooth, speed-driven game transition. Stay within the marine shoreline guard.
+  if(p.id==='lun'&&!initial){
+   const t=clamp((speedFraction-.46)/.34,0,1);
+   spring(this,'glideHeight','glideRate',4.8*t*t*(3-2*t),1.94,h,Math.exp(-1.94*h));
+  }
+  const H=S.hullHeight*g*(1-.94*this.glideHeight/4.8), // speed naturally changes encounter frequency through travel
+        PT=Math.atan(S.foreSlope*g)*(fast?.94+.13*speedFraction:.82+.03*speedFraction)*DEG,
+        RL=-Math.atan(S.sideSlope*g)*(fast?.96: .88)*DEG;
+  if(initial){this.heave=H;this.wavePitch=PT;this.waveRoll=RL;return;}
+  const wh=fast?5.2+1.45*speedFraction:2.8+.35*speedFraction,wa=fast?4.50+.85*speedFraction:2.37+.26*speedFraction;
+  spring(this,'heave','heaveRate',H,wh,h,Math.exp(-wh*h));const ea=Math.exp(-wa*h);
+  spring(this,'wavePitch','_wavePitchRate',PT,wa,h,ea);spring(this,'waveRoll','_waveRollRate',RL,wa,h,ea);
+  // A hard shelf can rise more quickly than a damped hull can settle. Respect
+  // the same generic clearance constraint as horizontal shoreline motion.
+  const low=p.clearance-this._keelDepth;if(this.heave<low){this.heave=low;this.heaveRate=Math.max(0,this.heaveRate);}
+ }
+ _report(){
+  const u=this._u,t=this._track,p=this.profile;
+  // `speed` / dial remain through-water propulsion (a stationary bobbing boat
+  // is not making way). Inertial vel also includes heave and its own norm.
+  this.sideSpeed=0;this.horizontalSpeed=this._speed;this.verticalSpeed=this._vr+this.heaveRate+this.glideRate;this.speed=Math.hypot(this._speed,this._vr);
+  this.kinematicSpeed=Math.hypot(this._speed,this.verticalSpeed);
+  this.throughWaterSpeed=this.speed;this.airspeed=this.speed;this.indicatedSpeed=this.speed;
+  this.altitude=this.heave+this.glideHeight-this.depth;this.surfaceRelativeDepth=Math.max(0,this.waveHeight-this.altitude);
+  this.bottomClearance=Math.max(0,this.waterDepth+this.altitude);this.agl=this.bottomClearance;
+  this.onSurface=this.depth<.23&&this.glideHeight<1.45;this.submerged=p.id==='sub'&&!this.onSurface;
+  this.nearShore=this.blockedBy==='shore'||this.waterDepth<Math.max(3,p.clearance*2.8);
+  this.atFloor=p.id==='sub'&&(this.blockedBy==='floor'||this._keelDepth-this.depth<=p.clearance+.08);
+  this.pos.copy(u).multiplyScalar(R+this.altitude);this.vel.copy(t).multiplyScalar(this._speed).addScaledVector(u,this.verticalSpeed);this.airVelocity.copy(this.vel);
+  this.lat=Math.asin(clamp(u.y,-1,1))*DEG;this.lon=Math.atan2(-u.z,u.x)*DEG;this._compass();
+  this.heading=(Math.atan2(t.dot(this._east),t.dot(this._north))*DEG+360)%360;
+  const contact=1-this.glideHeight/4.8;
+  this.bank=this._tilt+contact*this.waveRoll;this.pitchAngle=this._pitch+contact*this.wavePitch;
+  const pitch=this.pitchAngle/DEG,roll=this.bank/DEG,bow=this._bow.copy(t).multiplyScalar(Math.cos(pitch)).addScaledVector(u,Math.sin(pitch));
+  const s=this._side.crossVectors(t,u).normalize(),normal=this._deck.crossVectors(s,bow).normalize();
+  this._right.copy(s).multiplyScalar(Math.cos(roll)).addScaledVector(normal,-Math.sin(roll));
+  this._roof.copy(normal).multiplyScalar(Math.cos(roll)).addScaledVector(s,Math.sin(roll));
+  this.q.setFromRotationMatrix(this._basis.makeBasis(this._right,this._roof,this._back.copy(bow).negate())).normalize();
+  this.rates.set(this._wavePitchRate/DEG,-this._turn,-this._waveRollRate/DEG);this.engineRPM=p.id==='sub'?0:this.enginePower*1200;
+ }
+}

@@ -1,0 +1,51 @@
+{
+  "info": {
+    "site": {
+      "id": "meltwater",
+      "lat": -59.44544712395967,
+      "lon": -5.84072818315212,
+      "heading": 331.7936956356167,
+      "groundM": 2523.9964911621855,
+      "peakM": 4916.846582715094,
+      "peakRadiusM": 6000,
+      "altitudeMSL": 5016.846582715094,
+      "agl": 2492.8500915529085,
+      "randomized": false
+    },
+    "worker": {
+      "state": "ready",
+      "reason": null,
+      "inFlight": false,
+      "requests": 156,
+      "received": 156,
+      "used": 156,
+      "discarded": 0,
+      "workMs": 7259.299999974668
+    },
+    "errors": 0,
+    "stopped": false,
+    "tiles": {
+      "worker": "ready",
+      "tiles": 447,
+      "maxLevel": 14,
+      "triangles": 286080,
+      "cached": 654,
+      "pending": 0
+    },
+    "waterfall": false,
+    "plants": {
+      "canopy": 0,
+      "shrubs": 0,
+      "grass": 0,
+      "palms": 0
+    },
+    "clock": 0,
+    "force": {
+      "x": 0.00003211542039931792,
+      "y": 0.0002470416953793686,
+      "z": 0,
+      "w": 0
+    }
+  },
+  "errors": []
+}
