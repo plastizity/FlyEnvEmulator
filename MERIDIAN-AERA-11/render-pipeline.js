@@ -1,5 +1,4 @@
-// AERA-05. One actual native WebGL2 display owner; no offscreen pass or alternative
-// simulation owner. The default framebuffer is a borrowed platform resource, the
+// AERA-05. One WebGL2 display and simulation owner. The default framebuffer is a borrowed platform resource, the
 // renderer and FramePerf are owned here. Mutable scene objects remain domain-owned.
 import * as THREE from './vendor/three.module.min.js';
 import {planNearEffects,planLateEffects} from './effects-render-demand.js';
@@ -61,6 +60,9 @@ export class RenderPipeline{
     canvas.addEventListener?.('webglcontextrestored',this.#restoredListener);
     this.#readTarget(null,null,null);
   }
+  setCinemaLight(light,extent,mobile,cinema,plane,lod,time){
+    this.#layers?.setCinemaLight(light,extent,mobile,cinema,plane,lod,time);
+  }
   bindFlightLayers(terrain,sky,decks,cells){
     if(this.#hasWorld)throw Error('World layers already bound');
     this.#hasWorld=true;
@@ -84,7 +86,9 @@ export class RenderPipeline{
   // Native scene lights, tone mapping and the one camera remain authoritative.
   primeMaterials(materials){
     const r=this.#renderer;
-    if(this.stopped||!r.compileAsync||!this.#gl.getExtension?.('KHR_parallel_shader_compile'))return null;
+    // Three also submits shader links without KHR_parallel_shader_compile.
+    // This lets the driver start while the volume worker is still baking.
+    if(this.stopped||!r.compileAsync)return null;
     const geometry=new THREE.BufferGeometry(),candidate=new THREE.Mesh(geometry,materials);
     try{
       if(this.#layers)r.setRenderTarget(this.#layers.target);
@@ -282,6 +286,12 @@ export class RenderPipeline{
           try{
             r.setRenderTarget(rt);
             valid=gl.checkFramebufferStatus(gl.FRAMEBUFFER)===gl.FRAMEBUFFER_COMPLETE;
+            const cloud=this.#layers.cloudTarget;
+            if(valid&&cloud){
+              r.setRenderTarget(cloud);
+              if(gl.checkFramebufferStatus(gl.FRAMEBUFFER)!==gl.FRAMEBUFFER_COMPLETE)
+                this.#layers.disableCloudTarget();
+            }
           }finally{if(this.#live())r.setRenderTarget(null);}
         }
       }

@@ -151,7 +151,9 @@ for(const id of Object.keys(skinBase)){
   act('switchAircraft');tick();assert.equal(state.aircraftId,id);assert.equal(ui.abButton.hidden,gameReheatMode(id)==='off');assert.equal(info('weather-label'),state.weatherLabel);
   const ne=events.length;act('afterburner');assert.equal(events.length,ne+(gameReheatMode(id)==='off'?0:1),id+' expected UI switch eligibility');
 }
-assert.equal(ui.root.querySelectorAll('.fh-keylist')[0].children.length,18);
+// Fixed-wing controls include the K tracking-camera shortcut.
+assert.equal(ui.root.querySelectorAll('.fh-keylist')[0].children.length,19);
+assert(ui.root.querySelector('[data-do="cinema"]'));
 // A menu preview does not reroute instruments or active controls until confirmed.
 act('help');tick();pick(help,'sub');assert.notEqual(state.aircraftId,'sub');assert.equal(info('primary-name'),'飞行仪表');
 act('switchAircraft');f.speed=5;f.depth=12;f.waterDepth=84;f.bottomClearance=72;f.verticalSpeed=-1.2;tick();
@@ -168,7 +170,7 @@ assert.equal(ui.root.querySelector('.fh-keylist').children.length,12);
 act('help');tick();pick(help,'business');act('switchAircraft');tick();
 assert.equal(info('speed-title'),'真空速');assert.equal(info('alt-title'),'海拔');assert.equal(info('alt-unit'),'FT MSL');
 assert(!ui.nodes.mach.hidden&&!ui.root.querySelector('[data-do="boost"]').hidden&&!ui.root.querySelector('[data-key="KeyE"]').hidden);
-assert.equal(ui.root.querySelector('[data-key="ArrowDown"]').textContent,'低头');assert.equal(ui.root.querySelector('.fh-keylist').children.length,18);
+assert.equal(ui.root.querySelector('[data-key="ArrowDown"]').textContent,'低头');assert.equal(ui.root.querySelector('.fh-keylist').children.length,19);
 // The V6 reader is a view of signed, relative-wind physics telemetry, never
 // a second stall detector based on indicated speed or attitude.
 const observed={civilAero:true,aoa:16.35,stallAngleDeg:14.0,stallSeverity:.547,

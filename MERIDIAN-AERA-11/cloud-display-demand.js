@@ -62,7 +62,7 @@ export function createCloudDisplayDemand({display,scene,terrain,sky,world}){
   const cameraOptics=enabled;
   const sharedOptics=direct||terrainShadow||skyOptics||cameraOptics;
   try{
-   const result=display.prepareView(poseEye,origin,time,{direct,sharedOptics});
+   const result=display.prepareView(poseEye,origin,time,{direct,sharedOptics},v);
    if(result?.generation!==binding.generation||result.clockS!==time%300000||result.clockPublished!==true||
       result.directPrepared!==direct||result.sharedOpticsDemanded!==sharedOptics)
       throw Error('Global cloud owner returned inconsistent demand completion');

@@ -1,16 +1,18 @@
 // Canonical native surface display. Reuses the sole planetary authority and
 // retains the exact Cube-Sphere geometry, scheduler, material and tile backing.
 import * as T from './vendor/three.module.min.js';
+import {AircraftShadow,AIRCRAFT_SHADOW_GLSL} from './aircraft-shadow.js';
+import {ViewFrustum} from './view-frustum.js';
 import {RiverDisplay} from './river-display.js';
 import {ForestDisplay} from './forest-display.js';
 import {TerrainHorizon,TERRAIN_HORIZON_GLSL} from './terrain-horizon.js';
 import {oceanConstants} from './hydrosphere-display.js';
 import {REGIONAL_OCEAN_GLSL,WATER_COLUMN_GLSL} from './regional-ocean.js';
 import {CRYOSPHERE_GLSL,createCryoMaterialGLSL} from './cryosphere-display.js';
-import {PLANET_LIGHT_GLSL} from './natural-light.js';
+import {LOW_MIST_GLSL,PLANET_LIGHT_GLSL} from './natural-light.js';
 import {shadowUniforms,SHADOW_VERTEX_GLSL,SHADOW_FRAGMENT_GLSL} from './cloud-shadow.js';
 import {R,WORLD_SEED,terrainFeatureSite,terrainRenderKernel} from './terrain.js';
-import {dir,N,TILE,SW,vertexCount,topology,SplitSamples,patchRows,patch,childKey,makeTile,validateGroup} from './terra-mesh.js';
+import {dir,N,TILE,SW,vertexCount,selectTerrainEdges,TerrainSubmissions,topology,SplitSamples,patchRows,patch,childKey,makeTile,validateGroup} from './terra-mesh.js';
 import {TerrainChannel} from './terra-channel.js';
 const {coastCore,provinceCharts}=terrainRenderKernel;
 const sat = x => x < 0 ? 0 : x > 1 ? 1 : x;
@@ -52,16 +54,63 @@ function makeDetail() {
  const tex=new T.DataTexture(data,s,s,T.RGBAFormat);
  tex.wrapS=tex.wrapT=T.RepeatWrapping;tex.magFilter=T.LinearFilter;tex.minFilter=T.LinearMipmapLinearFilter;tex.generateMipmaps=true;tex.needsUpdate=true;return tex;
 }
+// Seamless 420 m material patch. R is fractured rock, GB are signed
+// slopes, A is the upper envelope of overlapping elliptical crowns.
+// Keep the ocean, mist and water sparkle on their original field.
+function makeLand(){
+ const n=256,size=n*n,d=new Uint8Array(4*size),canopy=new Float32Array(size);
+ const at=(x,y)=>(x&255)+((y&255)<<8);
+ let seed=64381;
+ const rand=()=>((seed=Math.imul(seed,1664525)+1013904223>>>0)/4294967296);
+ for(let i=0;i<990;i++){
+  const x=n*rand(),y=n*rand(),r=2.3+5.2*rand(),s=r*(.70+.56*rand()),h=.43+.56*rand();
+  for(let j=Math.floor(y-s);j<=y+s;j++)for(let k=Math.floor(x-r);k<=x+r;k++){
+   const v=1-((j-y)/s)**2-((k-x)/r)**2;
+   if(v<=0)continue;
+   const index=at(k,j);
+   canopy[index]=Math.max(canopy[index],h*v*(.58+.42*v));
+  }
+ }
+ // Warp narrow strata with a broader, periodic displacement. Billow
+ // ridges meet at sharp contacts that survive into the lower mip levels.
+ const field=new Float32Array(size);
+ for(let freq=4,weight=.52;freq<=128;freq*=2,weight*=.61){
+  const src=Float32Array.from({length:freq*freq},()=>rand()-.5),mask=freq-1;
+  for(let y=0;y<n;y++){
+   const t=y*freq/n,k=t|0,a=k*freq,b=((k+1)&mask)*freq,v=sm(0,1,t-k);
+   for(let x=0;x<n;x++){
+    const p=x*freq/n,i=p|0,j=(i+1)&mask,u=sm(0,1,p-i);
+    field[y*n+x]+=weight*mix(mix(src[a+i],src[a+j],u),mix(src[b+i],src[b+j],u),v);
+   }
+  }
+ }
+ const byte=v=>Math.round(255*Math.max(0,Math.min(1,v)));
+ for(let y=0;y<n;y++)for(let x=0;x<n;x++){
+  const k=at(x,y),t=field[k],j=at(x+23+Math.round(t*18),y+91);
+  const split=Math.abs(field[j]+.33*t);
+  d[4*k]=byte(.44+.78*t+.18*sm(.004,.079,split)-.12*(1-sm(.003,.027,split)));
+  d[4*k+1]=byte(.5+1.11*(canopy[at(x+1,y)]-canopy[at(x-1,y)]));
+  d[4*k+2]=byte(.5+1.11*(canopy[at(x,y+1)]-canopy[at(x,y-1)]));
+  d[4*k+3]=byte(canopy[k]);
+ }
+ const tex=new T.DataTexture(d,n,n,T.RGBAFormat);
+ tex.wrapS=tex.wrapT=T.RepeatWrapping;tex.magFilter=T.LinearFilter;
+ tex.minFilter=T.LinearMipmapLinearFilter;tex.generateMipmaps=true;
+ tex.name='Terrain / weathered bedrock and canopy';tex.needsUpdate=true;
+ return tex;
+}
 function makeMat(sun,hydroBindings) {
  if(!hydroBindings?.surface?.uSeaAtlas||!hydroBindings?.regional?.uSeaRegions)throw TypeError('Terrain needs Hydrosphere water bindings');
- const detail=makeDetail();
- try{return new T.ShaderMaterial({name:'Meridian / terrain', uniforms:{uCatchment:{value:new T.Vector4()},uDownstream:{value:new T.Vector3(1,0,0)},uAcross:{value:new T.Vector3(0,0,1)},uNightMoon:{value:new T.Vector3()},uSun:{value:sun.clone().normalize()},uHeight:{value:0},uReliefDetail:{value:1},uWeatherHaze:{value:0},uWeatherVisibility:{value:1e8},...hydroBindings.surface,uTurfOffset:{value:new T.Vector4()},uDetail:{value:detail},...hydroBindings.regional,...shadowUniforms(detail)}, extensions:{derivatives:true},
+ const detail=makeDetail();let land;
+ try{return new T.ShaderMaterial({name:'Meridian / terrain', uniforms:{uLand:{value:land=makeLand()},uGroundLobe:{value:new T.Matrix3().multiplyScalar(0)},uGroundReturn:{value:new T.Vector3(.09,.091,.104)},uCatchment:{value:new T.Vector4()},uDownstream:{value:new T.Vector3(1,0,0)},uAcross:{value:new T.Vector3(0,0,1)},uNightMoon:{value:new T.Vector3()},uSun:{value:sun.clone().normalize()},uHeight:{value:0},uReliefDetail:{value:1},uMist:{value:0},uWeatherHaze:{value:0},uWeatherVisibility:{value:1e8},...hydroBindings.surface,uTurfOffset:{value:new T.Vector4()},uDetail:{value:detail},...hydroBindings.regional,...shadowUniforms(detail)}, extensions:{derivatives:true},
  vertexShader:`
  ${SHADOW_VERTEX_GLSL}
  ${TERRAIN_HORIZON_GLSL}
+ ${LOW_MIST_GLSL}
  attribute vec3 aHabitat;attribute vec4 aWaters; attribute vec3 aRadial; attribute vec3 aGroundNormal; attribute vec3 aColor; attribute float aShelf; attribute float aSurfaceMSL,aInlandWater;
  varying vec4 vWaters; varying vec3 vRad; varying vec3 vNorm; varying vec3 vEye; varying vec3 vColor; varying float vShelf,vSurfaceMSL,vInlandWater;
  varying vec3 vAirTransmittance,vAirScatter,vDirect;
+ varying vec4 vMist;
  #include <common>
  #include <logdepthbuf_pars_vertex>
  void main(){
@@ -78,6 +127,7 @@ function makeMat(sun,hydroBindings) {
   // shore, foam, glints and all weather overlays at fragment frequency.
   float d=length(vEye),mu=dot(aRadial,uSun);
   meridianAirFactors(d,uHeight,aSurfaceMSL,mu,-dot(vEye,uSun)/max(.1,d),vAirTransmittance,vAirScatter);
+  vMist=meridianMist(aRadial,d,uHeight,aSurfaceMSL,0.,mu,-dot(vEye,uSun)/max(.1,d));
   vDirect=meridianSurfaceSolarBeam(max(0.,aSurfaceMSL),mu);
   gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.);
   #include <logdepthbuf_vertex>
@@ -85,7 +135,8 @@ function makeMat(sun,hydroBindings) {
  fragmentShader:`
  #include <common>
  #include <logdepthbuf_pars_fragment>
- uniform vec3 uSun,uNightMoon,uDownstream,uAcross; uniform vec4 uCatchment; uniform vec4 uTurfOffset; uniform float uHeight,uReliefDetail,uWeatherHaze,uWeatherVisibility,uOceanTime; uniform sampler2D uDetail,uSeaAtlas; uniform vec4 uSeaChart01; uniform vec2 uSeaChart2,uSeaRipple; uniform float uSeaState,uSeaQuality;uniform vec3 uSeaWind,uSeaRun,uSeaReach;uniform vec2 uSeaOffset;
+ uniform mat3 uGroundLobe;
+ uniform vec3 uGroundReturn,uSun,uNightMoon,uDownstream,uAcross; uniform vec4 uCatchment; uniform vec4 uTurfOffset; uniform float uHeight,uReliefDetail,uWeatherHaze,uWeatherVisibility,uOceanTime; uniform sampler2D uDetail,uLand,uSeaAtlas; uniform vec4 uSeaChart01; uniform vec2 uSeaChart2,uSeaRipple; uniform float uSeaState,uSeaQuality;uniform vec3 uSeaWind,uSeaRun,uSeaReach;uniform vec2 uSeaOffset;
   ${oceanConstants}
  ${REGIONAL_OCEAN_GLSL}
  ${WATER_COLUMN_GLSL}
@@ -94,13 +145,17 @@ function makeMat(sun,hydroBindings) {
  ${PLANET_LIGHT_GLSL}
  varying vec4 vWaters; varying vec3 vRad; varying vec3 vNorm; varying vec3 vEye; varying vec3 vColor; varying float vShelf,vSurfaceMSL,vInlandWater;
  varying vec3 vAirTransmittance,vAirScatter,vDirect;
+ varying vec4 vMist;
  ${SHADOW_FRAGMENT_GLSL}
+ ${AIRCRAFT_SHADOW_GLSL}
  varying vec2 vTerrainLight;
  uniform sampler2D uReliefMap;
  uniform vec4 uHorizon;
  uniform vec3 uChartEast,uChartNorth;
- vec4 stamp(vec3 p,vec3 w,out vec3 slope){
-  vec4 x=texture2D(uDetail,p.yz),y=texture2D(uDetail,p.zx),z=texture2D(uDetail,p.xy);
+ vec4 stamp(sampler2D tex,vec3 p,vec3 w,out vec3 slope){
+  // Keep gradients coherent over the entire fragment quad. The single
+  // packed lookup per axis supplies albedo, directional slope and coverage.
+  vec4 x=texture2D(tex,p.yz),y=texture2D(tex,p.zx),z=texture2D(tex,p.xy);
   // Decode signed slopes in their own chart, then blend in world space.
   // Flat mips have a neutral slope. No 2x2 screen-derivative stair steps.
   slope=vec3(0.,x.gb-.5)*w.x+vec3(y.b-.5,0.,y.g-.5)*w.y+vec3(z.gb-.5,0.)*w.z;
@@ -161,16 +216,21 @@ function makeMat(sun,hydroBindings) {
   // not from latitude alone (high peaks above temperate forests are snow too).
   vec3 ground=vColor;
   float mesoShade=1.,relief=0.;
-  float snowCover=meridianSnowCover(N.y,vSurfaceMSL,steep,.5)*(1.-clamp(vInlandWater,0.,1.));
-  snowCover=crySnowFringe(snowCover,N,n,dist);
-  ground=mix(ground,vec3(.88,.91,.92),snowCover);
-  // Pole-facing slopes retain more snow in the climatic transition band.
-  // n-N is physical slope, not detail-texture noise; both hemispheres handled.
-  float aspect=(n.y-dot(n,N)*N.y)*sign(N.y);
-  float snowFringe=4.*snowCover*(1.-snowCover);
-  ground=mix(ground,vec3(.86,.89,.90),max(0.,aspect)*snowFringe*.42);
-  float steepRock=outcrop*(1.-snowCover);
-  ground=mix(ground,vec3(.51,.48,.44),steepRock*.19);
+  // The zero-contour blend still runs both materials. Fully submerged
+  // fragments contribute no rock, snow or soil to the output pigment.
+  float snowCover=0.,steepRock=0.;
+  if(land>0.){
+    snowCover=meridianSnowCover(N.y,vSurfaceMSL,steep,.5)*(1.-clamp(vInlandWater,0.,1.));
+    snowCover=crySnowFringe(snowCover,N,n,dist);
+    ground=mix(ground,vec3(.88,.91,.92),snowCover);
+    // Pole-facing slopes retain more snow in the climatic transition band.
+    // n-N is physical slope, not detail-texture noise; both hemispheres handled.
+    float aspect=(n.y-dot(n,N)*N.y)*sign(N.y);
+    float snowFringe=4.*snowCover*(1.-snowCover);
+    ground=mix(ground,vec3(.86,.89,.90),max(0.,aspect)*snowFringe*.42);
+    steepRock=outcrop*(1.-snowCover);
+    ground=mix(ground,vec3(.51,.48,.44),steepRock*.19);
+  }
   if(dist<160000.&&land>.0001){
     // True terrain elevation gives cliff faces their own vertical texture
     // coordinate. Rock no longer smears downhill from a radial-only chart.
@@ -182,11 +242,11 @@ function makeMat(sun,hydroBindings) {
     float fine=1.-smoothstep(2500.,23500.,dist);
     vec4 a=vec4(.5),b=vec4(.5);
     largeSlope=vec3(0.);smallSlope=vec3(0.);
-    if(regional<1.)a=stamp(p*2310.,w,largeSlope);
-    if(fine>0.)b=stamp(p*16381.+vec3(.27,.53,.71)+.16*(a.rrr-.5),w,smallSlope);
+    if(regional<1.)a=stamp(uDetail,p*2310.,w,largeSlope);
+    if(fine>0.)b=stamp(uLand,p*15169.+vec3(.27,.53,.71)+.09*(a.rrr-.5),w,smallSlope);
     if(regional>0.){
       vec3 hill;
-      vec4 broad=stamp(p*139.+vec3(.63,.21,.42),w,hill);
+      vec4 broad=stamp(uDetail,p*139.+vec3(.63,.21,.42),w,hill);
       a=mix(a,broad,regional);
       largeSlope=mix(largeSlope,.21*hill,regional);
     }
@@ -211,7 +271,7 @@ function makeMat(sun,hydroBindings) {
         vec3 along=normalize(cross(N,flank));
         vec3 cut;
         vec3 faceP=p*13417.-N*(vSurfaceMSL*.00158);
-        vec4 slate=stamp(faceP+vec3(.24,.63,.41)+.15*(a.rrr-.5),w,cut);
+        vec4 slate=stamp(uDetail,faceP+vec3(.24,.63,.41)+.15*(a.rrr-.5),w,cut);
         float veins=slate.r-.47+.32*(b.r-.5);
         fissure=1.-smoothstep(.012,.119,abs(veins));
         flake=clamp(3.9*veins,-1.,1.);
@@ -254,10 +314,21 @@ function makeMat(sun,hydroBindings) {
       // A third, much finer band at low altitude. Orient exposed chips
       // down the slope and resolve groups of dark trees in meadow clearings.
       float nearLand=1.-smoothstep(1450.,mix(1800.,8200.,uReliefDetail),dist);
+      // Opposing flanks break at a different height as the strata fold.
+      float exposed=cliff*(1.-snowCover)*(1.-vInlandWater)*fine;
+      if(exposed>.002){
+        float layer=.037*vSurfaceMSL+6.2*(a.r-.5)+1.95*(b.r-.5);
+        float lamina=(1.-smoothstep(9.,45.,cryPixelM))*sin(layer);
+        float chips=smoothstep(.28,.61,b.r+.13*flake+.08*lamina);
+        vec3 mineral=mix(vec3(.72,.71,.74),vec3(1.14,1.095,1.02),chips);
+        ground*=mix(vec3(1.),mineral*(1.+.07*lamina-.15*fissure),exposed);
+      }
       float ledges=0.,meadow=0.;
+      vec3 canopySlope=smallSlope;
+      smallSlope*=wood;
       if(nearLand>.005){
         vec3 chips;
-        vec4 grain3=stamp(p*48823.+vec3(.21,.06,.48)+.13*(b.rrr-.5),w,chips);
+        vec4 grain3=stamp(uDetail,p*48823.+vec3(.21,.06,.48)+.13*(b.rrr-.5),w,chips);
         // Reuse the fine, mip-filtered land sample. Short plants resolve
         // over sun-bleached clearings and cooler pockets of ground cover.
         meadow=clamp(.5+(grain3.r-.5)*1.65+(grain3.a-.57)*.32+(b.r-.5)*.58,0.,1.);
@@ -279,7 +350,7 @@ function makeMat(sun,hydroBindings) {
       // shaded boundaries; the 16-cell stamp reads as groves at low altitude.
       vec3 canopy=mix(vec3(.74,.81,.64),vec3(1.13,1.09,.94),foliage);
       ground*=mix(vec3(1.),canopy,wood*fade*.42);
-      float crown=(b.a-.55)*fine*.13*wood;
+      float crown=(b.a-.31)*fine*.19*wood;
       float grain=(a.x-.50)*.24+(b.x-.50)*.23*fine;
       float dry=smoothstep(.025,.25,ground.r-ground.b)*(1.-wood);
       // Wind-sculpted, low-relief sand and sheltered vegetation are less
@@ -302,6 +373,16 @@ function makeMat(sun,hydroBindings) {
       mesoShade=1.+relief*(.62+.45*rockMask);
       float grove=smoothstep(.41,.65,a.x+.21*fine*(b.r-.5)+.15*(a.a-.5));
       ground*=mix(vec3(1.),mix(vec3(.61,.76,.77),vec3(1.03,1.03,.90),grove),amount*wood*(1.-.60*regional));
+      // Resolve fine crowns as area coverage when they are too small for
+      // separate geometry. The alpha cells already have filtered mipmaps.
+      // The scale and colour depend on the same humid forest belt as trees.
+      float forest=wood*amount*(1.-smoothstep(1870.,2410.,vSurfaceMSL))*
+        smoothstep(5.,46.,vSurfaceMSL)*(1.-smoothstep(19800.,52000.,dist));
+      float fill=smoothstep(420.,3240.,dist)*(.65+.35*smoothstep(.09,.39,opticFace));
+      float thicket=smoothstep(.29,.68,.53*a.r+.24*a.a+.23*b.r);
+      float tips=smoothstep(.03,.70,b.a+.19*(a.a-.5));
+      vec3 understory=mix(vec3(.32,.43,.42),vec3(.84,.95,.81),tips);
+      ground*=mix(vec3(1.),understory,forest*fill*(.52+.48*thicket));
       // Keep saturated map greens out of the distant landscape.
       vec3 leaf=ground*vec3(1.07,.87,.88);
       ground=mix(ground,mix(leaf,vec3(dot(leaf,vec3(.28,.60,.12))),.36),wood*fade);
@@ -311,11 +392,16 @@ function makeMat(sun,hydroBindings) {
       vec3 turf=mix(vec3(.226,.293,.174),vec3(.55,.565,.35),meadow);
       if(dist<180.&&undergrowth>.01&&uReliefDetail>.65&&uTurfOffset.w<100.){
         vec3 bladeSlope;
-        vec4 grass=stamp((uTurfOffset.xyz-vEye)*.125,w,bladeSlope);
+        vec4 grass=stamp(uDetail,(uTurfOffset.xyz-vEye)*.125,w,bladeSlope);
         float coverage=(1.-smoothstep(48.,180.,dist))*(1.-smoothstep(32.,100.,uTurfOffset.w));
         turf*=1.+coverage*.78*(grass.r-.5);
       }
-      ground=mix(ground,turf,.875*undergrowth);
+      ground=mix(ground,turf,(.87-.54*fill)*undergrowth);
+      // Contact darkening and a directional highlight survive the handoff
+      // from instanced trees to their filtered plan view at high incidence.
+      float crownLight=dot(canopySlope,N*dot(N,uSun)-uSun);
+      ground*=1.+forest*fine*smoothstep(180.,1130.,dist)*
+           (.39*crownLight*vTerrainLight.x-.21*(1.-tips)*thicket);
       ground=mix(ground,ground*vec3(.87,.89,.95),rockMask*.75);
     }
   }
@@ -334,10 +420,25 @@ function makeMat(sun,hydroBindings) {
   bool exactLight=uHeight>32000.||abs(ds)<.105;
   vec3 sunBeam=exactLight?meridianSurfaceSolarBeam(max(0.,vSurfaceMSL),ds):vDirect;
   float sunThroughCloud=meridianDirectTransmission(ds,uWeatherHaze,dist)*vTerrainLight.x;
+  sunThroughCloud*=aircraftTransmission(vEye,uSun);
   // Local valleys receive less sky. Indirect light survives direct occlusion.
-  float skyView=.5+.5*clamp(dot(n,N),-1.,1.);
+  float skyView=1.;
   vec3 skyFill=mix(vec3(.109,.155,.222),vec3(.234,.261,.289),.70*uWeatherHaze);
-  vec3 bounced=mix(vec3(.039,.043,.056),skyFill,skyView*skyView);
+  // Open ocean has a radial receiver with the entire sky visible.
+  // Use the exact horizontal limit of the land bounce expression.
+  vec3 bounced=skyFill;
+  if(land>0.){
+    skyView=.5+.5*clamp(dot(n,N),-1.,1.);
+    // Concave walls lose sky but receive part of the surrounding return.
+    // Limit the local estimate to the same valley as the observer.
+    float local=(1.-smoothstep(4800.,16400.,dist))*land;
+    vec3 reflected=uGroundReturn+uGroundLobe*n;
+    vec3 floorLight=mix(vec3(.039,.043,.056),.75*reflected,local);
+    bounced=mix(floorLight,skyFill,skyView*skyView);
+    bounced+=.48*local*reflected*(1.-vTerrainLight.y);
+    // A small fraction of the daylight return re-illuminates shaded slopes.
+    bounced+=.16*local*reflected*(1.-vTerrainLight.x)*(.3+.7*(1.-skyView));
+  }
   vec3 indirect=vec3(.008,.013,.025)+day*bounced*mix(.93,1.,skyView)*vTerrainLight.y;
   // The lunar key follows the very same ECEF direction as the sky disc.
   // Some dark adaptation is built into the night fill for cockpit readability.
@@ -372,7 +473,7 @@ function makeMat(sun,hydroBindings) {
     vec4 seaRegion=regionalOcean(N,vec4(uSeaState,uSeaWind));
     float weather=clamp(seaRegion.r,0.,1.),group=.5,crest=.23,foam=0.,wash=0.;vec3 slope=vec3(0.),regionWind=seaRegion.gba;
     float windPatch=.5,glitter=.5;
-    if(dist<200000.){
+    {
       vec3 local=cameraPosition-vEye; // rebased ECEF metres
       vec2 metre=uSeaOffset+vec2(dot(local,uSeaRun),dot(local,uSeaReach));
       vec4 fetch=texture2D(uDetail,metre*vec2(.000173,.00041));
@@ -492,19 +593,35 @@ function makeMat(sun,hydroBindings) {
     skyReflection*=.70+.30*sunThroughCloud;
     skyReflection+=day*vec3(.009,.017,.024)*(windPatch-.5)*mid;
     vec3 surf=mix(body,skyReflection,clamp(fresnel*(.93+.10*weather),0.,1.));
-    vec3 H=normalize(V+uSun);float ndh=max(0.,dot(seaNormal,H));
+    vec3 halfSun=V+uSun;
+    float ndh=clamp(dot(seaNormal,halfSun)*inversesqrt(max(1.e-8,dot(halfSun,halfSun))),0.,1.);
     // Microfacet-like glitter: calm water has a narrow bright ribbon,
     // rougher water spreads the same illumination over a wider footprint.
     float roughSea=smoothstep(.08,.92,weather);
     float gloss=mix(340.,90.,roughSea)*mix(1.34,.78,windPatch);
-    float spec=pow(ndh,gloss)*mix(1.30,.68,roughSea)*(.55+.64*group)+
-               mix(.050,.125,roughSea)*pow(ndh,mix(37.,18.,roughSea));
+    // Outside the reflection cone even the broadest rough-sea lobe
+    // is below .125 * .58^18. Skip the four much narrower lobes too.
+    // The low-sun ribbon is gated separately by the reflected ray.
+    float spec=0.;
+    if(ndh>.58&&ds>-.105){
+      spec=pow(ndh,gloss)*mix(1.30,.68,roughSea)*(.55+.64*group)+
+                 mix(.050,.125,roughSea)*pow(ndh,mix(37.,18.,roughSea));
+      float flecks=smoothstep(.58,.84,crest+.25*(group-.5));
+      spec+=pow(ndh,690.)*(.12+flecks*1.92)*broad;
+      spec*=mix(.68,1.32,glitter);
+      spec+=pow(ndh,1120.)*smoothstep(.52,.91,glitter)*mid*3.3;
+    }
     float direct=(.34+.66*smoothstep(.015,.54,ds))*(1.-uWeatherHaze*.75)*sunThroughCloud;
-    float flecks=smoothstep(.58,.84,crest+.25*(group-.5));
-    spec+=pow(ndh,690.)*(.12+flecks*1.92)*broad;
-    spec*=mix(.68,1.32,glitter);
-    spec+=pow(ndh,1120.)*smoothstep(.52,.91,glitter)*mid*3.3;
-    surf+=1.38*direct*spec*sunBeam;
+    // Grazing sun path. Widen the ribbon with wind while retaining
+    // individual unresolved glints near its axis. Beam already contains
+    // the finite-disk gate and atmospheric transmission.
+    float glancingKey=(1.-smoothstep(.06,.44,ds))*smoothstep(-.002,.068,ds);
+    float reflection=max(0.,dot(refl,uSun));
+    if(glancingKey>0.&&reflection>.85){
+      float streak=pow(reflection,mix(440.,109.,roughSea))*(.12+2.6*glitter*glitter);
+      spec+=glancingKey*streak*(.76+1.35*mid);
+    }
+    surf+=direct*(1.38+2.94*glancingKey)*spec*sunBeam;
     if(lunar>.001){
       vec3 halfMoon=V+uNightMoon;
       float lobe=clamp(dot(seaNormal,halfMoon)*inversesqrt(max(1e-5,dot(halfMoon,halfMoon))),0.,1.);
@@ -565,25 +682,30 @@ function makeMat(sun,hydroBindings) {
   }
   /*MERIDIAN_SURFACE_DRIFT*/
   col=exactLight?meridianAerialPath(col,dist,uHeight,vSurfaceMSL,ds,dot(-V,uSun)):col*vAirTransmittance+vAirScatter;
+  col=mix(col,vMist.rgb,vMist.a);
   // Local weather extinction: fades with altitude before entering orbital views.
-  float weatherFog=(1.-exp(-dist/max(150.,uWeatherVisibility)))*uWeatherHaze;
-  vec3 fogColor=meridianWeatherAir(ds,vSurfaceMSL,dot(-V,uSun),day);
-  col=mix(col,fogColor,clamp(weatherFog,0.,.94));
-  if(uHeight>4000.){
+  if(uWeatherHaze>0.){
+    float weatherFog=(1.-exp(-dist/max(150.,uWeatherVisibility)))*uWeatherHaze;
+    vec3 fogColor=meridianWeatherAir(ds,vSurfaceMSL,dot(-V,uSun),day);
+    col=mix(col,fogColor,clamp(weatherFog,0.,.94));
+  }
+  if(uHeight>4000.||dist>12000.){
     vec3 upEye=normalize(N*(6371000.+vSurfaceMSL)+vEye);
-    col=meridianLimb(col,uHeight,dot(-V,upEye),dot(uSun,upEye),dot(-V,uSun));
+    float weight=max(smoothstep(12000.,36000.,dist),smoothstep(4000.,14800.,uHeight));
+    vec3 limb=meridianLimb(col,uHeight,dot(-V,upEye),dot(uSun,upEye),dot(-V,uSun));
+    col=mix(col,limb,weight*(1.-uWeatherHaze));
   }
   gl_FragColor=vec4(col,1.);
   #include <tonemapping_fragment>
   #include <colorspace_fragment>
- }`});}catch(error){try{detail.dispose();}catch{}throw error;}
+ }`});}catch(error){try{detail.dispose();land?.dispose();}catch{}throw error;}
 }
 // AERA-TERRA-01: budget ONLY the private representation. No guarantee is made about
 // WebGL driver completion; simulation/ice/ocean queries remain on their original call path.
 const terraAttrBytes=vertexCount*52,terraHeightBytes=TILE*8;
 const terraScratchBytes=SW*SW*(1+8+8+4+3+4+3);
 const terraStageBytes=terraScratchBytes+4*(terraAttrBytes+terraHeightBytes);
-const terraContent='P1:authority/geoforms:1'; // Immutable in this module realm; ECEF metres. Not a display revision.
+const terraContent='P1:authority/geoforms:2'; // Immutable in this module realm; ECEF metres. Not a display revision.
 function terraTileBytes(q){return Object.values(q.g.attributes).reduce((n,a)=>n+a.array.byteLength,0)+(q.heights?.byteLength||0);}
 function terraRecurse(q,fn){fn(q);if(q.children)q.children.forEach(c=>terraRecurse(c,fn));}
 function terraChartDeps(p){
@@ -681,6 +803,9 @@ class TerraCooperative{
  }
  // Group.add/remove do not themselves mean buffers have been submitted to GL. Add first within a frame.
  attach(leaves){
+  // During startup only populate the CPU cache. The first actual camera
+  // stamp is still the sole authority for attaching visible meshes.
+  if(this.prefetching)return;
   const t=this.t,old=t.active,adds=[],removes=[];
   try{
    for(const q of leaves)if(!old.has(q)){adds.push(q);t.group.add(q.mesh);}
@@ -794,12 +919,97 @@ class TerraCooperative{
   if(this.job)for(const g of this.job.owned)for(const a of Object.values(g.attributes))stagedPayload+=a.array.byteLength;
   return {mode:'cooperative',worker:this.worker?.snapshot()??null,owner:this.owner,worldSeed:WORLD_SEED,authorityRevision:terraContent,
    phase:this.job?.phase||'Idle',attempt:this.job?.id??null,parentGeneration:this.job?.parentGen??null,
-   resource:{residentBackingBytes:this.resident,uniqueSharedIndexBytes:topology.byteLength,
+   resource:{residentBackingBytes:this.resident,viewIndexBytes:this.t.submissions.bytes,uniqueSharedIndexBytes:topology.byteLength,
     retainedNativeSplitCacheBytes:terraScratchBytes,stageReservationBytes:this.job?.reserved||0,stagedCompletedAttributeBytes:stagedPayload,
     maxGroupReservationBytes:terraStageBytes,stageCapBytes:this.stageCap,totalCapBytes:this.byteCap,
     attachedWithoutFirstDraw:never,attachedWithFirstDraw:observed,unobservedAttachedUploadBytes:pendingBytes,
     verifiedReadyCharts:readyCharts,verifiedChartResidentBytes:readyCharts*65*65*16,chartBakeTypedScratchLowerBound:65*65*55,externalChartBackingsNotCounted:true,driverCompletion:null,physicalVRAMBytes:null},glEpoch:this.surfaceEpoch,glInvalid:this.glInvalid,
    lastReason:this.lastReason,cachedCutAttachAttempts:this.failedAttach?.tries||0,activeCutHeldAfterAttachFault:!!this.failedAttach,counters:{...this.c},events:this.trace?this.events.slice():[]};
+ }
+}
+
+
+// A conservative skyline in a gravity-aligned perspective projection. Bank
+// angle does not matter. A continuous row of surface edges covers every
+// horizontal slope between its endpoints. Its lowest projected elevation
+// and greatest depth bound the whole row, since all depths are positive.
+// Partial bins cannot hide anything. Never infer visibility across gaps.
+const bins=640,zoom=bins/4;
+export class RidgeOcclusion{
+ constructor(){
+  this.horizon=new Float64Array(bins);this.depth=new Float64Array(bins);
+  this.strand=new Float64Array(bins);
+  this.forward=new T.Vector3();this.side=new T.Vector3();this.front=[];
+ }
+ cull(tiles,eye,up,focus,alt){
+  if(alt<60||alt>15500||tiles.size<112||Math.abs(up.dot(focus))>.83)return 0;
+  const side=this.side.crossVectors(focus,up).normalize();
+  const f=this.forward.crossVectors(up,side);
+  const front=this.front,horizon=this.horizon,depth=this.depth;
+  front.length=0;
+  for(const q of tiles){
+   if(!q.mesh.visible||q.l<7)continue;
+   const b=q.g.boundingSphere,c=b.center,r=b.radius+5;
+   const x=q.center.x-eye.x+c.x,y=q.center.y-eye.y+c.y,z=q.center.z-eye.z+c.z;
+   const forward=x*f.x+y*f.y+z*f.z;
+   if(forward-r<=60)continue;
+   q.ridgeDepth=forward;
+   q.ridgeSide=x*side.x+y*side.y+z*side.z;
+   front.push(q);
+  }
+  if(front.length<26){front.length=0;return 0;}
+  front.sort((a,b)=>a.ridgeDepth-b.ridgeDepth);
+  horizon.fill(-Infinity);depth.fill(Infinity);
+  let culled=0;
+  for(const q of front){
+   const r=q.g.boundingSphere.radius+5,min=q.ridgeDepth-r,max=q.ridgeDepth+r;
+   const left=q.ridgeSide-r,right=q.ridgeSide+r;
+   const l=Math.floor(bins/2+zoom*left/(left<0?min:max));
+   const h=Math.ceil(bins/2+zoom*right/(right<0?min:max));
+   if(l>=bins||h<=0)continue;
+   // dot(vertex, up) <= |vertex|. Add guards for quantization, camera
+   // movement during submission and a small skyline gap in projection.
+   const top=q.g.userData.highest-alt+8;
+   const bound=top/(top>0?min:max)+.001;
+   if(l>=0&&h<=bins&&l<h){
+    let hidden=true;
+    for(let i=l;i<h;i++)if(depth[i]>=min||horizon[i]<=bound){hidden=false;break;}
+    if(hidden){q.mesh.visible=false;culled++;continue;}
+   }
+   if(!q.g.userData.hasLand||q.l<8||q.l>15)continue;
+   const p=q.g.attributes.position.array,c=q.center;
+   const ox=c.x-eye.x,oy=c.y-eye.y,oz=c.z-eye.z;
+   // A whole row can descend from a ridge to the valley floor. Bound
+   // each fully covered bin by the edges that actually cross it. Taking
+   // their minimum is conservative even when the row folds back on itself.
+   const row=this.strand;
+   for(let line=0;line<10;line++){
+    const strand=2+3*(line%5);
+    const step=line<5?3:3*(N+1);
+    let k=line<5?3*strand*(N+1):3*strand;
+    let a=Infinity,b=-Infinity,far=0,prev=0,e=0;
+    row.fill(Infinity,Math.max(0,l),Math.min(bins,h));
+    for(let v=0;v<=N;v++,k+=step){
+     const x=ox+p[k],y=oy+p[k+1],z=oz+p[k+2];
+     const d=x*f.x+y*f.y+z*f.z;
+     const u=bins/2+zoom*(x*side.x+y*side.y+z*side.z)/d;
+     const t=(x*up.x+y*up.y+z*up.z)/d;
+     a=Math.min(a,u);b=Math.max(b,u);far=Math.max(far,d);
+     const bin=Math.floor(u);
+     if(v){
+      const stop=Math.min(bins-1,Math.max(prev,bin)),lower=Math.min(e,t);
+      for(let i=Math.max(0,Math.min(prev,bin));i<=stop;i++)row[i]=Math.min(row[i],lower);
+     }
+     prev=bin;e=t;
+    }
+    const end=Math.min(bins,Math.floor(b-.01));
+    for(let i=Math.max(0,Math.ceil(a+.01));i<end;i++){
+     if(row[i]!==Infinity&&row[i]>horizon[i]){horizon[i]=row[i];depth[i]=far+8;}
+    }
+   }
+  }
+  front.length=0;
+  return culled;
  }
 }
 
@@ -811,13 +1021,16 @@ export class TerraDisplay {
      !hydroBindings?.surface?.uSeaAtlas?.value?.isTexture||!hydroBindings?.regional?.uSeaRegions?.value?.isTexture)
     throw new TypeError('Terra requires native scene, finite sun and borrowed Hydro bindings');
   this.#ownedGroup=this.group=new T.Group();this.group.name='Globe / adaptive quads';
+  this.frustum=new ViewFrustum();
   this.material=null;this.roots=[];this.frame=0;this.cacheTiles=0;
-  this._terra=null;this.active=new Set();this.lastPosition=new T.Vector3(Infinity,0,0);this.stats={};
+  this._terra=null;this.active=new Set();this.addresses=new Set();this.submissions=new TerrainSubmissions();this.ridges=new RidgeOcclusion();this.pixelFocal=0;this.lastPosition=new T.Vector3(Infinity,0,0);this.stats={};
   this._unit=new T.Vector3();this.focus=new T.Vector3();this.lastFocus=new T.Vector3();this.detail=1;this.nearDetail=1;this.service=1;this.delta=new T.Vector3();this._pending=true;this._samples=new SplitSamples();
   try{
    scene.add(this.group);
    this.#ownedMaterial=this.material=makeMat(sunDir,hydroBindings);
    this.#detailTexture=this.material.uniforms.uDetail.value;
+   this.aircraftShadow=new AircraftShadow();
+   Object.assign(this.material.uniforms,this.aircraftShadow.uniforms);
    this.forest=new ForestDisplay(this.material,N);
    this.rivers=new RiverDisplay(this.group,this.material);
    this.horizon=new TerrainHorizon();Object.assign(this.material.uniforms,this.horizon.uniforms);
@@ -825,7 +1038,7 @@ export class TerraDisplay {
   }catch(error){try{this.dispose();}catch{}throw error;}
  }
  // Native and cooperative trees share the SAME mesh/material binding. Registrations are separate.
- _finishTile(q){q.mesh=new T.Mesh(q.g,this.material);q.mesh.name='terrain '+[q.f,q.l,q.i,q.j].join('/');q.mesh.matrixAutoUpdate=false;q.mesh.position.copy(q.center);q.mesh.updateMatrix();return q;}
+ _finishTile(q){q.g.computeBoundingBox();q.mesh=new T.Mesh(q.g,this.material);q.mesh.name='terrain '+[q.f,q.l,q.i,q.j].join('/');q.mesh.matrixAutoUpdate=false;q.mesh.position.copy(q.center);q.mesh.updateMatrix();return q;}
  _make(f,l,i,j,cache=null){let owned=null;try{const q=this._finishTile(patch(f,l,i,j,cache,g=>{owned=g;}));this.cacheTiles++;return q;}catch(e){owned?.dispose();throw e;}}
  setExecutionMode(mode,options={}){
   if(this._disposed||this.#contextInvalid)throw Error('Terra display retired or context lost');
@@ -838,9 +1051,41 @@ export class TerraDisplay {
   this._terra.worker=new TerrainChannel(create);
   return true;
  }
+ // Borrow unused time while shaders and volume data are pending. Use
+ // the normal split queue, byte limits, ownership and worker validation.
+ // Stop at coarse terrain, before any visibility, upload or frame work.
+ primeDeparture(position,forward){
+  const service=this._terra;
+  if(this.frame||this._disposed||this.#contextInvalid||!service||service.glInvalid||
+     service.c.faults||this.cacheTiles>=150)return false;
+  const rr=position.length(),up=this._unit.copy(position).normalize();
+  const horizon=Math.acos(Math.min(1,R/Math.max(R,rr)))+.056;
+  this.focus.copy(forward);
+  const scan=()=>{
+   const result=this._scan(position,up,horizon);
+   result.jobs=result.jobs.filter(([,q])=>q.l<12);
+   return result;
+  };
+  service.prefetching=true;
+  try{
+   const pending=service.update(scan(),scan);
+   return pending.jobs.length>0&&!service.faultHold;
+  }finally{
+   service.prefetching=false;
+   this._pending=true;
+  }
+ }
  // Receive one camera direction and a budget tier. Keep private display
  // resources and the choice of detail inside the surface domain.
- setViewPolicy(camera,profile,visualSpeed=0){
+ setViewPolicy(camera,profile,visualSpeed=0,cinema=false,height=0){
+  // Quantise the focal scale so head motion doesn't invalidate the cut.
+  const focal=height>0?Math.min(1500,48*Math.round(height*camera.projectionMatrix.elements[5]/96)):0;
+  if(this.pixelFocal!==focal){
+    this.pixelFocal=focal;this._pending=true;this.forest.pixelFocal=focal;this.forest.timer=0;
+  }
+  const track=cinema&&!profile.mobile;
+  if(this.telephoto!==track){this.telephoto=track;this._pending=true;}
+  if(this.forest.telephoto!==track){this.forest.telephoto=track;this.forest.timer=0;this.forest.selected=[];}
   this.forest.speed=Number.isFinite(visualSpeed)?Math.max(0,visualSpeed):0;
   camera.getWorldDirection(this.focus);
   // A stationary orbit can expose a different ridge without travelling far
@@ -890,11 +1135,34 @@ export class TerraDisplay {
   const relevance=mix(this.nearDetail,this.detail,sm(2000,8700,distance));
   const boost=relevance*interest*(1-sm(13500,31700,distance));
   const mountain=q.l>=7&&q.l<14&&q.g.userData.hasLand&&(crest||q.geomError>37);
-  const goal=mountain?.94-.475*boost:scenic?.92-.17*boost:1;
+  let goal=mountain?.94-.475*boost:scenic?.92-.17*boost:1;
+  // Project the measured parent-to-child height residual into this view.
+  // Promote rough, grazing silhouettes and curved shorelines, with a
+  // limited response at the edge of the frame and on constrained devices.
+  let skyline=0;
+  if(this.pixelFocal&&!this.telephoto&&q.l>=7&&q.l<16&&q.geomError>0&&interest>0){
+    const pixels=this.pixelFocal*q.geomError/Math.max(10,distance);
+    const grazing=1.-sm(.22,.76,Math.abs(this.delta.dot(U))/(distance+1));
+    const ridge=sm(1.7,7.8,pixels)*sm(.48,.90,look)*(.53+.47*grazing);
+    const quality=sm(.53,.97,relevance);
+    goal*=1.-mix(.115,.36,sm(6400,16200,distance))*ridge*quality*(1.-sm(33500,63000,distance));
+    // Large blocks can straddle the visible skyline with their centre
+    // already past the ordinary range fade. Test their near edge as well.
+    // Limit this extra split to coarse, high-relief tiles in front.
+    if(q.l<=11&&q.geomError>230&&basePriority>.23){
+     const extent=Math.max(1,distance-.31*q.size);
+     skyline=Math.min(448,Math.max(336,this.pixelFocal))*q.geomError/extent*quality*
+       sm(.29,.69,look+.19*basePriority)*sm(13200.,18300.,distance)*(1.-sm(34000.,50500.,distance));
+    }
+  }
+  // Narrow lenses magnify the error of a distant skyline. Spend up to
+  // one more level on rough land in the shot, sharing the usual job budget.
+  if(this.telephoto&&q.l>=7&&q.l<15&&q.g.userData.hasLand&&q.geomError>18)
+    goal*=1.-.39*relevance*sm(.73,.94,look)*sm(1200,4500,distance)*(1-sm(27000,60000,distance));
   const coverage=.53+.47*interest;
   const allowance=relevance*(coverage+(1.-coverage)*relevance);
   const effective=basePriority+(priority-basePriority)*allowance;
-  const want=!q.g.userData.openSea&&q.l<17&&(q.l<1||effective>(q.split?.72:.87)*goal);
+  const want=!q.g.userData.openSea&&q.l<17&&(q.l<1||effective>(q.split?.72:.87)*goal||skyline>(q.split?5.1:6.05));
   if(want&&q.children){q.split=true;for(const c of q.children)this._collect(c,eye,U,horizon,leaves,jobs);}
   else{
     q.split=false;leaves.add(q);
@@ -957,13 +1225,23 @@ export class TerraDisplay {
     if(!this._terra?.failedAttach&&this.cacheTiles>560)for(const q of this.roots)this._prune(q,44);
     if(!this._terra?.failedAttach&&this.cacheTiles>1024)for(const q of this.roots)this._prune(q,1);
     let level=0;for(const q of this.active)level=Math.max(level,q.l);
-    this.stats={worker:this._terra?.worker?.state??'off',tiles:this.active.size,maxLevel:level,triangles:this.active.size*topology.length/3,cached:this.cacheTiles,pending:scan.jobs.length};
+    this.stats={worker:this._terra?.worker?.state??'off',tiles:this.active.size,maxLevel:level,triangles:selectTerrainEdges(this.active,this.addresses),cached:this.cacheTiles,pending:scan.jobs.length};
   }
   // One translation for the entire terrain. Three multiplies the group and
   // the integer per-tile centre on the CPU (Float64) before uploading each
   // camera-relative world matrix, exactly as center - origin used to do.
   this.group.position.copy(origin).negate();
-  if(!this._terra?.glInvalid)this.forest.update(this.group,this.active,cameraWorld,this.focus);
+  // Test actual displaced vertices (including skirts) before Three processes
+  // the mesh. Keep off-camera tiles in the cut for instant turns and reuse.
+  const clip=this.frustum.set(viewStamp)?this.frustum:null;
+  for(const q of this.active){
+    const c=q.center;
+    q.mesh.visible=!clip||clip.intersects(q.g.boundingBox,
+      c.x-cameraWorld.x,c.y-cameraWorld.y,c.z-cameraWorld.z,4);
+  }
+  this.stats.occluded=clip?this.ridges.cull(this.active,cameraWorld,U,this.focus,alt):0;
+  this.stats.trimmed=this.submissions.update(this.active,cameraWorld,clip?.planes);
+  if(!this._terra?.glInvalid)this.forest.update(this.group,this.active,cameraWorld,this.focus,clip);
  }
  dispose(){
   if(this._disposed)return;this._disposed=true;this.#contextInvalid=true;
@@ -973,12 +1251,13 @@ export class TerraDisplay {
   // each owned geometry is retired once. External children (e.g. fjord ice)
   // are not traversed for disposal: their own domain retires them separately.
   const tiles=[];for(const q of this.roots)terraRecurse(q,t=>tiles.push(t));
+  this.submissions.dispose();
   const seen=new Set();for(const q of tiles){attempt(()=>q.mesh?.removeFromParent());if(!seen.has(q.g)){seen.add(q.g);attempt(()=>q.g.dispose());}}
   this.roots.length=0;this.active.clear();this.cacheTiles=0;
   const detail=this.#detailTexture,material=this.#ownedMaterial,group=this.#ownedGroup;
   this.#detailTexture=null;this.#ownedMaterial=null;this.#ownedGroup=null;
   attempt(()=>this.rivers?.dispose());attempt(()=>this.forest?.dispose());attempt(()=>this.horizon?.dispose());
-  attempt(()=>detail?.dispose());attempt(()=>material?.dispose());attempt(()=>group?.removeFromParent());
+  attempt(()=>material?.uniforms.uLand.value.dispose());attempt(()=>detail?.dispose());attempt(()=>material?.dispose());attempt(()=>group?.removeFromParent());
   if(failures.length)throw new AggregateError(failures,'Terra display cleanup failed');
  }
 }

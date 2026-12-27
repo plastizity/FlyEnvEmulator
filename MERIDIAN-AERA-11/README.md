@@ -13,9 +13,49 @@
 - 想看高空，选 [Hypersonic Cruiser](README-CRUISER.md)，加速后拉升，按 C 切到环绕视角。
 - 打开[云层对照与地貌实景](review-aera-11/index.html)，点每张飞行实景的链接可载入对应起点。也可在地址末尾加 `?seed=893&terrainSite=snowpeaks&weatherSeed=136&sunHour=17.18`。手工指定的链接保留场景参数，方便复测。
 
+## 海岸飞行
+
+[载入海岸公务机](Planet-Flight-Offline.html?seed=893&terrainSite=coast&weatherSeed=893&aircraft=business&sunHour=16.02) · [对比转弯、翼尖和驾驶舱](review-aera-11/coast.html) · [海岸帧时与渲染说明](docs/COAST-FLIGHT-11.md)
+
+选「气流特效 → 触发时机 → 提前」，按住 **Shift** 加速，向左滚转并拉升。已经脱离机翼的气流会沿释放时的航迹漂移。按 **C** 切入驾驶舱，观察右侧山脊和云底。远处积云与机身分开采样，穿云时恢复环境原有的采样精度。
+
+## 普通飞行画质
+
+[拖动对比五组实拍](review-aera-11/light.html) · [地形、气流和渲染实测](docs/RELIEF-FLIGHT-11.md) · [前期画面对照](review-aera-11/flight.html)
+
+普通飞行和驾驶舱共用新地形、林带、体积云和方向性反射光。按 **C** 切换驾驶舱，按 **K** 可选用独立的电影跟拍。
+
+在「气流特效 → 气流粗细」可选纤细、加粗、醒目，外视角对应 1、1.85、2.7 倍宽度，默认加粗。气流超过触发空速后出现。想在巡航时观察，选「触发时机 → 提前」。按 **F** 开关显示。拉升时的载荷会让可见流线展开，驾驶舱仅在两侧显示。
+
+- [红杉林](Planet-Flight-Offline.html?seed=893&terrainSite=redwood&aircraft=trainer&weatherSeed=893&sunHour=14.7)起飞后爬升至海拔约 880 米，可观察单株树冠如何过渡到成片林带。
+- [冰蚀山谷](Planet-Flight-Offline.html?seed=893&terrainSite=alpine&aircraft=business&weatherSeed=893&sunHour=16.02)会优先细分画面中的陡峭远山。机腹和山壁能接收到积雪反光。
+- [海岸](Planet-Flight-Offline.html?seed=893&terrainSite=coast&aircraft=business&weatherSeed=893&sunHour=16.02)的云瓣随阳光方向出现明暗层次，云底接收地表反射光。支持分层渲染的桌面设备在白天普通外视角也会计算机身自身的阴影。
+
+[前期普通飞行实测](docs/NORMAL-FLIGHT-11.md)保留了上版的山地高度误差和帧耗时。新地形会改变部分地区的海拔和红杉林起点。
+
+## 电影跟拍
+
+[查看三组飞行实景与可拖动的同机位对照](review-aera-11/cinema.html)。起飞前打开「开关 → 电影跟拍」，选择场景，重新载入后点「起飞」。也可以直接打开下列离线入口。
+
+| 起点 | 机型 | 观察重点 |
+| --- | --- | --- |
+| [晨雾红杉林](Planet-Flight-Offline.html?seed=893&terrainSite=redwood&aircraft=trainer&weatherSeed=56&sunHour=5.75&cinema=1) | 高翼教练机 | 掠过林冠，观察晨雾、投影和近处枝条 |
+| [群岛夕照](Planet-Flight-Offline.html?seed=893&terrainSite=archipelago&aircraft=airliner&weatherSeed=527&sunHour=17.62&cinema=1) | 窄体客机 | 海面反光、背光机翼和远山 |
+| [海岸山脊](Planet-Flight-Offline.html?seed=893&terrainSite=coast&aircraft=business&weatherSeed=893&sunHour=16.02&cinema=1) | 公务机 | 山脊、海湾和机身反射 |
+
+普通固定翼飞机在飞行中按 **K** 或打开「控制 → 开关 → 电影跟拍」。跟拍会隐藏仪表和触屏摇杆，飞机继续飞行。按 **P** 可暂停取景，拖动调整方位，滚轮调节距离。轻点画面、按 **K** 或 **Esc** 回到原视角。横竖屏均可使用。重置、切换机型或撞地时会退出跟拍。
+
+详见[画面原理、性能测量和适用范围](docs/CINEMA-11.md)。
+
+## 低空飞行
+
+从[红杉林](Planet-Flight-Offline.html?seed=893&terrainSite=redwood&weatherSeed=893&sunHour=14.7)选择教练机，保持平飞，观察林冠高度和风中摇动的树梢。也可以在起飞点菜单选择「红杉林」。种子 893 的起点距地面约 107 米，可查看[教练机低空飞行实景](review-aera-11/images/redwood.png)。仪表中的离地高度以地面为准，经过树梢时实际间距更小。
+
+教练机、涡桨机、公务机、客机和协和式飞机使用当地气温与湿度估算空气密度和音速。沿坡面吹来的风会带动飞机上升或下沉。机翼靠近地面时，诱导阻力减小。打开天气面板可查看逆风或顺风、侧风来向、地形产生的垂直气流、空气密度和地效。按 H 关闭天气时回到原有标准大气，地效仍随离地高度变化。
+
 ## 在地图上找水系
 
-点开起飞点，16 个地点按海岸与旱地、山地与冰雪、河谷与湖群、河流下游与浅海分组。起飞后点右下角的小地图，在移动端点导航区的小地图。用滚轮或滑杆放大，拖动观察局部地貌。选择「回到红点」重新跟随。关闭地图会恢复打开前的暂停状态。
+点开起飞点，17 个地点分成「海岸、森林与旱地」「山地与冰雪」「河谷与湖群」「河流下游与浅海」四组。起飞后点右下角的小地图，在移动端点导航区的小地图。用滚轮或滑杆放大，拖动观察局部地貌。选择「回到红点」重新跟随。关闭地图会恢复打开前的暂停状态。
 
 从[沙漠盐湖](Planet-Flight-Offline.html?seed=893&terrainSite=saltlake&weatherSeed=136&sunHour=15.1)看盐壳与干河沟，或从[辫状河谷](Planet-Flight-Offline.html?seed=893&terrainSite=braids&weatherSeed=136&sunHour=15.1)观察河道和砾石滩。新版地图会先显示概览，再在视野范围内细化，最多放大至 8192 倍。十字线处显示地貌和海拔，红点表示载具。采样间距随窗口大小和纬度变化。
 
@@ -23,15 +63,18 @@
 
 在[群岛](Planet-Flight-Offline.html?seed=893&terrainSite=archipelago&weatherSeed=527&sunHour=17.15)低飞时，留意海边的弯干棕榈和坡地林线。减速接近海岸可以看清独立的草丛和灌木。
 
-保留原有八种轮廓。新增芦苇、红树林、盐生灌丛、旱生丛草、平顶金合欢、桦树、垂柳与高山矮桧，共 16 个程序化图集单元。可查看[运行时图集预览](review-aera-11/images/plants.png)。地表纹理为远处的草地和林地提供底色。近处实例根据坡度、海拔、温度带和水域分布生成，风会带动叶梢。棕榈集中在温暖的海岸低地。
+[植被图谱](review-aera-11/images/plants-26.png)收录了 26 种程序化植被。本次新增落叶松、柱形杨、榕树、伞松、竹丛、蕨类、龙舌兰、香蒲、海岸红杉与巨杉。温带近海可见 48–94 米的海岸红杉，较高的山坡上可见 42–81 米的巨杉。两种巨树都使用两种侧面轮廓，飞到树冠上方时会平滑过渡到俯视轮廓。它们共用原有的植被绘制批次。
+
+树木的位置取决于世界种子、地形和生境，开关天气不会重排森林。树木用于视觉表现，尚未加入单株碰撞。
 
 | 植被 | 桌面最远距离 | 移动端最远距离 | 速度影响 |
 | --- | ---: | ---: | --- |
 | 独立草丛 | 132 m | 76 m | 约 76–245 km/h 分批淡出 |
 | 灌木与近处苇丛 | 480 m | 265 m | 约 259–648 km/h 分批淡出 |
-| 乔木及棕榈 | 5.25 km | 2.95 km | 高速时保留林线，过滤细叶 |
+| 单株乔木及棕榈 | 3.57 km | 2.006 km | 高速时保留林线，过滤细叶 |
+| 远处混合林群 | 15.6 km | 8.7 km | 按投影大小、能见度和实例预算淡出 |
 
-表内为上限。地块加载进度、海拔、可见距离和实例余量都会影响实际密度。跨越速度区间时，单株逐渐缩小，距离范围也会收缩。减速时同一块地形按相同种子恢复。
+表内为普通飞行的上限。桌面电影跟拍时单株最远可到 5.25 km。地块加载进度、海拔、可见距离和实例余量都会影响实际密度。跨越速度区间时，单株逐渐缩小，距离范围也会收缩。减速时同一块地形按相同种子恢复。
 
 ## 观察云层
 
@@ -59,8 +102,9 @@
 - `natural-light.js`、`radiation-display.js` 和 `solar-state.js` 提供太阳、月亮和大气透射。`cloud-optics.js` 生成液态云厚度、坡向、冰晶云丝与近景三维细节纹理。`atmosphere.js`、`global-cloud-display.js`、`cloud-volumes.js` 和 `cloud-shadow.js` 负责云层、近处体积云与云影。
 - `terra-display.js` 将地表和海面合在同一次地表绘制中。`hydrosphere-display.js` 维护水面波谱，`marine-environment.js` 负责艇尾泡沫及水下表现。地表起伏、云场、波纹均程序生成。
 - `departure.js` 只负责选择起点和估算当地最高点。`terrain.js` 统一提供地形高度，机体、地表、遮光和地图共用一套地形。
-- `vegetation-atlas.js` 生成共用的植被图集。`forest-display.js` 按地块缓存三层植被，优先提交树冠，再利用剩余实例容量绘制灌木和草丛。`terrain-horizon.js` 将局部山影和谷地遮蔽分帧写入双缓冲纹理。太阳方向改变时可复用高程。
-- [实测报告](review-aera-11/REPORT.md) 记录核显帧率、内部画幅、触控测试和复现步骤。[渲染架构](docs/RENDERING-AERA-10.md) 说明显示决策、资源生命周期和兼容路径。[旧版架构说明](docs/README-AERA-06.md) 留作历史记录。
+- `vegetation-atlas.js` 生成共用的植被图集。`forest-display.js` 按地块缓存植被，优先提交树冠，再利用剩余实例容量绘制灌木和草丛。远景林群单独合批。`terrain-horizon.js` 将局部山影和谷地遮蔽分帧写入双缓冲纹理。太阳方向改变时可复用高程，飞机移动时只补算网格中新进入的区域，切换网格尺度时重采样。
+- [飞行模型和启动性能测量](docs/FLIGHT-PERFORMANCE-11.md)记录云端软件渲染对照、验证方法和适用范围。
+- [此前的实测报告](review-aera-11/REPORT.md) 记录核显帧率、内部画幅、触控测试和复现步骤。[渲染架构](docs/RENDERING-AERA-10.md) 说明显示决策、资源生命周期和兼容路径。[旧版架构说明](docs/README-AERA-06.md) 留作历史记录。
 
 在源码根目录可以执行下面的命令。多文件开发入口为 `http://localhost:8000/`。离线版和合约测试不依赖 npm。浏览器自动测试额外需要 Playwright 和本机 Edge。
 

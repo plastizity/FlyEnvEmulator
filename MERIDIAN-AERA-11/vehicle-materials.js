@@ -1,10 +1,10 @@
 // Original, textureless decoration of ordinary game-model PBR finishes.
 // Keep the silhouette in the geometry. Small variations bend reflected light,
 // not the outline: no post pass, planar mirrors, baked photos or projected grids.
-import {Vector3,Vector4} from './vendor/three.module.min.js';
+import {Matrix3,Vector3,Vector4} from './vendor/three.module.min.js';
 
 const patched=new WeakSet(), defaultUp={value:new Vector3(0,1,0)};
-const tag='meridian-vehicle-finish/2';
+const tag='meridian-vehicle-finish/4';
 const vdecl='varying vec2 vMeridianCoatCoord;\n';
 const axes='const vec3 meridianA=vec3(1.53,.92,.61),meridianB=vec3(-.77,2.93,1.68);\n';
 const decl=vdecl+axes+`
@@ -12,6 +12,8 @@ const decl=vdecl+axes+`
  uniform mat3 normalMatrix; // already provided per draw by Three
 #endif
 uniform vec3 uVehicleGeodeticUp;
+uniform mat3 uGroundLobe;
+uniform float uCabin;
 uniform vec3 uVehicleFinish; // environment exposure, pigment roll-off, glass backing
 uniform vec4 uVehicleCoat;   // broad roughness, conductive fraction, variation, waviness in metres
 `;
@@ -59,33 +61,75 @@ const skyReflection=`
   float e=clamp(dot(ray,meridianUp),-1.,1.);
   // Approximate the *blurred* whole-sky radiance field of a smooth coating.
   // Broad flecks of horizon/cloud light are azimuthal, not an outline effect.
-  float mw=.052+.63*rr, upper=smoothstep(-mw,mw,e);
-  float band=1.-smoothstep(.075+.11*rr,.46+.39*rr,abs(e-.075));
+  float mw=.012+.48*rr, upper=smoothstep(-mw,mw,e);
+  float band=1.-smoothstep(.023+.085*rr,.19+.46*rr,abs(e-.044));
   vec3 mcSky=hemisphereLights[0].skyColor;
   vec3 mcGround=hemisphereLights[0].groundColor;
+  // The probe is fixed to Earth. Rotate the visible surface normal and
+  // the specular ray back out of camera space, including aircraft bank.
+  vec3 bounce=uGroundLobe*(geometryNormal*mat3(viewMatrix));
+  float groundView=.5-.5*dot(geometryNormal,meridianUp);
+  reflectedLight.indirectDiffuse+=RECIPROCAL_PI*material.diffuseColor*bounce*groundView;
+  mcGround+=uGroundLobe*(ray*mat3(viewMatrix));
   float msun=0.;
+  vec3 rim=vec3(0.);
   #if NUM_DIR_LIGHTS > 0
+    vec3 key=directionalLights[0].color;
     float toward=clamp(.5+.5*dot(ray,directionalLights[0].direction),0.,1.);
-    msun=toward*toward*toward*min(1.,dot(directionalLights[0].color,vec3(.2126,.7152,.0722))*.50);
+    msun=toward*toward*toward*min(1.,dot(key,vec3(.2126,.7152,.0722))*.50);
+    // Broad coloured sky around the key. The actual direct glint and
+    // occlusion stay with the normal GGX light path.
+    float gleam=max(0.,dot(ray,directionalLights[0].direction));
+    rim=key*(.19*band*msun+.32*pow(gleam,22.))*(1.-rr);
+    // Thin, sunlit coating at grazing angles. Use the actual normal
+    // rather than a screen-space silhouette outline.
+    float backlit=max(0.,dot(-geometryViewDir,directionalLights[0].direction));
+    float wrap=1.-max(0.,dot(geometryNormal,geometryViewDir));
+    rim+=key*(.1+1.7*wrap*wrap)*pow(backlit,8.)*(1.-rr);
+    if(uCabin>.5){
+      // Flight decks are camera-aligned. Project the key onto the windscreen
+      // and two side windows. The soft edge represents the padded coaming.
+      vec3 p=-vViewPosition,L=directionalLights[0].direction;
+      vec3 wnd=p+L*min(0.,-1.52-p.z)/min(-.01,L.z);
+      float glass=smoothstep(-.04,.18,-L.z)*(1.-smoothstep(.82,1.04,abs(wnd.x)))
+        *smoothstep(-.48,-.27,wnd.y)*(1.-smoothstep(.62,.81,wnd.y));
+      vec3 side=p+L*(1.02-sign(L.x)*p.x)/max(.01,abs(L.x));
+      float sideWindow=smoothstep(.17,.58,abs(L.x))*smoothstep(-.56,-.29,side.y)
+        *(1.-smoothstep(.54,.74,side.y))*(1.-smoothstep(.24,.53,abs(side.z+.84)));
+      float shield=smoothstep(-.48,-.35,p.y+.15*p.x*p.x);
+      float aperture=clamp(max(glass,sideWindow)+.36*max(L.y,0.),0.,1.)*(.15+.85*shield);
+      reflectedLight.directDiffuse*=.09+.91*aperture;
+      reflectedLight.directSpecular*=.04+.96*aperture;
+      rim*=aperture;
+      // Return of window light from the fascia. Small blue-green spill
+      // concentrates at the instrument surround, leaving the glazing clear.
+      vec3 sky=mcSky*(.36+.40*shield)+mcGround*(.76-.32*shield);
+      float surround=(1.-shield)*(1.-smoothstep(.22,.66,abs(p.x)));
+      vec3 spill=vec3(.035,.115,.16)*surround;
+      reflectedLight.indirectDiffuse+=material.diffuseColor*(sky+spill);
+      reflectedLight.indirectSpecular+=material.specularColor*(.24*sky+.62*spill);
+    }
   #endif
-  vec3 ns=mix(vec3(dot(mcSky,vec3(.2126,.7152,.0722))),mcSky,.70);
-  vec3 field=mix(mcGround*.34,ns*(.90-.37*max(e,0.)),upper)
-             + ns*(band*(.36+.85*msun)*(1.-.41*rr));
+  vec3 ns=mix(vec3(dot(mcSky,vec3(.2126,.7152,.0722))),mcSky,.82);
+  vec3 field=mix(mcGround*(.57+.34*(1.+e)),ns*(1.08-.58*max(e,0.)),upper)
+             +ns*(band*(.67+1.18*msun)*(1.-.64*rr))+rim;
   #if defined(USE_FOG) && defined(FOG_EXP2)
     // In this game only the underwater optical medium installs exponential
     // scene fog. Reflect its filtered radiance rather than an above-water sky.
     field=mix(fogColor*.90,fogColor*(1.78+.38*msun),upper);
   #endif
   vec3 meridianBRDF=EnvironmentBRDF(geometryNormal,geometryViewDir,material.specularColor,material.specularF90,mr);
+  // The clear coat also reflects at grazing incidence on dark livery.
   reflectedLight.indirectSpecular+=field*meridianBRDF*uVehicleFinish.x;
+  reflectedLight.directDiffuse*=1.-.24*uVehicleFinish.z;
 #endif
 `;
 
 const finish={
   // [reflection exposure, bright pigment rolloff, dark backing, rough aim, metal multiplier, grain Δroughness, height m]
-  paint:[1.08,.096,0,.46,.33,.029,.00079],
-  metal:[1.34,.025,0,.33,1.15,.038,.00043],
-  glass:[2.65,0,1,.128,.16,0,0],
+  paint:[1.26,.090,0,.229,.43,.019,.00045],
+  metal:[1.55,.025,0,.225,1.33,.028,.00037],
+  glass:[2.94,0,1,.088,.13,0,0],
   matte:[.27,0,0,.78,.17,0,0],
 };
 function kind(m){
@@ -101,7 +145,7 @@ function kind(m){
  return 'paint';
 }
 /** Patch opaque standard materials once in place. LOD swaps geometry, never the material. */
-export function applyVehicleFinish(group,radialUniform=defaultUp,{cockpit=false}={}){
+export function applyVehicleFinish(group,radialUniform=defaultUp,{cockpit=false,groundLobe={value:new Matrix3().multiplyScalar(0)},cabin={value:cockpit?1:0}}={}){
  if(!group?.traverse)return 0;
  const up=radialUniform?.value?.isVector3?radialUniform:defaultUp;
  let applied=0;
@@ -121,6 +165,7 @@ export function applyVehicleFinish(group,radialUniform=defaultUp,{cockpit=false}
     if(!s.includes('#include <normal_fragment_maps>')||!s.includes('#include <lights_fragment_end>')
      ||!s.includes('#include <color_fragment>')||(v!=null&&!v.includes('#include <begin_vertex>')))return;
     if(v!=null)shader.vertexShader=vdecl+axes+v.replace('#include <begin_vertex>','#include <begin_vertex>\n vMeridianCoatCoord=vec2(dot(transformed,meridianA),dot(transformed,meridianB))+vec2(.19,.64);');
+    shader.uniforms.uGroundLobe=groundLobe;shader.uniforms.uCabin=cabin;
     shader.uniforms.uVehicleGeodeticUp=up;shader.uniforms.uVehicleFinish=f;shader.uniforms.uVehicleCoat=coat;
     shader.fragmentShader=decl+s.replace('#include <color_fragment>','#include <color_fragment>'+albedo)
          .replace('#include <normal_fragment_maps>','#include <normal_fragment_maps>'+finishLayer)

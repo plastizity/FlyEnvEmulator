@@ -5,6 +5,7 @@ import {HydrosphereDisplay} from './hydrosphere-display.js';
 import {CryosphereDisplay} from './cryosphere-display.js';
 import {PLANET_LIGHT_GLSL} from './natural-light.js';
 import { Flight } from './flight.js';
+import {FlightAir,windComponents} from './flight-air.js';
 import { AerostatState, isAerostat } from './aerostats.js';
 import { PROFILES,gameReheatMode } from './profiles.js';
 import { MarineState, MARINE_PROFILES } from './marine-physics.js';
@@ -28,6 +29,7 @@ import { RenderPipeline,RenderUnavailable } from './render-pipeline.js';
 import { createRenderDemand } from './render-demand.js';
 import { AeraRuntime,readTerraBootOptions,ENVIRONMENT_DOMAIN_ORDER } from './aera-runtime.js';
 import { CloudVolumes } from './cloud-volumes.js';
+import {beginCloudBake} from './cloud-atlas.js';
 import { mountStaticExhibit } from './museum-exhibit.js';
 import { createObservationJourney } from './observation-journey.js';
 import {ObservationPresentation} from './observation-style.js';
@@ -35,11 +37,14 @@ import {ScenicPresentation} from './scenic-presentation.js';
 import { createCruiserView, CRUISER_ID } from './cruiser-view.js';
 import { MotionControls } from './motion-controls.js';
 import { detectDevice, capabilityQueries, wantsMotion, fallbackInput } from './device-adaptation.js';
-import { atmosphereLabel } from './atmosphere.js';
-import { CameraFeel } from './camera-feel.js';
+import { atmosphereLabel,setDeckSides } from './atmosphere.js';
+import { CameraFeel, wheelPixels } from './camera-feel.js';
 
 const canvas = document.querySelector('#flight-view');
+const warmStatus=document.querySelector('#warmup');
+function progress(text){if(warmStatus)warmStatus.textContent=text;}
 const showError = reason => {
+  canvas.removeAttribute?.('aria-busy');
   document.querySelector('#unsupported-reason').textContent = reason;
   document.querySelector('#unsupported').style.display = 'grid';
 };
@@ -52,7 +57,7 @@ function closeEnvironmentLifetime(){
   environmentLifetime.closed=true;
   const failures=[];
   try{primaryDisplay?.restoreSurfaceMedium();}catch(error){failures.push('medium: '+String(error));}
-  for(const key of ['journeyController','cruiserController','observationPresentation','scenicPresentation','effects','marineDisplay','vehiclePresentation','cryosphere','hydrosphere','particulateDisplay','radiation','cloudVolumes','weatherDisplay','globalCloudDisplay','terrain']){
+  for(const key of ['atlasWork','journeyController','cruiserController','observationPresentation','scenicPresentation','effects','marineDisplay','vehiclePresentation','cryosphere','hydrosphere','particulateDisplay','radiation','cloudVolumes','weatherDisplay','globalCloudDisplay','terrain']){
     try{if(key==='journeyController')environmentLifetime[key]?.dispose({notifyExit:false});else environmentLifetime[key]?.dispose();}catch(error){failures.push(key+': '+String(error));}
     environmentLifetime[key]=null;
   }
@@ -75,6 +80,10 @@ function dir(lat,lon) {
 }
 function boot(renderPipeline,renderAudit) {
   const scene=renderPipeline.borrowScene(),camera=renderPipeline.borrowCamera();
+  const bootParams=new URL(window.location?.href||'about:blank').searchParams;
+  const cloudAcceleration=bootParams.get('cloudAccel')==='column2'?'column2':'native';
+  const atlasWork=environmentLifetime.atlasWork=cloudAcceleration==='native'?beginCloudBake():null;
+  progress('正在生成地形和云场…');
   const spawn=selectDeparture(window.location?.href,terrainShowcaseSpawn);
   // Remove only a menu selection, keeping explicit photo links reproducible.
   if(new URL(window.location?.href||'about:blank').searchParams.get('pickOnce')==='1'){
@@ -99,7 +108,7 @@ function boot(renderPipeline,renderAudit) {
   radiation.attachSky(globalCloudDisplay.texture);
   const cloudBindings=globalCloudDisplay.attach(scene,radiation.displaySun,radiation.moonUniform);
   renderPipeline.bindMediumOwners([terrain,radiation,globalCloudDisplay]);
-  const vehiclePresentation=environmentLifetime.vehiclePresentation=new VehiclePresentation(scene,radiation.radialUniform);
+  const vehiclePresentation=environmentLifetime.vehiclePresentation=new VehiclePresentation(scene,radiation.radialUniform,undefined,terrain.material.uniforms.uGroundLobe);
   const vehicleView=new VehicleView(camera,elevation);
   const scenicPresentation=environmentLifetime.scenicPresentation=new ScenicPresentation(THREE,scene,undefined,radiation.displaySun);
   const cruiser=environmentLifetime.cruiserController=createCruiserView(THREE,{siteDirection:spawnDir.clone(),readView:()=>vehicleView.rig.view});
@@ -116,11 +125,9 @@ function boot(renderPipeline,renderAudit) {
   const cloudDisplayDemand=renderDemand.cloud;
   // Explicit research opt-in; ordinary startup keeps the exact native
   // volume shader. Never infer GPU speed from hardware/vendor strings.
-  let cloudAcceleration='native';
-  try{if(new URL(window.location?.href).searchParams.get('cloudAccel')==='column2')cloudAcceleration='column2';}catch{}
-  const cloudVolumes=environmentLifetime.cloudVolumes=new CloudVolumes(scene,radiation.displaySun,weather,{cloudTile:globalCloudDisplay.texture,billows:globalCloudDisplay.billows,acceleration:cloudAcceleration,...(cloudAcceleration==='column2'?{renderer:renderPipeline.borrowRendererForPreflight(),camera}:{})});
+  const cloudVolumes=environmentLifetime.cloudVolumes=new CloudVolumes(scene,radiation.displaySun,weather,{cloudTile:globalCloudDisplay.texture,billows:globalCloudDisplay.billows,atlasWork,acceleration:cloudAcceleration,...(cloudAcceleration==='column2'?{renderer:renderPipeline.borrowRendererForPreflight(),camera}:{})});
   renderPipeline.bindFlightLayers(terrain.group,radiation.sky,globalCloudDisplay.middle,cloudVolumes.group);
-  radiation.attachReceivers(terrain.material,cloudBindings,cloudVolumes);
+  radiation.attachReceivers(terrain.material,cloudBindings,cloudVolumes,terrain);
   const cloudShadow=radiation.cloudShadow;
   const particulateOptics=environmentLifetime.particulateDisplay=new ParticulateDisplay(PARTICULATE_OPTICAL_SOURCE);
   particulateOptics.attachReceivers(terrain.material,radiation.sky.material);
@@ -131,10 +138,16 @@ function boot(renderPipeline,renderAudit) {
   let environmentQuality='standard',atmosphereLook=null;
   const zeroWind=new THREE.Vector3();
   let activeWeather=null;
+  const flightAir=new FlightAir(weather,elevation);
+  function sampleVehicleAir(position,time,out){
+    if(!weatherEnabled)return null;
+    return flight===airframe&&airframe.civilAero?
+      flightAir.sample(position,time,out):weather.sample(position,time,out);
+  }
   let started=false, paused=false, boost=false, descend=false, mode=0, timeScale=1, airflowEnabled=true, weatherEnabled=true, afterburner=false, aircraftId='business', layout='qwerty';
   let fps=0, fpsFrames=0, fpsTime=0, fpsDisplayAverage=0, accumulator=0;
   const origin=new THREE.Vector3(), cameraWorld=new THREE.Vector3();
-  const orbit={azimuth:0,elevation:.38,distance:60,followScale:1};
+  const orbit={azimuth:0,elevation:.38,distance:60,followScale:1,cinema:null};
   const cameraFeel=new CameraFeel();
   let cameraHUDReady=false;
   const reducedMotionQuery=window.matchMedia?.('(prefers-reduced-motion: reduce)');
@@ -274,7 +287,6 @@ function boot(renderPipeline,renderAudit) {
   budget.configure(device.width,device.height,window.devicePixelRatio,isMobile());
   let renderScale=budget.profile.scale,scaleMode='auto',panelLast=-1e9;
   const terrainBoot=readTerraBootOptions(window.location?.href);
-  const bootParams=new URL(window.location?.href||'about:blank').searchParams;
   // Reproducible lighting for the same weather and route, without advancing time.
   const startHour=bootParams.get('sunHour');
   if(startHour?.trim()&&Number(startHour)>=0&&Number(startHour)<24)
@@ -323,16 +335,36 @@ function boot(renderPipeline,renderAudit) {
     checkGlobalReceipt(c.ef,c.globalReceipt);
     return request.workPlan.vehicle.generation===vehiclePresentation.generation&&c.solar.isCurrent()&&(!c.ef.environmentEnabled||weather._initializedAt===c.ef.simulationTimeS);
   });
-  const controlCodes=new Set(['ArrowUp','ArrowDown','ArrowLeft','ArrowRight','KeyW','KeyA','KeyS','KeyD','KeyQ','KeyE','KeyZ','ShiftLeft','ShiftRight','ControlLeft','ControlRight','KeyB','KeyC','KeyR','KeyX','KeyV','KeyP','KeyT','KeyF','KeyG','KeyH','KeyO']);
+  let drag=null;
+  function cinema(enable=!orbit.cinema){
+    if(enable){
+      if(orbit.cinema||!started||flight!==airframe||flight.crashed||hud.mapOpen||hud.help)return;
+      hud.liftAll();clearStick();
+      // Select the sunlit side obliquely in strong lateral light, with
+      // extra clearance between the nose and winglet on long airframes.
+      const azimuth=flight.profile.length>flight.profile.span?1.11:.82;
+      orbit.cinema={returnMode:mode,align:true,azimuth,elevation:.155,zoom:.5,
+        target:{azimuth,elevation:.155,zoom:.5}};
+      mode=0;canvas.focus({preventScroll:true});
+    }else{
+      if(!orbit.cinema)return;
+      mode=orbit.cinema.returnMode;orbit.cinema=null;
+    }
+    drag=null;hud.setCinema(enable);publishCameraZoom();
+  }
+  const controlCodes=new Set(['ArrowUp','ArrowDown','ArrowLeft','ArrowRight','KeyW','KeyA','KeyS','KeyD','KeyQ','KeyE','KeyZ','ShiftLeft','ShiftRight','ControlLeft','ControlRight','KeyB','KeyC','KeyK','KeyR','KeyX','KeyV','KeyP','KeyT','KeyF','KeyG','KeyH','KeyO']);
   const start=event=>{if(renderPipeline.stopped)return;
     if(started)return;
-    started=true;paused=false;if(cruiser.active)cruiser.setPlaying(true);clearStick();observePointer(event);refreshDevice();
+    started=true;paused=false;
+    if(bootParams.get('cinema')==='1')cinema(true);
+    if(cruiser.active)cruiser.setPlaying(true);clearStick();observePointer(event);refreshDevice();
     autoEnable(event);
     if(isMobile()&&event?.isTrusted===true)requestMobilePresentation();
     if(!motion.recenter())motion.resetCalibration();
     canvas.focus({preventScroll:true});queueViewportResize();publishMotion();
   };
   function reset(keepIntro=false) {if(renderPipeline.stopped)return;
+    cinema(false);
     // Restore the outgoing scene before selecting the new material/model. R and
     // ship swaps keep the global ocean phase and solar clock continuous.
     marineDisplay?.reset();renderPipeline.restoreSurfaceMedium();
@@ -359,8 +391,8 @@ function boot(renderPipeline,renderAudit) {
       flight=lighter?new AerostatState(aircraftId):airframe;
       if(!lighter)flight.setProfile(aircraftId);
       const altitude=spawn.altitudeMSL;
-      activeWeather=weatherEnabled?weather.sample(spawnDir.clone().multiplyScalar(R+altitude),worldSeconds):null;
-      flight.reset(spawnDir.clone(),spawn.heading,altitude,activeWeather?.wind||zeroWind);
+      activeWeather=sampleVehicleAir(spawnDir.clone().multiplyScalar(R+altitude),worldSeconds);
+      flight.reset(spawnDir.clone(),spawn.heading,altitude,activeWeather?.wind||zeroWind,activeWeather);
       effectsDisplay.bindAirflow(model.airflowAnchors,flight.airspeed||flight.vel.length());
     }
     effectsDisplay.resetWakes();
@@ -377,6 +409,7 @@ function boot(renderPipeline,renderAudit) {
   }
   reset(true);
   function switchMode(next) {if(renderPipeline.stopped)return;
+    cinema(false);drag=null;
     mode=Number.isInteger(next)?((next%3)+3)%3:(mode+1)%3;
     if(mode===2){orbit.azimuth=0;orbit.elevation=.38;}
     publishCameraZoom();
@@ -386,7 +419,7 @@ function boot(renderPipeline,renderAudit) {
   function setTimeScale(next) { if(cruiser.active)return;timeScale=[1,10,100].includes(next)?next:({1:10,10:100,100:1}[timeScale]);accumulator=0; }
   function togglePause(next) { const wasPaused=paused;if(started)paused=typeof next==='boolean'?next:!paused;if(cruiser.active)cruiser.setPlaying(started&&!paused);keys.clear();clearStick();motion.read(0,false);if(wasPaused&&!paused)motion.resetCalibration(); }
   function toggleAirflow(next) { if(cruiser.active||flight.marine||flight.aerostat)return;airflowEnabled=typeof next==='boolean'?next:!airflowEnabled; }
-  function toggleWeather(next){weatherEnabled=typeof next==='boolean'?next:!weatherEnabled;activeWeather=weatherEnabled?weather.sample(flight.pos,worldSeconds):null;}
+  function toggleWeather(next){weatherEnabled=typeof next==='boolean'?next:!weatherEnabled;activeWeather=sampleVehicleAir(flight.pos,worldSeconds);}
   function togglePerf(next){if(renderPipeline.stopped)return;const before=renderPipeline.profileEnabled;renderPipeline.setProfile(typeof next==='boolean'?next:!before);if(before!==renderPipeline.profileEnabled)aera.resetEnvironmentTiming();panelLast=-1e9;hud.showPerf(renderPipeline.profileEnabled);}
   // Freezing preserves the current on-screen quality; 1x is a canonical fixed
   // setting for comparable A/B runs on mixed-DPR devices.
@@ -423,7 +456,7 @@ function boot(renderPipeline,renderAudit) {
     onMotionDisable:event=>selectInput('touch',event),
     onMotionRecenter:()=>{motion.recenter();clearStick();publishMotion();},
     onMotionSensitivity:v=>{motion.setSensitivity(v);publishMotion();},
-    onCameraZoom:setCameraZoom,onTouchLayout:queueViewportResize,onJoystick:setJoystick,onEnvironmentQuality:setEnvironmentQuality,onStart:start,onReset:reset,onPerf:togglePerf,onScale:changeScale,onMode:switchMode,onBoost:toggleBoost,onDescend:toggleDescend,onTimeScale:setTimeScale,onPause:togglePause,onAirflow:toggleAirflow,onFlowTrigger:v=>effectsDisplay.setAirflowTrigger(v),onAircraft:changeAircraft,onWeather:toggleWeather,onAfterburner:toggleAfterburner,onLayout:v=>{layout=v==='azerty'?'azerty':'qwerty';keys.clear();}});
+    onCameraZoom:setCameraZoom,onTouchLayout:queueViewportResize,onJoystick:setJoystick,onEnvironmentQuality:setEnvironmentQuality,onStart:start,onReset:reset,onPerf:togglePerf,onScale:changeScale,onMode:switchMode,onCinema:cinema,onBoost:toggleBoost,onDescend:toggleDescend,onTimeScale:setTimeScale,onPause:togglePause,onAirflow:toggleAirflow,onFlowTrigger:v=>effectsDisplay.setAirflowTrigger(v),onFlowWidth:v=>effectsDisplay.setAirflowWidth(v),onAircraft:changeAircraft,onWeather:toggleWeather,onAfterburner:toggleAfterburner,onLayout:v=>{layout=v==='azerty'?'azerty':'qwerty';keys.clear();}});
   mountStaticExhibit();
   // A separate authored *camera* experience. Never calls Flight.step or
   // replaces the selected airframe. The gameplay world clock is restored on exit.
@@ -433,17 +466,21 @@ function boot(renderPipeline,renderAudit) {
   const journey=environmentLifetime.journeyController=createObservationJourney(THREE,{
     siteDirection:spawnDir.clone(),elevation,
     onStart(){journeyWorldStart=worldSeconds;keys.clear();clearStick();accumulator=0;hud.root.style.display='none';marineDisplay?.reset();renderPipeline.restoreSurfaceMedium();effectsDisplay.resetWakes();},
-    onExit(){worldSeconds=journeyWorldStart;solarCycle.invalidate();keys.clear();clearStick();accumulator=0;hud.root.style.display='';cameraFeel.resetMotion();activeWeather=weatherEnabled?weather.sample(flight.pos,worldSeconds):null;}
+    onExit(){worldSeconds=journeyWorldStart;solarCycle.invalidate();keys.clear();clearStick();accumulator=0;hud.root.style.display='';cameraFeel.resetMotion();activeWeather=sampleVehicleAir(flight.pos,worldSeconds);}
   });
   journey.mount(document.getElementById?.('fh-intro-page-1'));
+  const initialAircraft=bootParams.get('aircraft');
+  if(initialAircraft&&Object.hasOwn(PROFILES,initialAircraft))hud.pickAircraft(initialAircraft);
   cameraHUDReady=true;publishCameraZoom();
   const down=(a,b,c)=>keys.has(a)||(b!==undefined&&keys.has(b))||(c!==undefined&&keys.has(c));
   const keyCode=event=>/^[a-z]$/i.test(event.key||'')?'Key'+event.key.toUpperCase():event.code;
   window.addEventListener('keydown',event=>{if(renderPipeline.stopped)return;
     const code=keyCode(event);
+    if(orbit.cinema&&code==='Escape'){event.preventDefault();cinema(false);return;}
     if (journey.active || !started || !controlCodes.has(code) || /^(INPUT|SELECT|TEXTAREA)$/.test(event.target?.tagName||'')) return;
     event.preventDefault();
     if(code==='KeyR'&&!event.repeat){reset();return;}
+    if(code==='KeyK'){if(!event.repeat)cinema();return;}
     if(code==='KeyC'&&!event.repeat){switchMode();return;}
     if(code==='KeyX'&&!event.repeat){toggleBoost();return;}
     if(code==='KeyV'&&!event.repeat){toggleDescend();return;}
@@ -472,14 +509,32 @@ function boot(renderPipeline,renderAudit) {
       roll:right||left?Number(right)-Number(left):stick.active?stick.roll:motionCommand.roll,
       yaw:Number(down('KeyE'))-Number(down(az?'KeyA':'KeyQ')),
       throttleUp:down('ShiftLeft','ShiftRight'),throttleDown:down('ControlLeft','ControlRight'),
-      brake:down('KeyB'),boost,descend,afterburner:gameReheatMode(aircraftId)==='game'&&afterburner,wind:activeWeather?.wind||zeroWind};
+      brake:down('KeyB'),boost,descend,afterburner:gameReheatMode(aircraftId)==='game'&&afterburner,wind:activeWeather?.wind||zeroWind,air:flight===airframe&&airframe.civilAero?activeWeather:null};
   }
-  let drag=null;
-  canvas.addEventListener('pointerdown',e=>{if(mode!==2)return;drag={id:e.pointerId,x:e.clientX,y:e.clientY};canvas.setPointerCapture(e.pointerId);});
-  canvas.addEventListener('pointermove',e=>{if(!drag||e.pointerId!==drag.id)return;
-    orbit.azimuth-=(e.clientX-drag.x)*.007;orbit.elevation=THREE.MathUtils.clamp(orbit.elevation+(e.clientY-drag.y)*.007,-1.45,1.45);drag.x=e.clientX;drag.y=e.clientY;});
-  for(const name of ['pointerup','pointercancel','lostpointercapture'])canvas.addEventListener(name,e=>{if(drag?.id===e.pointerId)drag=null;});
-  canvas.addEventListener('wheel',e=>{if(renderPipeline.stopped)return;if(!started||hud.help||hud.mapOpen||e.ctrlKey)return;if(cameraFeel.wheel(mode,e,presentation.camera.orbitDistance)){e.preventDefault();publishCameraZoom();}},{passive:false});
+  canvas.addEventListener('pointerdown',e=>{
+    if((mode!==2&&!orbit.cinema)||drag)return;
+    drag={id:e.pointerId,x:e.clientX,y:e.clientY,moved:false};canvas.setPointerCapture(e.pointerId);
+  });
+  canvas.addEventListener('pointermove',e=>{
+    if(!drag||e.pointerId!==drag.id)return;
+    const target=orbit.cinema?.target??orbit,dx=e.clientX-drag.x,dy=e.clientY-drag.y;
+    if(orbit.cinema&&!drag.moved&&dx*dx+dy*dy<25)return;
+    drag.moved=true;target.azimuth-=dx*.007;
+    target.elevation=THREE.MathUtils.clamp(target.elevation+dy*.007,orbit.cinema?-.78:-1.45,1.45);
+    drag.x=e.clientX;drag.y=e.clientY;
+  });
+  for(const name of ['pointerup','pointercancel','lostpointercapture'])canvas.addEventListener(name,e=>{
+    if(drag?.id!==e.pointerId)return;
+    if(name==='pointerup'&&orbit.cinema&&!drag.moved)cinema(false);
+    drag=null;
+  });
+  canvas.addEventListener('wheel',e=>{
+    if(renderPipeline.stopped||!started||hud.help||hud.mapOpen||e.ctrlKey)return;
+    if(orbit.cinema){
+      e.preventDefault();
+      orbit.cinema.target.zoom=THREE.MathUtils.clamp(orbit.cinema.target.zoom+wheelPixels(e.deltaY,e.deltaMode)*.00065,0,1);
+    }else if(cameraFeel.wheel(mode,e,presentation.camera.orbitDistance)){e.preventDefault();publishCameraZoom();}
+  },{passive:false});
   function resize(){if(renderPipeline.stopped)return;
     // visualViewport is the actual visible rectangle, including browser chrome
     // and pinch/scroll offsets. Keep the WebGL canvas, projection and all HUD
@@ -540,7 +595,7 @@ function boot(renderPipeline,renderAudit) {
   window.screen?.orientation?.addEventListener?.('change',orientationChanged);
   document.addEventListener('fullscreenchange',fullscreenChanged);
   document.addEventListener('webkitfullscreenchange',fullscreenChanged);
-  const diagnostics={departure:spawn,setSolarHour,get qualityBudget(){return budget.snapshot();},aera:Object.freeze({snapshot:()=>aera.snapshot(),trace:()=>aera.trace(),setTrace:on=>aera.setTrace(on)}),observationJourney:journey,cruiserView:cruiser,observationPresentation,scenicPresentation,get cameraZoom(){return cameraFeel.zoom(mode);},setCameraZoom,get device(){return device;},get inputPreference(){return inputPreference;},get activeInput(){return activeInput();},worldContext,particulateOptics,particleSample,globalCloudDisplay,radiation,hydrosphere,cryosphere,cloudDisplayDemand,renderPipeline:Object.freeze({snapshot:()=>renderPipeline.snapshot(),readRenderInfo:()=>renderPipeline.getRenderInfo(),perfSnapshot:()=>renderPipeline.perfSnapshot(),extent:()=>renderPipeline.extent()}),togglePerf,changeScale,setEnvironmentQuality,cloudVolumes,cloudShadow,effectsDisplay:Object.freeze({snapshot:()=>effectsDisplay.snapshot(),readAirflow:()=>effectsDisplay.readAirflow()}),motion,viewport,setJoystick,get environmentQuality(){return environmentQuality;},get atmosphereLook(){return atmosphereLook;},get worldSeconds(){return worldSeconds;},get subsolarLongitude(){return subsolarLon;},get vehicleLODStats(){return cruiser.active?scenicPresentation.lodStats:vehiclePresentation.vehicleLODStats??null;},get scaleMode(){return scaleMode;},get flight(){return flight;},get isMarine(){return !!flight.marine;},get marineDisplay(){return marineDisplay;},terrain,camera,scene,vehiclePresentation,vehicleView,weather,weatherDisplay,weatherSeed,origin,get mode(){return mode;},get boost(){return boost;},get descend(){return descend;},get started(){return started;},get paused(){return paused;},get timeScale(){return timeScale;},get airflowEnabled(){return airflowEnabled;},get aircraftId(){return aircraftId;},get weatherEnabled(){return weatherEnabled;},get afterburner(){return afterburner;},changeAircraft,reset,controls,get fps(){return fps;},get renderScale(){return renderScale;}};
+  const diagnostics={departure:spawn,setSolarHour,get qualityBudget(){return budget.snapshot();},aera:Object.freeze({snapshot:()=>aera.snapshot(),trace:()=>aera.trace(),setTrace:on=>aera.setTrace(on)}),observationJourney:journey,cruiserView:cruiser,observationPresentation,scenicPresentation,get cameraZoom(){return cameraFeel.zoom(mode);},setCameraZoom,get device(){return device;},get inputPreference(){return inputPreference;},get activeInput(){return activeInput();},worldContext,particulateOptics,particleSample,globalCloudDisplay,radiation,hydrosphere,cryosphere,cloudDisplayDemand,renderPipeline:Object.freeze({snapshot:()=>renderPipeline.snapshot(),readRenderInfo:()=>renderPipeline.getRenderInfo(),perfSnapshot:()=>renderPipeline.perfSnapshot(),extent:()=>renderPipeline.extent()}),togglePerf,changeScale,setEnvironmentQuality,cloudVolumes,cloudShadow,effectsDisplay:Object.freeze({snapshot:()=>effectsDisplay.snapshot(),readAirflow:()=>effectsDisplay.readAirflow()}),motion,viewport,setJoystick,get environmentQuality(){return environmentQuality;},get atmosphereLook(){return atmosphereLook;},get worldSeconds(){return worldSeconds;},get subsolarLongitude(){return subsolarLon;},get vehicleLODStats(){return cruiser.active?scenicPresentation.lodStats:vehiclePresentation.vehicleLODStats??null;},get scaleMode(){return scaleMode;},get flight(){return flight;},get isMarine(){return !!flight.marine;},get marineDisplay(){return marineDisplay;},terrain,camera,scene,vehiclePresentation,vehicleView,weather,weatherDisplay,weatherSeed,origin,get mode(){return mode;},get cinema(){return !!orbit.cinema;},get boost(){return boost;},get descend(){return descend;},get started(){return started;},get paused(){return paused;},get timeScale(){return timeScale;},get airflowEnabled(){return airflowEnabled;},get aircraftId(){return aircraftId;},get weatherEnabled(){return weatherEnabled;},get afterburner(){return afterburner;},changeAircraft,reset,controls,get fps(){return fps;},get renderScale(){return renderScale;}};
   // Explicit forensic access is not a second normal display path. Immutable
   // diagnostics remain available without the query option.
   if(renderAudit){Object.defineProperty(diagnostics,'renderer',{get:()=>renderPipeline.borrowRendererForAudit()});Object.defineProperty(diagnostics,'effectAudit',{get:()=>effectsDisplay.borrowForAudit()});}
@@ -549,7 +604,10 @@ function boot(renderPipeline,renderAudit) {
     if(renderPipeline.stopped||aera.stopped)return;
     requestAnimationFrame(frame);
     const attempt=aera.frameId+1;
-    try{drawFrame(now);}catch(error){if(renderPipeline.lost)return;aera.stop('frame',error,attempt);showError('本帧未能安全完成，请刷新本页恢复。');console.error('MERIDIAN frame stopped',error);}
+    try{
+      drawFrame(now);
+      if(attempt===1)canvas.removeAttribute?.('aria-busy');
+    }catch(error){if(renderPipeline.lost)return;aera.stop('frame',error,attempt);showError('本帧未能安全完成，请刷新本页恢复。');console.error('MERIDIAN frame stopped',error);}
   }
   function drawFrame(now){
     const prepareStart=performance.now(),rawMs=Math.max(0,now-last);last=now;
@@ -587,15 +645,22 @@ function boot(renderPipeline,renderAudit) {
     }else if(started&&!paused&&!flight.crashed){
       const h=timeScale===100?1/20:timeScale===10?1/60:1/120;
       accumulator+=Math.min(.12,elapsed)*timeScale;
-      activeWeather=weatherEnabled?weather.sample(flight.pos,worldSeconds,activeWeather||undefined):null;
+      activeWeather=sampleVehicleAir(flight.pos,worldSeconds,activeWeather||undefined);
       if(flight.marine)flight.setOceanEnvironment?.(weather,weatherEnabled,worldSeconds);
       const input=controls(),stepStart=flight.time;let steps=0;
-      while(accumulator>=h&&steps<260&&!flight.crashed){flight.step(h,input,elevation);accumulator-=h;steps++;}
+      // At accelerated time refresh wind along the trajectory. The sample
+      // owns a stable wind vector, so the control packet sees the update.
+      const sampleEvery=Math.max(1,Math.round(.1/h));
+      while(accumulator>=h&&steps<260&&!flight.crashed){
+        if(input.air&&steps&&steps%sampleEvery===0)
+          flightAir.sample(flight.pos,worldSeconds+(flight.time-stepStart),input.air);
+        flight.step(h,input,elevation);accumulator-=h;steps++;
+      }
       if(steps>=260)accumulator=Math.min(accumulator,h);
       // Use time the solver really accepted, including acceleration and final
       // partial crash steps; background-tab elapsed time is not simulated.
       worldSeconds+=Math.max(0,flight.time-stepStart);
-      if(steps&&weatherEnabled)activeWeather=weather.sample(flight.pos,worldSeconds,activeWeather||undefined);
+      if(steps&&weatherEnabled)activeWeather=sampleVehicleAir(flight.pos,worldSeconds,activeWeather);
     }else accumulator=0;
     if(inspecting)renderPipeline.mark(0);
     origin.copy(journey.active?journey.view.position:flight.pos);
@@ -618,7 +683,24 @@ function boot(renderPipeline,renderAudit) {
       }else{
         cameraFeel.update(mode,presentation.camera.orbitDistance,elapsed,flight.speed??flight.presentationSpeedMps,flight.time,started&&!paused&&!flight.crashed,!!flight.marine,device.mobile,!!reducedMotionQuery?.matches);
         orbit.distance=cameraFeel.orbitDistance;orbit.followScale=cameraFeel.followScale;
-        if(Math.abs(camera.fov-cameraFeel.fov)>.012){camera.fov=cameraFeel.fov;camera.updateProjectionMatrix();}
+        const shot=orbit.cinema;
+        if(shot){
+          // Wait for the current solar packet, including a local-hour
+          // selection made just before pressing Start.
+          if(shot.align){
+            const side=sunDir.dot(new THREE.Vector3(1,0,0).applyQuaternion(flight.q));
+            if(side>.5){shot.target.azimuth-=2*shot.azimuth;shot.azimuth=-shot.azimuth;}
+            shot.align=false;
+          }
+          // Smooth input impulses during a take, but allow precise still
+          // framing while paused, including the reduced-motion preference.
+          const k=paused||reducedMotionQuery?.matches?1:1-Math.exp(-elapsed/.114);
+          shot.azimuth+=k*(shot.target.azimuth-shot.azimuth);
+          shot.elevation+=k*(shot.target.elevation-shot.elevation);
+          shot.zoom+=k*(shot.target.zoom-shot.zoom);
+        }
+        const lens=shot?33:cameraFeel.fov;
+        if(Math.abs(camera.fov-lens)>.012){camera.fov=lens;camera.updateProjectionMatrix();}
         C=vehicleView.prepareVehicle(flight,origin,paused?0:elapsed,mode,orbit,presentation.camera,vehiclePresentation.generation);
         renderPipeline.acceptVehiclePresentation(vehiclePresentation.prepareFrame(plan,{frameId:plan.frameId,mode,observation,state:flight,origin,camera,dt:paused?0:elapsed,external:external?scenicPresentation:null}));
         if(plan.externalDecor)cruiser.setCamera(mode);
@@ -630,7 +712,7 @@ function boot(renderPipeline,renderAudit) {
     // Aircraft cues are entirely silent in marine mode; wakes/underwater views
     // come from the dedicated sea environment, never from flight aerodynamics.
     renderPipeline.prepareNearEffects({generation:effectsDisplay.generation,selectionRevision:effectsDisplay.selectionRevision,marine:!!flight.marine,journeyOn:!!journeyOn,started,crashed:!!flight.crashed,aerostat:!!flight.aerostat,airflowEnabled},
-      plan=>effectsDisplay.prepareNear(plan,{frameId:plan.frameId,state:flight,origin,dt:paused?0:elapsed,mode}));
+      plan=>effectsDisplay.prepareNear(plan,{frameId:plan.frameId,state:flight,origin,dt:paused?0:elapsed,mode,humidity:activeWeather?.humidity}));
     cameraWorld.copy(camera.position).add(origin);
     // Wave physics and shading share a continuous world clock; fixed-step
     // marine integration uses the corresponding local time offset.
@@ -646,7 +728,19 @@ function boot(renderPipeline,renderAudit) {
     renderPipeline.executeSceneWork(ef.renderRequest,renderContext,(key,producer)=>aera.runDomain(ef,key,producer));
     const {visualReheat,globalReceipt}=renderContext;
     if(inspecting)renderPipeline.mark(1);
-    terrain.setViewPolicy(camera,budget.profile,journey.active?0:(flight.vel?.length?.()??flight.speed??flight.presentationSpeedMps??0));
+    // Reuse the sampled air. The lowland veil is a rendering effect only.
+    const mist=terrain.material.uniforms.uMist;
+    if(mist){
+      const humid=THREE.MathUtils.smoothstep(activeWeather?.humidity??0,.16,.62);
+      const windy=THREE.MathUtils.smoothstep(activeWeather?.wind?.length()??0,5,16);
+      mist.value=envEnabled&&!journeyOn?humid*(1.-.86*windy)*(1.-(atmosphereLook?.haze??0)):0;
+    }
+    const exterior=started&&!journeyOn&&flight===airframe&&!flight.crashed&&mode!==1;
+    const airframeShadow=exterior&&(orbit.cinema||(!device.mobile&&budget.profile.quality!=='low'&&direct>.015));
+    renderPipeline.setCinemaLight?.(radiation.daylight,airframeShadow?Math.max(flight.profile.span,flight.profile.length):0,
+      device.mobile,!!orbit.cinema,vehiclePresentation.model.plane,vehiclePresentation.vehicleLODStats?.level,worldSeconds);
+    terrain.aircraftShadow.update(started&&!journeyOn?flight:null,cameraWorld,sunDir);
+    terrain.setViewPolicy(camera,budget.profile,journey.active?0:(flight.vel?.length?.()??flight.speed??flight.presentationSpeedMps??0),!!orbit.cinema,budget.height*renderScale);
     aera.updateTerrain(viewStamp,cameraWorld,origin,underwater,environmentQuality);
     if(inspecting)renderPipeline.mark(2);
     checkGlobalReceipt(ef,globalReceipt);
@@ -655,12 +749,15 @@ function boot(renderPipeline,renderAudit) {
     if(inspecting)renderPipeline.mark(3);
     Object.assign(weatherForHud,atmosphereLook||{});weatherForHud.windSpeed=activeWeather?.wind?.length?.();weatherForHud.weatherSeed=weatherSeed;
     // Wind/rain metrics refer to the vehicle position, not a detached orbit camera.
-    for(const k of ['gust','rainRate','verticalWind','extreme'])weatherForHud[k]=activeWeather?.[k];weatherForHud.altitudeM=origin.length()-R;weatherForHud.band=atmosphereLabel(weatherForHud.altitudeM,origin.y/Math.max(1,origin.length()));
+    for(const k of ['gust','rainRate','verticalWind','terrainWind','extreme'])weatherForHud[k]=activeWeather?.[k];weatherForHud.altitudeM=origin.length()-R;weatherForHud.band=atmosphereLabel(weatherForHud.altitudeM,origin.y/Math.max(1,origin.length()));
+    weatherForHud.density=flight.civilAero?flight.density:undefined;
+    weatherForHud.groundEffect=flight.civilAero?flight.groundEffect:undefined;
     // Scan only currently rendered game cloud proxies, at the HUD cadence.
     // This is a local weather aid, not a real-world forecast or radar.
     const wxMenu=journey.active?null:!started?'intro':hud.help?'help':null;
     if(wxMenu&&hud.pages[wxMenu]===2&&now-hud.wxUpdated>=240){
       weatherForHud.stormRangeKm=weatherForHud.stormBearing=weatherForHud.stormTopM=weatherForHud.windDirection=undefined;
+      weatherForHud.headwind=weatherForHud.crosswind=undefined;
       weatherForHud.inspectorSubmerged=!!underwater;weatherForHud.cloudRecords=[];weatherForHud.regionSamples=[];weatherForHud.cloudRenderer=null;weatherForHud.sunlight=undefined;weatherForHud.ambientLight=undefined;weatherForHud.shadowGain=undefined;weatherForHud.cloudCount=0;weatherForHud.cloudDetails='无局部体积云';weatherForHud.regionGrid='—';
       for(const key of ['temperatureK','liquidMmHr','solidMmHr','surfaceType','snowCoverage','iceCoverage','particleType','particleConcentration','combinedVisibility','seaState','seaHsM'])weatherForHud[key]=undefined;
       if(weatherEnabled&&!underwater){
@@ -675,7 +772,11 @@ function boot(renderPipeline,renderAudit) {
         const cn={humilis:'淡积云',mediocris:'中积云',congestus:'浓积云',cumulonimbus:'积雨云',cumulus:'积云'};
         if(visible.length)weatherForHud.cloudDetails=visible.map(c=>{const axes=c.axes||[],span=c.horizontalSpans||[axes[0],axes[2]],dims=span.map(v=>Number.isFinite(v)?(v/1000).toFixed(1):'—').join('×');return (cn[c.species]||cn[c.kind]||c.kind)+' '+dims+' km | '+(c.base/1000).toFixed(2)+'–'+(c.top/1000).toFixed(2)+' km | '+Math.round(c.opacity*100)+'%';}).join('\n');
         const north=new THREE.Vector3(-Math.sin(lat)*Math.cos(lon),Math.cos(lat),Math.sin(lat)*Math.sin(lon)),east=new THREE.Vector3(-Math.sin(lon),0,-Math.cos(lon));
-        if(activeWeather?.wind){const w=activeWeather.wind,wx=w.dot(east),wn=w.dot(north);if(Math.hypot(wx,wn)>.01)weatherForHud.windDirection=(Math.atan2(-wx,-wn)*180/Math.PI+360)%360;}
+        if(activeWeather?.wind){
+          const w=activeWeather.wind,wx=w.dot(east),wn=w.dot(north);
+          if(Math.hypot(wx,wn)>.01)weatherForHud.windDirection=(Math.atan2(-wx,-wn)*180/Math.PI+360)%360;
+          if(flight.civilAero)windComponents(wx,wn,flight.heading,weatherForHud);
+        }
         const radial=a.clone().normalize(),position=new THREE.Vector3(),labels=[];const altitude=1450,stamp=worldSeconds;
         for(let row=1;row>=-1;row--){const cells=[];for(let col=-1;col<=1;col++){position.copy(radial).addScaledVector(north,row*30000/R).addScaledVector(east,col*30000/R).normalize().multiplyScalar(R+altitude);const cell=weather.sample(position,stamp);weatherForHud.regionSamples.push(cell.cloudiness);cells.push(cell.extreme>.55?'极端':cell.storm>.36?'雷暴':cell.precipitation>.16?'阵雨':cell.cloudiness>.82?'密云':cell.cloudiness>.45?'碎云':cell.cloudiness>.08?'少云':'晴空');}labels.push(cells.join('  |  '));}weatherForHud.regionGrid=labels.join('\n');
         for(const cloud of visible){
@@ -687,6 +788,7 @@ function boot(renderPipeline,renderAudit) {
         }
       }
     }
+    if(orbit.cinema&&flight.crashed)cinema(false);
     if(!journey.active)hud.update(flight,{weatherInfo:weatherForHud,fps,mode,subsolarLon,sunDot,altitudeAGL:scenicOn?flight.pos.length()-R-elevation(flight.pos.clone().normalize()):flight.marine?flight.bottomClearance:(flight.time>0?flight.agl:radial-R-spawn.groundM),boost,descend,timeScale,paused,started,airflowEnabled,airflow:scenicOn?null:effectsDisplay.readAirflow(),aircraftId,afterburner,visualReheat,weatherEnabled,weatherLabel:underwater?'水下 · 海面天气不可见':weatherEnabled?(atmosphereLook?.label||activeWeather?.label||'晴朗'):'已关闭'});
     if(inspecting)renderPipeline.mark(4);
     renderPipeline.finishAttempt();
@@ -694,18 +796,41 @@ function boot(renderPipeline,renderAudit) {
       if(now-panelLast>=500){panelLast=now;const extent=renderPipeline.extent();hud.perfRead(renderPipeline.perfSnapshot(),renderPipeline.getRenderInfo(),extent.widthPx||canvas.width,extent.heightPx||canvas.height,renderScale,scaleMode,underwater?{tiles:0}:terrain.stats,scenicOn?scenicPresentation.lodStats:vehiclePresentation.vehicleLODStats,aera.snapshot().environment,cloudVolumes.acceleration,underwater?null:extent);}
     }
   }
+  let warmTimer;
   function launch(){
+    if(warmTimer!==undefined)clearTimeout(warmTimer);
     if(renderPipeline.stopped)return;
-    canvas.removeAttribute?.('aria-busy');
+    progress('正在绘制首帧…');
     Object.defineProperty(window,'__flightSim',{value:diagnostics});
     last=performance.now();
     requestAnimationFrame(frame);
   }
+  setDeckSides(globalCloudDisplay.low,globalCloudDisplay.middle,globalCloudDisplay.high,spawn.altitudeMSL);
   const warm=renderPipeline.primeMaterials([terrain.material,radiation.sky.material,
     globalCloudDisplay.low.material,globalCloudDisplay.middle.material,globalCloudDisplay.high.material,
     cloudVolumes.group.children[0].material]);
-  if(warm){
-    canvas.setAttribute('aria-busy','true');
-    warm.catch(error=>console.warn('Shader warm-up deferred to first frame',error)).then(launch);
-  }else launch();
+  if(!warm&&!cloudVolumes.ready){launch();return;}
+  canvas.setAttribute('aria-busy','true');
+  progress('正在准备云场和光照…');
+  const initialEye=flight.pos.clone(),initialForward=new THREE.Vector3(0,0,-1).applyQuaternion(flight.q);
+  const primeGround=()=>{
+    if(renderPipeline.stopped||environmentLifetime.closed||!initialEye.equals(flight.pos))return;
+    if(terrain.primeDeparture(initialEye,initialForward))
+      warmTimer=setTimeout(primeGround,device.mobile?22:10);
+  };
+  warmTimer=setTimeout(primeGround,0);
+  let pendingLight=!!warm,pendingCloud=!!cloudVolumes.ready;
+  const shaderReady=warm?.catch(error=>console.warn('Shader warm-up deferred to first frame',error)).then(()=>{
+    pendingLight=false;
+    if(pendingCloud)progress('正在生成体积云…');
+  });
+  const atlasReady=cloudVolumes.ready?.then(()=>{
+    pendingCloud=false;
+    if(pendingLight)progress('正在编译光照材质…');
+  });
+  Promise.all([shaderReady,atlasReady]).then(launch).catch(error=>{
+    if(renderPipeline.stopped)return;
+    renderPipeline.abort('boot',error,0);closeEnvironmentLifetime();renderPipeline.dispose();
+    showError('环境数据初始化失败，请刷新本页恢复。');console.error('MERIDIAN startup failed',error);
+  });
 }

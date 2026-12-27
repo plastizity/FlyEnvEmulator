@@ -1,0 +1,797 @@
+{
+  "hash": {
+    "before": "277bdf2116596488e4f5da10261538f121cf4a9e521dd352a9cfe9c4a89e582d",
+    "after": "dacf71f624ff310705673e8fc84031db02e07e33b75d4f87b92d01431c236506"
+  },
+  "device": "ANGLE (Google, Vulkan 1.3.0 (SwiftShader Device (Subzero) (0x0000C0DE)), SwiftShader driver)",
+  "settings": {
+    "site": "coast",
+    "aircraft": "business",
+    "seed": 893,
+    "weatherSeed": 893,
+    "sunHour": 16.02,
+    "quality": "standard",
+    "cinema": false,
+    "msaa": 0,
+    "terrainWorker": false,
+    "preload": true,
+    "scale": "1x",
+    "width": 512,
+    "height": 288
+  },
+  "order": [
+    "bench-old0",
+    "bench-new0",
+    "bench-new1",
+    "bench-old1",
+    "move-new0",
+    "move-old0",
+    "move-old1",
+    "move-new1"
+  ],
+  "rows": [
+    {
+      "view": "chase",
+      "flight": false,
+      "reductionPercent": 23.8281,
+      "before": {
+        "frames": 26,
+        "submitted": 26,
+        "paused": true,
+        "stopped": false,
+        "cameraMSL": 1331.3226,
+        "terrain": {
+          "worker": "off",
+          "tiles": 326,
+          "maxLevel": 14,
+          "triangles": 175712,
+          "cached": 490,
+          "pending": 0,
+          "occluded": 0,
+          "trimmed": 19672
+        },
+        "faults": 0,
+        "frameMs": {
+          "mean": 723.0808,
+          "p50": 705.5,
+          "p95": 1308.6
+        },
+        "calls": {
+          "mean": 173,
+          "p50": 173,
+          "p95": 173
+        },
+        "triangles": {
+          "mean": 93292,
+          "p50": 93292,
+          "p95": 93292
+        },
+        "trees": 0,
+        "stands": 0,
+        "wind": 4.2336,
+        "altitude": 1325.2716,
+        "intervals": [
+          700.9,
+          790.9,
+          752.9,
+          647.6,
+          710.1,
+          713.5,
+          701.4,
+          717,
+          624.2,
+          719.7,
+          732.9,
+          690.6,
+          697,
+          1341.1,
+          12.1,
+          697,
+          769.9,
+          669,
+          712.8,
+          690.8,
+          705.5,
+          812.1,
+          544.4,
+          673.9,
+          664.2,
+          1308.6
+        ]
+      },
+      "after": {
+        "frames": 26,
+        "submitted": 26,
+        "paused": true,
+        "stopped": false,
+        "cameraMSL": 1331.3226,
+        "terrain": {
+          "worker": "off",
+          "tiles": 326,
+          "maxLevel": 14,
+          "triangles": 175712,
+          "cached": 490,
+          "pending": 0,
+          "occluded": 0,
+          "trimmed": 19672
+        },
+        "faults": 0,
+        "frameMs": {
+          "mean": 550.7846,
+          "p50": 539.9,
+          "p95": 871.5
+        },
+        "calls": {
+          "mean": 173,
+          "p50": 173,
+          "p95": 173
+        },
+        "triangles": {
+          "mean": 93292,
+          "p50": 93292,
+          "p95": 93292
+        },
+        "trees": 0,
+        "stands": 0,
+        "wind": 4.2336,
+        "altitude": 1325.2716,
+        "intervals": [
+          548.6,
+          539.9,
+          555.4,
+          499.3,
+          568.4,
+          524.9,
+          591,
+          654.4,
+          414,
+          550.6,
+          557.5,
+          571.6,
+          524.5,
+          529.2,
+          479.9,
+          496.6,
+          506.6,
+          509.8,
+          493.9,
+          871.5,
+          219.8,
+          825.1,
+          170.4,
+          514.4,
+          557.4,
+          1045.7
+        ]
+      }
+    },
+    {
+      "view": "cockpit",
+      "flight": false,
+      "reductionPercent": 23.0852,
+      "before": {
+        "frames": 26,
+        "submitted": 26,
+        "paused": true,
+        "stopped": false,
+        "cameraMSL": 1326.7095,
+        "terrain": {
+          "worker": "off",
+          "tiles": 326,
+          "maxLevel": 14,
+          "triangles": 175712,
+          "cached": 490,
+          "pending": 0,
+          "occluded": 0,
+          "trimmed": 19469
+        },
+        "faults": 0,
+        "frameMs": {
+          "mean": 687.6038,
+          "p50": 678.2,
+          "p95": 1380.8
+        },
+        "calls": {
+          "mean": 168,
+          "p50": 168,
+          "p95": 168
+        },
+        "triangles": {
+          "mean": 88324,
+          "p50": 88324,
+          "p95": 88324
+        },
+        "trees": 0,
+        "stands": 0,
+        "wind": 4.2336,
+        "altitude": 1325.2716,
+        "intervals": [
+          653.5,
+          1454.8,
+          10.7,
+          645.7,
+          604.7,
+          728.1,
+          671.9,
+          648.4,
+          685,
+          678.2,
+          642,
+          650.5,
+          704.3,
+          1331.6,
+          655.5,
+          16.1,
+          719.1,
+          679.7,
+          846,
+          680.6,
+          707.2,
+          703,
+          1380.8,
+          676.2,
+          156,
+          548.1
+        ]
+      },
+      "after": {
+        "frames": 26,
+        "submitted": 26,
+        "paused": true,
+        "stopped": false,
+        "cameraMSL": 1326.7095,
+        "terrain": {
+          "worker": "off",
+          "tiles": 326,
+          "maxLevel": 14,
+          "triangles": 175712,
+          "cached": 490,
+          "pending": 0,
+          "occluded": 0,
+          "trimmed": 19469
+        },
+        "faults": 0,
+        "frameMs": {
+          "mean": 528.8692,
+          "p50": 531.3,
+          "p95": 579.6
+        },
+        "calls": {
+          "mean": 168,
+          "p50": 168,
+          "p95": 168
+        },
+        "triangles": {
+          "mean": 88324,
+          "p50": 88324,
+          "p95": 88324
+        },
+        "trees": 0,
+        "stands": 0,
+        "wind": 4.2336,
+        "altitude": 1325.2716,
+        "intervals": [
+          501.4,
+          514,
+          514.7,
+          526.1,
+          511.5,
+          537.2,
+          531.3,
+          505.1,
+          534.2,
+          509.5,
+          492.3,
+          859.4,
+          146.2,
+          570.5,
+          563.3,
+          560.9,
+          531.9,
+          557.7,
+          507.4,
+          512.6,
+          575.1,
+          538.7,
+          579.6,
+          496.2,
+          523.8,
+          550
+        ]
+      }
+    },
+    {
+      "view": "chase",
+      "flight": true,
+      "reductionPercent": 20.2091,
+      "before": {
+        "frames": 20,
+        "motion": {
+          "seconds": 2.225,
+          "metres": 181.7923,
+          "angle": 0.9699,
+          "flow": {
+            "threshold": 74.8785,
+            "mistVisible": false,
+            "meshVisible": true,
+            "intensity": 0.7615,
+            "trigger": 0.9,
+            "width": 1.85
+          },
+          "crashed": false
+        },
+        "layers": {
+          "environmentWidth": 512,
+          "environmentHeight": 288,
+          "allocatedWidth": 512,
+          "allocatedHeight": 288,
+          "allocations": 1,
+          "format": "rgba16f",
+          "frames": 30
+        },
+        "gl": 0,
+        "submitted": 20,
+        "paused": false,
+        "stopped": false,
+        "cameraMSL": 1332.4343,
+        "terrain": {
+          "worker": "off",
+          "tiles": 326,
+          "maxLevel": 14,
+          "triangles": 175712,
+          "cached": 490,
+          "pending": 0,
+          "occluded": 0,
+          "trimmed": 18242
+        },
+        "faults": 0,
+        "frameMs": {
+          "mean": 706.86,
+          "p50": 683.5,
+          "p95": 819.6
+        },
+        "calls": {
+          "mean": 169.35,
+          "p50": 165,
+          "p95": 180
+        },
+        "triangles": {
+          "mean": 103185.55,
+          "p50": 101464,
+          "p95": 108078
+        },
+        "trees": 0,
+        "stands": 0,
+        "wind": 4.1432,
+        "altitude": 1328.6309,
+        "intervals": [
+          2974.9,
+          33.1,
+          14.1,
+          42.6,
+          779.7,
+          683.5,
+          705,
+          721,
+          706,
+          724.7,
+          604.7,
+          653.2,
+          650.3,
+          672.2,
+          644.8,
+          651.9,
+          625.3,
+          686,
+          819.6,
+          744.6
+        ]
+      },
+      "after": {
+        "frames": 20,
+        "motion": {
+          "seconds": 2.2583,
+          "metres": 184.4687,
+          "angle": 1.0285,
+          "flow": {
+            "threshold": 74.8785,
+            "mistVisible": false,
+            "meshVisible": true,
+            "intensity": 0.7616,
+            "trigger": 0.9,
+            "width": 1.85
+          },
+          "crashed": false
+        },
+        "layers": {
+          "environmentWidth": 512,
+          "environmentHeight": 288,
+          "allocatedWidth": 512,
+          "allocatedHeight": 288,
+          "allocations": 1,
+          "cloudFrames": 30,
+          "cloudWidth": 342,
+          "cloudHeight": 192,
+          "format": "rgba16f",
+          "frames": 30
+        },
+        "gl": 0,
+        "submitted": 20,
+        "paused": false,
+        "stopped": false,
+        "cameraMSL": 1332.2621,
+        "terrain": {
+          "worker": "off",
+          "tiles": 326,
+          "maxLevel": 14,
+          "triangles": 175712,
+          "cached": 490,
+          "pending": 0,
+          "occluded": 0,
+          "trimmed": 18461
+        },
+        "faults": 0,
+        "frameMs": {
+          "mean": 564.01,
+          "p50": 525.3,
+          "p95": 828.2
+        },
+        "calls": {
+          "mean": 167.6,
+          "p50": 162,
+          "p95": 180
+        },
+        "triangles": {
+          "mean": 102475.7,
+          "p50": 100802,
+          "p95": 107897
+        },
+        "trees": 0,
+        "stands": 0,
+        "wind": 4.1416,
+        "altitude": 1328.6239,
+        "intervals": [
+          2114.8,
+          17.1,
+          10.5,
+          83.1,
+          632.9,
+          582,
+          631.6,
+          828.2,
+          589.4,
+          564.5,
+          515.8,
+          499.2,
+          511.7,
+          483.5,
+          613.7,
+          598.6,
+          482,
+          525.3,
+          498.6,
+          497.7
+        ]
+      }
+    },
+    {
+      "view": "cockpit",
+      "flight": true,
+      "reductionPercent": 21.4776,
+      "before": {
+        "frames": 20,
+        "motion": {
+          "seconds": 2.1,
+          "metres": 171.5654,
+          "angle": 0.9538,
+          "flow": {
+            "threshold": 74.8785,
+            "mistVisible": false,
+            "meshVisible": true,
+            "intensity": 0.7614,
+            "trigger": 0.9,
+            "width": 1.85
+          },
+          "crashed": false
+        },
+        "layers": {
+          "environmentWidth": 512,
+          "environmentHeight": 288,
+          "allocatedWidth": 512,
+          "allocatedHeight": 288,
+          "allocations": 1,
+          "format": "rgba16f",
+          "frames": 30
+        },
+        "gl": 0,
+        "submitted": 20,
+        "paused": false,
+        "stopped": false,
+        "cameraMSL": 1329.4368,
+        "terrain": {
+          "worker": "off",
+          "tiles": 326,
+          "maxLevel": 14,
+          "triangles": 175712,
+          "cached": 490,
+          "pending": 0,
+          "occluded": 0,
+          "trimmed": 18327
+        },
+        "faults": 0,
+        "frameMs": {
+          "mean": 742.33,
+          "p50": 729.4,
+          "p95": 1605.9
+        },
+        "calls": {
+          "mean": 160.85,
+          "p50": 159,
+          "p95": 169
+        },
+        "triangles": {
+          "mean": 84328.2,
+          "p50": 83120,
+          "p95": 88221
+        },
+        "trees": 0,
+        "stands": 0,
+        "wind": 4.1494,
+        "altitude": 1328.3895,
+        "intervals": [
+          2939.8,
+          16.4,
+          8.5,
+          27.4,
+          797.9,
+          711.7,
+          692.6,
+          729.4,
+          769,
+          718.2,
+          661.1,
+          663.3,
+          752.6,
+          773.9,
+          786.1,
+          755.2,
+          664.8,
+          762.2,
+          1605.9,
+          10.6
+        ]
+      },
+      "after": {
+        "frames": 20,
+        "motion": {
+          "seconds": 2.2417,
+          "metres": 183.1232,
+          "angle": 0.9938,
+          "flow": {
+            "threshold": 74.8785,
+            "mistVisible": false,
+            "meshVisible": true,
+            "intensity": 0.7615,
+            "trigger": 0.9,
+            "width": 1.85
+          },
+          "crashed": false
+        },
+        "layers": {
+          "environmentWidth": 512,
+          "environmentHeight": 288,
+          "allocatedWidth": 512,
+          "allocatedHeight": 288,
+          "allocations": 1,
+          "cloudFrames": 32,
+          "cloudWidth": 342,
+          "cloudHeight": 192,
+          "format": "rgba16f",
+          "frames": 32
+        },
+        "gl": 0,
+        "submitted": 20,
+        "paused": false,
+        "stopped": false,
+        "cameraMSL": 1329.6985,
+        "terrain": {
+          "worker": "off",
+          "tiles": 326,
+          "maxLevel": 14,
+          "triangles": 175712,
+          "cached": 490,
+          "pending": 0,
+          "occluded": 0,
+          "trimmed": 17574
+        },
+        "faults": 0,
+        "frameMs": {
+          "mean": 582.895,
+          "p50": 544.1,
+          "p95": 670
+        },
+        "calls": {
+          "mean": 159.7,
+          "p50": 158,
+          "p95": 169
+        },
+        "triangles": {
+          "mean": 83704.7,
+          "p50": 82924,
+          "p95": 88139
+        },
+        "trees": 0,
+        "stands": 0,
+        "wind": 4.1424,
+        "altitude": 1328.7086,
+        "intervals": [
+          2618.9,
+          18.8,
+          7.1,
+          64.1,
+          648,
+          574.1,
+          629.4,
+          670,
+          631,
+          619.4,
+          543.8,
+          577,
+          475,
+          479.7,
+          465.4,
+          515.9,
+          544.1,
+          495.9,
+          555.1,
+          525.2
+        ]
+      }
+    }
+  ],
+  "windshield": [
+    {
+      "mode": 0,
+      "width": 1,
+      "pixels": 11705,
+      "center": 5819
+    },
+    {
+      "mode": 0,
+      "width": 1.85,
+      "pixels": 22485,
+      "center": 10657
+    },
+    {
+      "mode": 0,
+      "width": 2.7,
+      "pixels": 34433,
+      "center": 15207
+    },
+    {
+      "mode": 1,
+      "width": 1,
+      "pixels": 621,
+      "center": 0
+    },
+    {
+      "mode": 1,
+      "width": 1.85,
+      "pixels": 892,
+      "center": 0
+    },
+    {
+      "mode": 1,
+      "width": 2.7,
+      "pixels": 1145,
+      "center": 0
+    }
+  ],
+  "occlusion": [
+    {
+      "steps": 8,
+      "grid": 107,
+      "left": [
+        188,
+        0,
+        188,
+        255
+      ],
+      "right": [
+        188,
+        0,
+        188,
+        255
+      ],
+      "ridge": [
+        0,
+        0,
+        255,
+        255
+      ],
+      "wing": [
+        0,
+        255,
+        0,
+        255
+      ],
+      "behind": [
+        0,
+        0,
+        255,
+        255
+      ],
+      "gl": 0
+    },
+    {
+      "steps": 12,
+      "grid": 0,
+      "left": [
+        188,
+        0,
+        188,
+        255
+      ],
+      "right": [
+        188,
+        0,
+        188,
+        255
+      ],
+      "ridge": [
+        0,
+        0,
+        255,
+        255
+      ],
+      "wing": [
+        0,
+        255,
+        0,
+        255
+      ],
+      "behind": [
+        0,
+        0,
+        255,
+        255
+      ],
+      "gl": 0
+    },
+    {
+      "steps": 3,
+      "grid": 107,
+      "left": [
+        188,
+        0,
+        188,
+        255
+      ],
+      "right": [
+        188,
+        0,
+        188,
+        255
+      ],
+      "ridge": [
+        0,
+        0,
+        255,
+        255
+      ],
+      "wing": [
+        0,
+        255,
+        0,
+        255
+      ],
+      "behind": [
+        0,
+        0,
+        255,
+        255
+      ],
+      "gl": 0
+    }
+  ]
+}

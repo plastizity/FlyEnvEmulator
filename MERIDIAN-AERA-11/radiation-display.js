@@ -2,6 +2,7 @@
 // SolarCycle owns world clock and direction; this owner only publishes actual representation.
 // Global cloud texture and terrain/cloud receiver materials are borrowed, never disposed here.
 import * as T from './vendor/three.module.min.js';
+import {GroundLight} from './ground-light.js';
 import {isCurrentSolarPacket} from './solar-state.js';
 import {LIGHT_PLANET_RADIUS_M,writeSolarTransmission,PLANET_LIGHT_GLSL,NATURAL_SKY_GLSL,lunarDirectionAtTime,stellarFrameAtTime} from './natural-light.js';
 import {LOW_CLOUD_FIELD_GLSL,CLOUD_SHELL_PROJECT_GLSL,bindTerrainCloudShadow} from './cloud-shadow.js';
@@ -217,6 +218,11 @@ void main(){
       color+=unblocked*max(dark,orbital)*trans*mAurora(U,D,r,b,uAuroraPhase);
     }
   }
+  // Low sun: longer paths lose blue first. Preserve the cooler zenith
+  // and the clear direct disc, which is added after this diffuse term.
+  float belt=warmWindow*(1.-smoothstep(.03,.48,rayMu))*facing;
+  color*=mix(vec3(1.),vec3(1.05,.64,.34),belt);
+  color*=mix(vec3(1.),vec3(.68,.80,.96),smoothstep(.04,.57,rayMu)*lit*(1.-toward*toward));
   color=meridianLimb(color,heightM,rayMu,solarElev,mu);
   // Physical-looking compact disk and two restrained halo scales; avoid a
   // uniformly orange zenith during golden hour. Terrain still masks the disk.
@@ -244,6 +250,8 @@ void main(){
   // It shares the sun direction, weather attenuation and air column.
   float aureole=airglow*warmWindow*pow(toward,11.)*filteredSun;
   color+=aureole*vec3(.47,.166,.052)*(.28+.72*unblocked);
+  float forwardMist=1./(1.+max(0.,1.-mu)*395.);
+  color+=solarTint*localAir*visibleSun*filteredSun*unblocked*forwardMist*(.19+1.34*lowSun);
   color*=mix(vec3(1.),vec3(.81,.89,1.04),localAir*(1.-horizonAir)*lit*(1.-toward));
   // Broad atmospheric veil and the deeper, scalar near-camera medium are
   // separate: a thick overcast beneath the observer does not erase the top sky.
@@ -280,6 +288,7 @@ void main(){
 `;
 export class RadiationDisplay{
   #scene;#radius;#solarDirection;#displaySun;#solarPacket=null;
+  #surface=null;#probe=new GroundLight();#point=new T.Vector3();
   #ambient;#daylight;#sky=null;#stars=null;#cloudTile=null;#shadow=null;#terrain=null;#descriptor=null;#disposed=false;
   constructor(scene,sunDirection,radius=LIGHT_PLANET_RADIUS_M){
     if(!scene?.isScene||!sunDirection?.isVector3||![sunDirection.x,sunDirection.y,sunDirection.z].every(Number.isFinite)||!(sunDirection.lengthSq()>0)||radius!==LIGHT_PLANET_RADIUS_M)
@@ -331,12 +340,18 @@ export class RadiationDisplay{
       throw error;
     }
   }
-  attachReceivers(terrainMaterial,globalDescriptor,volumes){
+  attachReceivers(terrainMaterial,globalDescriptor,volumes,surface=null){
     this.#requireSky();
     if(this.#shadow||!terrainMaterial?.isShaderMaterial||globalDescriptor?.tile!==this.#cloudTile||
        globalDescriptor?.sunUniform?.value!==this.#displaySun||globalDescriptor?.moonUniform!==this.moonUniform||!globalDescriptor.isCurrent())
       throw Error('Radiation receiver snapshot mismatch or duplicate binding');
     const projector=bindTerrainCloudShadow(terrainMaterial,globalDescriptor,volumes);
+    if(surface&&terrainMaterial.uniforms.uGroundReturn){
+      this.#surface=surface;
+      volumes.groundLobe=terrainMaterial.uniforms.uGroundLobe?.value;
+      for(const cell of volumes.group.children)
+        cell.material.uniforms.uGroundReturn=terrainMaterial.uniforms.uGroundReturn;
+    }
     this.#terrain=terrainMaterial;this.#descriptor=globalDescriptor;this.#shadow=projector;
     return projector;
   }
@@ -352,7 +367,7 @@ export class RadiationDisplay{
     this.#requireReceivers();
     if(!origin?.isVector3||solar===this.#solarPacket||!isCurrentSolarPacket(solar,this.#solarDirection,origin))
       throw Error('Radiation requires the current SolarCycle packet and origin');
-    this.#ambient.position.copy(origin).normalize();
+    this.#point.copy(origin);this.#ambient.position.copy(origin).normalize();
     if(solar.changed){
       this.#celestialTime(solar.simulationTimeS,this.#solarDirection);
       this.#daylight.position.copy(this.#solarDirection).multiplyScalar(10000);
@@ -398,11 +413,14 @@ export class RadiationDisplay{
         this.#daylight.intensity=.58*strength;
       }else this.#daylight.position.copy(this.#solarDirection).multiplyScalar(10000);
       this.#daylight.intensity*=1-.72*Math.min(1,Math.max(0,immersion||0));
+      if(this.#surface)this.#probe.apply(this.#surface.active,this.#point,this.#solarDirection,
+        radial-this.#radius,ambientDay,this.#ambient,this.#daylight,this.#terrain.uniforms.uGroundReturn.value,
+        this.#terrain.uniforms.uGroundLobe?.value,this.#surface.horizon);
 
   }
   dispose(){
     if(this.#disposed)return;this.#disposed=true;const shadow=this.#shadow,sky=this.#sky,stars=this.#stars;
-    this.#shadow=null;this.#terrain=null;this.#descriptor=null;this.#sky=null;this.#stars=null;this.#cloudTile=null;this.#solarPacket=null;
+    this.#surface=null;this.#shadow=null;this.#terrain=null;this.#descriptor=null;this.#sky=null;this.#stars=null;this.#cloudTile=null;this.#solarPacket=null;
     // Called before weather and global tile retirement; shadow only releases its bindings.
     // All cleanups are attempted once, even when an external dispose callback throws.
     let fault=null;

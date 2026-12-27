@@ -1,0 +1,346 @@
+{
+  "renderer": "Chromium SwiftShader",
+  "viewport": [
+    512,
+    288
+  ],
+  "frames": 24,
+  "msaa": false,
+  "quality": "standard",
+  "scale": "1x",
+  "seed": 893,
+  "weatherSeed": 893,
+  "timing": "mean RAF interval (ms) after terrain warm-up",
+  "files": {
+    "before": "29dd4620292629e9b14c2d43e6da36eca3d8514b289eb4c6b92e3e6bb0ba6cf9",
+    "after": "9912e493e45f4cac869fe34c1a6d6b6fa82c2a2777e93dc501d4b40159df2af5"
+  },
+  "samples": [
+    {
+      "terrainSite": "redwood",
+      "sunHour": 14.7,
+      "aircraft": "trainer",
+      "before": {
+        "stopped": false,
+        "alt": 305.44710790831596,
+        "agl": 106.83009981265559,
+        "weather": "晴朗",
+        "wx": 0,
+        "day": 2.46,
+        "up": 0.7719840940651023,
+        "sunAngle": -0.6893325129216012,
+        "paused": true,
+        "fov": 65,
+        "pose": [
+          1.642101351171732,
+          -2.1561767924576998,
+          11.968680160789518
+        ],
+        "plants": {
+          "canopy": 29500,
+          "shrubs": 0,
+          "grass": 0,
+          "palms": 0,
+          "redwoods": 9019,
+          "sequoias": 0
+        },
+        "tiles": 197,
+        "pending": 0,
+        "render": {
+          "frame": 64,
+          "calls": 87,
+          "triangles": 177035,
+          "points": 0,
+          "lines": 0
+        },
+        "calls": 87,
+        "triangles": 177035,
+        "ms": 664.2166666666357,
+        "gl": 0,
+        "time": 0
+      },
+      "after": {
+        "stopped": false,
+        "alt": 305.44710790831596,
+        "agl": 106.83009981265559,
+        "weather": "晴朗",
+        "wx": 0,
+        "day": 2.46,
+        "up": 0.7719840940651023,
+        "sunAngle": -0.6893325129216012,
+        "shadows": false,
+        "sunLocal": [
+          -0.1925376132971045,
+          0.7996632571399149,
+          0.568742422056099
+        ],
+        "aircraft": "trainer",
+        "cinema": false,
+        "paused": true,
+        "fov": 65,
+        "pose": [
+          1.642101351171732,
+          -2.1561767924576998,
+          11.968680160789518
+        ],
+        "boughs": 76,
+        "range": 5250,
+        "plants": {
+          "canopy": 19042,
+          "shrubs": 0,
+          "grass": 0,
+          "palms": 0,
+          "redwoods": 4230,
+          "sequoias": 0
+        },
+        "tiles": 197,
+        "pending": 0,
+        "render": {
+          "frame": 66,
+          "calls": 88,
+          "triangles": 153523,
+          "points": 0,
+          "lines": 0
+        },
+        "calls": 88,
+        "triangles": 153523,
+        "ms": 585.7291666666666,
+        "gl": 0,
+        "time": 0
+      },
+      "cinema": {
+        "stopped": false,
+        "alt": 305.44710790831596,
+        "agl": 106.83009981265559,
+        "weather": "晴朗",
+        "wx": 0,
+        "day": 2.46,
+        "up": 0.7719840940651023,
+        "sunAngle": -0.39796307565362676,
+        "shadows": true,
+        "sunLocal": [
+          -0.1925376132971045,
+          0.7996632571399149,
+          0.568742422056099
+        ],
+        "aircraft": "trainer",
+        "cinema": true,
+        "paused": true,
+        "fov": 33,
+        "pose": [
+          -6.807099062949419,
+          -12.700216349679977,
+          13.338445479734219
+        ],
+        "boughs": 76,
+        "range": 5250,
+        "plants": {
+          "canopy": 14775,
+          "shrubs": 852,
+          "grass": 0,
+          "palms": 0,
+          "redwoods": 4193,
+          "sequoias": 0
+        },
+        "tiles": 200,
+        "pending": 0,
+        "render": {
+          "frame": 66,
+          "calls": 68,
+          "triangles": 145317,
+          "points": 0,
+          "lines": 0
+        },
+        "calls": 68,
+        "triangles": 145317,
+        "ms": 571.2541666666899,
+        "gl": 0,
+        "time": 0
+      }
+    },
+    {
+      "terrainSite": "coast",
+      "sunHour": 16.02,
+      "aircraft": "business",
+      "before": {
+        "stopped": false,
+        "alt": 1325.271612229757,
+        "agl": 1325.271612229757,
+        "weather": "晴朗",
+        "wx": 0,
+        "day": 2.46,
+        "up": 0.5527938653162252,
+        "sunAngle": -0.6650175421294093,
+        "paused": true,
+        "fov": 65,
+        "pose": [
+          1.9649542812258005,
+          19.54711566120386,
+          21.895929393125698
+        ],
+        "plants": {
+          "canopy": 108,
+          "shrubs": 0,
+          "grass": 0,
+          "palms": 0,
+          "redwoods": 0,
+          "sequoias": 0
+        },
+        "tiles": 320,
+        "pending": 0,
+        "render": {
+          "frame": 66,
+          "calls": 168,
+          "triangles": 124812,
+          "points": 0,
+          "lines": 0
+        },
+        "calls": 168,
+        "triangles": 124812,
+        "ms": 1279.891666666682,
+        "gl": 0,
+        "time": 0
+      },
+      "after": {
+        "stopped": false,
+        "alt": 1325.271612229757,
+        "agl": 1325.271612229757,
+        "weather": "晴朗",
+        "wx": 0,
+        "day": 2.46,
+        "up": 0.5527938653162252,
+        "sunAngle": -0.6650175421294093,
+        "shadows": false,
+        "sunLocal": [
+          0.5903926829103816,
+          0.5739725778372432,
+          0.5674433538748616
+        ],
+        "aircraft": "business",
+        "cinema": false,
+        "paused": true,
+        "fov": 65,
+        "pose": [
+          1.9649542812258005,
+          19.54711566120386,
+          21.895929393125698
+        ],
+        "range": 5250,
+        "plants": {
+          "canopy": 10,
+          "shrubs": 0,
+          "grass": 0,
+          "palms": 0,
+          "redwoods": 0,
+          "sequoias": 0
+        },
+        "tiles": 320,
+        "pending": 0,
+        "render": {
+          "frame": 66,
+          "calls": 168,
+          "triangles": 124616,
+          "points": 0,
+          "lines": 0
+        },
+        "calls": 168,
+        "triangles": 124616,
+        "ms": 1258.0041666666511,
+        "gl": 0,
+        "time": 0
+      }
+    },
+    {
+      "terrainSite": "delta",
+      "sunHour": 16.02,
+      "aircraft": "business",
+      "before": {
+        "stopped": false,
+        "alt": 702.3929074285552,
+        "agl": 694.1075985493914,
+        "weather": "雷暴",
+        "wx": 0.8601173003164923,
+        "day": 1.0882578305954285,
+        "up": 0.4994877658954112,
+        "sunAngle": -0.35172066056359125,
+        "paused": true,
+        "fov": 65,
+        "pose": [
+          10.272371054627001,
+          27.45250171108637,
+          2.4942018194124103
+        ],
+        "plants": {
+          "canopy": 14141,
+          "shrubs": 955,
+          "grass": 0,
+          "palms": 0,
+          "redwoods": 0,
+          "sequoias": 0
+        },
+        "tiles": 324,
+        "pending": 0,
+        "render": {
+          "frame": 66,
+          "calls": 118,
+          "triangles": 131486,
+          "points": 0,
+          "lines": 308
+        },
+        "calls": 118,
+        "triangles": 131486,
+        "ms": 525.4458333333023,
+        "gl": 0,
+        "time": 0
+      },
+      "after": {
+        "stopped": false,
+        "alt": 702.3929074285552,
+        "agl": 694.1075985493914,
+        "weather": "雷暴",
+        "wx": 0.8601173003164923,
+        "day": 1.0882578305954285,
+        "up": 0.4994877658954112,
+        "sunAngle": -0.35172066056359125,
+        "shadows": false,
+        "sunLocal": [
+          0.8234029291080943,
+          0.5090202601230499,
+          0.2508106678761364
+        ],
+        "aircraft": "business",
+        "cinema": false,
+        "paused": true,
+        "fov": 65,
+        "pose": [
+          10.272371054627001,
+          27.45250171108637,
+          2.4942018194124103
+        ],
+        "range": 5250,
+        "plants": {
+          "canopy": 9583,
+          "shrubs": 59,
+          "grass": 0,
+          "palms": 0,
+          "redwoods": 0,
+          "sequoias": 0
+        },
+        "tiles": 324,
+        "pending": 0,
+        "render": {
+          "frame": 66,
+          "calls": 118,
+          "triangles": 115312,
+          "points": 0,
+          "lines": 308
+        },
+        "calls": 118,
+        "triangles": 115312,
+        "ms": 479.37083333334886,
+        "gl": 0,
+        "time": 0
+      }
+    }
+  ]
+}

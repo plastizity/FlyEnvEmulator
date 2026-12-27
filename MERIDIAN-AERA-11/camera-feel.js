@@ -101,12 +101,14 @@ export class VehicleCameraRig {
     this.X=new T.Vector3(1,0,0);this.Y=new T.Vector3(0,1,0);
     this._dir=new T.Vector3();this._camWorld=new T.Vector3();this._north=new T.Vector3();this._east=this.X.clone();
     this._up=this.Y.clone();this._upLook=this.Y.clone();this._look=new T.Vector3();this._m=new T.Matrix4();
-    this.viewQ=new T.Quaternion();this.chaseQ=new T.Quaternion();this.lastMode=-1;this.lastMount=null;
+    this.viewQ=new T.Quaternion();this.chaseQ=new T.Quaternion();this.lastMode=-1;this.lastMount=null;this.lastShot=null;this._trackAft=new T.Vector3();
     this.view={position:this._camWorld,target:this._look,up:this._upLook,fov:camera.fov};
   }
   update(flight,origin,dt,mode,orbit,mount,reset=false){
     const pos=flight.pos,q=flight.q,camera=this.camera;
-    const change=reset||mode!==this.lastMode||mount!==this.lastMount;
+    const shot=mode===0?orbit.cinema??null:null;
+    const change=reset||mode!==this.lastMode||mount!==this.lastMount||shot!==this.lastShot;
+    this.lastShot=shot;
     this.lastMode=mode;this.lastMount=mount;
     const elapsed=clamp(Number.isFinite(dt)?dt:0,0,.15);
     const U=this._up.copy(pos).normalize(),C=this._camWorld,look=this._look,upLook=this._upLook;
@@ -135,6 +137,41 @@ export class VehicleCameraRig {
       upLook.copy(U).lerp(north,u*.78).normalize();
       this._boundCamera(flight,C);
       this._lookQ(C,look,upLook,north);
+    } else if(shot){
+      // Stabilised air-to-air tracking. A damped heading carries the camera
+      // alongside the aircraft. Keep the airframe's pitch and bank visible.
+      if(change)this.chaseQ.copy(q);
+      else if(elapsed>0)this.chaseQ.slerp(q,1-Math.exp(-elapsed/.32));
+      const aft=this._north.set(0,0,1).applyQuaternion(this.chaseQ);
+      aft.addScaledVector(U,-aft.dot(U));
+      if(aft.lengthSq()<1.e-6)aft.crossVectors(this._east.copy(this.X).applyQuaternion(this.chaseQ),U);
+      aft.normalize();
+      // Near a vertical climb the projected heading can reverse in a
+      // single frame. Parallel-transport the last bearing and limit a pan
+      // around local up to avoid a 180-degree jump at the top of a loop.
+      const heading=this._trackAft;
+      if(!change){
+        heading.addScaledVector(U,-heading.dot(U));
+        if(heading.lengthSq()>1.e-6){
+          heading.normalize();
+          const angle=Math.atan2(this._east.crossVectors(heading,aft).dot(U),heading.dot(aft));
+          aft.copy(heading).applyAxisAngle(U,clamp(angle,-2.15*elapsed,2.15*elapsed));
+        }
+      }
+      heading.copy(aft);
+      const right=this._east.crossVectors(U,aft).normalize();
+      const span=finite(flight.profile?.span,mount.orbitDistance*.6);
+      const length=finite(flight.profile?.length,span),size=Math.max(length,span);
+      const az=shot.azimuth,el=shot.elevation;
+      // Fit a similar fraction of the frame on phones and wide displays.
+      const halfWidth=Math.tan(camera.fov*Math.PI/360)*Math.min(2.2,Math.max(.35,camera.aspect));
+      const d=size*followDistanceScale(shot.zoom)*Math.max(1.49,.94/halfWidth);
+      C.copy(pos).addScaledVector(aft,d*Math.cos(el)*Math.cos(az))
+        .addScaledVector(right,d*Math.cos(el)*Math.sin(az)).addScaledVector(U,d*Math.sin(el));
+      // Leave space ahead of the nose, independent of zoom or world origin.
+      look.copy(pos).addScaledVector(aft,-.19*length).addScaledVector(U,.042*size);
+      upLook.copy(this.Y).applyQuaternion(this.chaseQ).lerp(U,.89).normalize();
+      this._boundCamera(flight,C);this._lookQ(C,look,upLook,U);
     } else{
       const follow=flight.chaseAttitude??q;
       if(change||elapsed===0)this.chaseQ.copy(follow);

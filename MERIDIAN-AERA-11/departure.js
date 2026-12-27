@@ -1,7 +1,7 @@
 import {WATER_STARTS} from './watershed.js';
 // Launch policy has no camera, HUD, flight state or persistence. Normal
 // openings draw a fresh position; explicitly addressed routes are reproducible.
-export const TERRAIN_SITES=Object.freeze({coast:'原始海岸',dunes:'风积沙海',saltlake:'沙漠盐湖',archipelago:'火山群岛',snowpeaks:'冰川雪峰',alpine:'高山冰斗',fjord:'冰川峡湾',volcano:'火山地形',canyon:'河流峡谷',...WATER_STARTS});
+export const TERRAIN_SITES=Object.freeze({coast:'原始海岸',dunes:'风积沙海',saltlake:'沙漠盐湖',archipelago:'火山群岛',snowpeaks:'冰川雪峰',alpine:'高山冰斗',fjord:'冰川峡湾',volcano:'火山地形',canyon:'河流峡谷',...WATER_STARTS,redwood:'红杉林'});
 const routes=Object.keys(TERRAIN_SITES);
 export function readTerrainSite(href){
  try{const id=new URL(href).searchParams.get('terrainSite');return Object.hasOwn(TERRAIN_SITES,id)?id:null;}catch{return null;}

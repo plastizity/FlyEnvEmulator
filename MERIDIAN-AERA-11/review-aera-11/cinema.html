@@ -1,0 +1,107 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>MERIDIAN · 电影跟拍</title>
+<style>
+*{box-sizing:border-box}
+html{color-scheme:dark;background:#0a1317;color:#f1efe6;font:16px/1.65 system-ui,"Microsoft YaHei",sans-serif}
+body{margin:auto;width:min(1152px,92vw);padding:24px 0 60px}
+header,footer,.row,.caption{display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:12px}
+header,footer{padding:18px 0;border-block:1px solid #304047}
+header b,.num,small{font:600 12px/1.4 ui-monospace,monospace;letter-spacing:.13em;color:#d6ba8c}
+a{color:#b6d2cd;text-decoration:none}
+a:hover{color:#f6d8a7}
+:focus-visible,.slide:focus-within{outline:3px solid #efcb90;outline-offset:4px}
+header a,footer a{font-size:14px}
+h1,h2,h3,p,figure{margin:0}
+h1{font-size:clamp(28px,4vw,48px);letter-spacing:.06em}
+h2{font-size:clamp(21px,2.8vw,32px)}
+h3{font-size:clamp(16px,2vw,21px)}
+p{font-size:14px;color:#bacbcb}
+kbd{font:600 13px monospace;border:1px solid #52676a;border-radius:4px;padding:2px 5px;color:#e4ebdf}
+.row{margin:26px 0 17px}
+img{display:block;width:100%;height:auto;aspect-ratio:16/9;object-fit:cover}
+#exposure img{border-radius:6px;background:#152329}
+.caption{margin-top:18px}
+.caption p{margin:5px 0}
+#fly{background:#f0cca0;color:#242524;padding:10px 21px;font-weight:650;border-radius:5px}
+#fly:hover{background:#ffe4c1}
+nav{display:grid;grid-template-columns:repeat(3,1fr);gap:16px;margin:20px 0 44px}
+button{font:inherit;background:none;border:none;cursor:pointer;color:#bfd1cf;display:flex;align-items:center;gap:12px;text-align:left;padding:10px 0;border-block:2px solid transparent;border-top-color:#304047}
+button img{width:26%;border-radius:3px}
+button:hover,button[aria-pressed=true]{color:#ffe6be;border-top-color:#eac292}
+button .num{display:block;margin-bottom:4px;font-size:10px}
+section{border-top:1px solid #304047}
+.comparisons{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:24px;margin-bottom:26px}
+.slide{--pct:42%;position:relative;overflow:hidden;border-radius:5px;margin:10px 0;background:#16222b}
+.slide img:first-child{position:absolute;inset:0;clip-path:inset(0 calc(100% - var(--pct)) 0 0)}
+.slide input{position:absolute;inset:0;width:100%;height:100%;margin:0;cursor:ew-resize;opacity:0;touch-action:pan-y}
+.divider{position:absolute;inset:0 auto 0 var(--pct);background:white;width:2px;pointer-events:none}
+.divider:before{content:'↔';position:absolute;top:50%;left:1px;transform:translate(-50%,-50%);font-size:19px;text-align:center;width:34px;line-height:34px;border:1px solid #eee;border-radius:50%;background:#13272ecc}
+.slide:before,.slide:after{position:absolute;z-index:1;top:9px;font-size:12px;border-radius:3px;background:#0b1d23c9;color:#fff;pointer-events:none;padding:3px 9px}
+.slide:before{content:'改前';left:9px}
+.slide:after{content:'改后';right:9px}
+footer{margin-top:32px;border-bottom:none}
+@media(max-width:760px){
+ body{padding-top:8px}.comparisons{grid-template-columns:1fr}nav{gap:9px}
+ button{display:block;font-size:13px}button img{width:100%;margin-bottom:7px}button .num{display:none}
+ #fly{width:100%;text-align:center}header b{letter-spacing:.04em}header a{font-size:12px}.row{gap:5px}
+}
+</style>
+</head>
+<body>
+<header><b>MERIDIAN　/　AERA 11</b><a href="index.html">天气与地貌图集 ↗</a></header>
+<main>
+<div class="row"><h1>电影跟拍</h1><p>按 <kbd>K</kbd> 切换跟拍，<kbd>P</kbd> 暂停。拖动取景，滚轮调距离，轻点画面退出。</p></div>
+<figure id="exposure">
+<a id="full" href="images/film-redwood.png" title="查看原图"><img id="hero" src="images/film-redwood.png" alt="教练机在薄雾中飞过红杉树梢" width="1152" height="648"></a>
+<figcaption class="caption"><div aria-live="polite"><h2 id="title">晨雾红杉林</h2><p id="details">高翼教练机 · 当地 05:45 · 离地约 107 米</p></div>
+<a id="fly" href="../Planet-Flight-Offline.html?seed=893&amp;terrainSite=redwood&amp;weatherSeed=56&amp;aircraft=trainer&amp;sunHour=5.75&amp;cinema=1">载入这个起点 ↗</a></figcaption>
+</figure>
+<nav aria-label="选择跟拍场景">
+<button type="button" aria-pressed="true" data-site="redwood" data-weather="56" data-aircraft="trainer" data-time="5.75" data-info="高翼教练机 · 当地 05:45 · 离地约 107 米">
+<img src="images/film-redwood.png" alt="教练机在薄雾中飞过红杉树梢"><span><span class="num">01　05:45</span><b>晨雾红杉林</b></span></button>
+<button type="button" aria-pressed="false" data-site="archipelago" data-weather="527" data-aircraft="airliner" data-time="17.62" data-info="窄体客机 · 当地约 17:37 · 海拔约 747 米">
+<img src="images/film-archipelago.png" alt="夕阳在群岛间的海峡上照出一片金光"><span><span class="num">02　17:37</span><b>群岛夕照</b></span></button>
+<button type="button" aria-pressed="false" data-site="coast" data-weather="893" data-aircraft="business" data-time="16.02" data-info="公务机 · 当地约 16:01 · 海拔约 1,325 米">
+<img src="images/film-coast.png" alt="公务机沿海岸山脊飞行"><span><span class="num">03　16:01</span><b>海岸山脊</b></span></button>
+</nav>
+<section>
+<div class="row"><h2>同机位对照</h2><p>左右拖动白线，或用方向键调节。点击标题可查看改后原图。</p></div>
+<div class="comparisons">
+<figure><h3><a href="images/forest-new.png">红杉林 · 枝层与投影 ↗</a></h3>
+<div class="slide">
+<img src="images/forest-old.png" alt="改前的红杉树冠和地面阴影"><img src="images/forest-new.png" alt="改后的近景枝层和斜向树影">
+<span class="divider"></span><input type="range" value="42" aria-label="调整红杉林改前画面占比"></div>
+<figcaption><p>观察右下方近处树冠的枝条，再看林地上树干和树冠留下的阴影。</p></figcaption></figure>
+<figure><h3><a href="images/shore-new.png">原始海岸 · 大气与水面 ↗</a></h3>
+<div class="slide">
+<img src="images/shore-old.png" alt="改前的海岸和远山"><img src="images/shore-new.png" alt="改后的海岸和近海空气透视">
+<span class="divider"></span><input type="range" value="42" aria-label="调整海岸改前画面占比"></div>
+<figcaption><p>对比左侧岛屿、右侧山脊和远处海天交界的层次。</p></figcaption></figure>
+</div>
+<p>以上均为模拟器实时渲染截图。对照组锁定机型、时刻、天气和地形，使用普通外部跟随视角。跟拍组使用 33° 垂直视角。场景载入后，点击「起飞」开始飞行。</p>
+</section>
+</main>
+<footer><a href="../Planet-Flight-Offline.html">随机起飞 ↗</a><a href="../docs/CINEMA-11.md">渲染与测试记录 ↗</a></footer>
+<script>
+const byId=id=>document.getElementById(id);
+const buttons=document.querySelectorAll('nav button');
+for(const button of buttons)button.addEventListener('click',()=>{
+ for(const item of buttons)item.setAttribute('aria-pressed',String(item===button));
+ const image=button.querySelector('img'),d=button.dataset;
+ byId('hero').src=image.src;byId('hero').alt=image.alt;byId('full').href=image.src;
+ byId('title').textContent=button.querySelector('b').textContent;
+ byId('details').textContent=d.info;
+ const query=new URLSearchParams({seed:893,terrainSite:d.site,weatherSeed:d.weather,aircraft:d.aircraft,sunHour:d.time,cinema:1});
+ byId('fly').href='../Planet-Flight-Offline.html?'+query;
+});
+for(const slider of document.querySelectorAll('.slide input')){
+ const move=()=>slider.parentElement.style.setProperty('--pct',slider.value+'%');
+ slider.addEventListener('input',move);move();
+}
+</script>
+</body>
+</html>

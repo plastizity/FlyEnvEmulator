@@ -44,28 +44,29 @@ export class EffectsDisplay{
   hideAirflow(state,origin,mode){this.#live();this.#airflow.update(state,origin,0,mode,false);}
   resetWakes(){this.#live();this.#wake.reset();}
   setQuality(level){this.#live();this.#life.setQuality?.(level);}
-  setSolarDirection(sun){this.#live();this.#wake.sun.copy(sun);}
+  setSolarDirection(sun){this.#live();this.#wake.sun.copy(sun);this.#airflow.sun.copy(sun);}
+  setAirflowWidth(v){this.#live();if(![1,1.85,2.7].includes(v))return false;this.#airflow.settings.width=v;return true;}
   setAirflowTrigger(v){this.#live();if(![.9,1,1.15].includes(v))return false;this.#airflow.settings.trigger=v;return true;}
   readAirflow(){
     const a=this.#airflow;if(!a)return null;
-    return Object.freeze({threshold:a.threshold,mistVisible:a.mist.visible,meshVisible:a.mesh.visible,intensity:a.intensity,trigger:a.settings.trigger});
+    return Object.freeze({threshold:a.threshold,mistVisible:a.mist.visible,meshVisible:a.mesh.visible,intensity:a.intensity,trigger:a.settings.trigger,width:a.settings.width});
   }
   // Actual resource handles are restricted to explicitly enabled test/audit
-  // fixtures. Normal HUD uses the four-scalar immutable airflow product.
+  // fixtures. Normal HUD uses the immutable airflow snapshot.
   borrowForAudit(){
     if(!this.#audit||this.#state!=='attached')throw Error('EffectsDisplay forensic access unavailable');
     return Object.freeze({airflow:this.#airflow,seaWake:this.#wake,airLife:this.#life,jetEffects:this.#jet});
   }
   snapshot(){return Object.freeze({state:this.#state,generation:this.#generation,selectionRevision:this.#selection,
     nearFrame:this.#nearFrame,lateFrame:this.#lateFrame,...this.#counts,airflow:this.readAirflow()});}
-  prepareNear(plan,{frameId,state,origin,dt,mode}){
+  prepareNear(plan,{frameId,state,origin,dt,mode,humidity}){
     this.#check(plan,frameId,'near-effects');
     if(frameId<=this.#nearFrame||this.#nearFrame!==this.#lateFrame||[plan.wakeUpdate,plan.airflowUpdate,plan.wakeEnabled,plan.airflowEnabled].some(v=>typeof v!=='boolean')||
        plan.wakeUpdate!==plan.airflowUpdate||(!plan.wakeUpdate&&(plan.wakeEnabled||plan.airflowEnabled))||(!plan.wakeEnabled&&plan.airflowEnabled))
       throw Error('Duplicate, incomplete or invalid near-effect plan');
     this.#nearFrame=frameId;this.#nearReady=false;
     if(plan.wakeUpdate){this.#wake.update(state,origin,dt,mode,plan.wakeEnabled);this.#counts.wakeUpdates++;}
-    if(plan.airflowUpdate){this.#airflow.update(state,origin,dt,mode,plan.airflowEnabled);this.#counts.airflowUpdates++;}
+    if(plan.airflowUpdate){this.#airflow.update(state,origin,dt,mode,plan.airflowEnabled,humidity);this.#counts.airflowUpdates++;}
     this.#counts.nearStages++;this.#nearReady=true;
     return Object.freeze({frameId,generation:this.#generation,selectionRevision:this.#selection,kind:plan.kind,
       wakePrepared:plan.wakeUpdate,airflowPrepared:plan.airflowUpdate,wakeEnabled:plan.wakeEnabled,airflowEnabled:plan.airflowEnabled});

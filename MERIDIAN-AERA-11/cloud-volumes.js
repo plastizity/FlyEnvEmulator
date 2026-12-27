@@ -5,8 +5,8 @@ import * as T from './vendor/three.module.min.js';
 import {createCloudBillows} from './cloud-optics.js';
 import {PLANET_LIGHT_GLSL,lunarDirectionAtTime} from './natural-light.js';
 import {CLOUD_TYPES,CLOUD_SPECIES,CLOUD_FEATURES,cloudGenusForConvective} from './cloud-taxonomy.js';
-const R=6371000, TAU=Math.PI*2, NX=80,NY=64,NZ=56, COLS=8,ROWS=NZ/COLS,
-      TW=NX*COLS,TH=NY*ROWS*4, GRID=46000, FAIR_GRID=14200, CANDIDATE_LIMIT=66000;
+import {NX,NY,NZ,COLS,ROWS,TW,TH,HUMILIS,atlasIndex,bakeCloudAtlas} from './cloud-atlas.js';
+const R=6371000, TAU=Math.PI*2, GRID=46000, FAIR_GRID=14200, CANDIDATE_LIMIT=66000;
 const V=()=>new T.Vector3(), sat=x=>Math.max(0,Math.min(1,x));
 const sm=(a,b,x)=>{x=sat((x-a)/(b-a));return x*x*(3-2*x);};
 const lerp=(a,b,t)=>a+(b-a)*t;
@@ -15,240 +15,26 @@ const rng=n=>()=>mix32(n=(n+0x9e3779b9)>>>0)/4294967296;
 const QUAL=Object.freeze({economy:[2,2,44000],balanced:[4,3,52000],low:[2,4,46000],medium:[5,8,56000],high:[8,12,64000]});
 const boundSeed=(x,y,z,seed)=>mix32(Math.imul(x,0x9e3779b1)^Math.imul(y,0x85ebca6b)^Math.imul(z,0xc2b2ae35)^seed);
 
-// Normalized control lobes (x,z in [-1,1], y in [0,1]). The small fair-weather
-// cloud has a common flat base and asymmetric cauliflower terraces. The cumulonimbus
-// has a feeder, offset deep updraft, raised overshooting top and downwind shelf.
-const CU_PRIMARY=[[-.10,.28,-.02,.79,.16,.67],[-.49,.38,.08,.34,.21,.39],[-.25,.43,-.22,.38,.29,.32],
- [-.11,.55,.03,.38,.32,.43],[.09,.61,-.12,.29,.29,.29],[.30,.42,.13,.37,.25,.36],
- [.56,.32,-.09,.26,.17,.37],[-.47,.32,-.28,.31,.17,.28],[.02,.37,.36,.38,.21,.29],[-.69,.29,.14,.22,.13,.25],
- [-.30,.48,.16,.17,.14,.20],[-.16,.65,.18,.18,.16,.20],[.16,.58,.05,.17,.18,.16],[.45,.43,-.16,.20,.14,.20]];
-// Attached daughter heads on selected mature turrets. Preserve the original
-// condensation mass; carve the necks of three overlapping primary towers
-// before adding shoulders. Separate heads without a detached particle field.
-const CU=(()=>{
- const p=CU_PRIMARY.map(q=>q.slice());
- for(const i of [2,3,4,5]) {p[i][3]*=.77;p[i][5]*=.79;}
- const r=rng(0x83675af);
- for(const i of [1,2,3,4,5,6,8]){
-  const [x,y,z,rx,ry,rz]=p[i],turn=r()*TAU;
-  for(let j=0;j<5;j++){
-   const a=turn+TAU*(j+.23*r())/5,rad=.72+.13*r(),h=y+(.05+.58*r())*ry,sz=.40+.21*r();
-   const xx=x+rx*rad*Math.cos(a),zz=z+rz*rad*Math.sin(a);
-   p.push([xx,h,zz,rx*sz,ry*(sz*.70+.06),rz*(sz+.02)]);
-   if(j%2===0)p.push([xx+rx*.16*Math.cos(a+.28),h+.20*ry,zz+rz*.15*Math.sin(a-.35),rx*.24,ry*.20,rz*.24]);
-  }
- }
- return p;
-})(),
- CB=(()=>{
-  // Each (x, z, top, half-width, half-depth, tilt-x, tilt-z) is a real feeder in
-  // this optical model, not a spherical particle. Upwind towers mature at
-  // different heights and remain individually readable along the flanking line.
-  const p=[[-.14,.147,-.01,.65,.135,.62],[-.38,.145,.15,.42,.10,.34],
-           [.13,.135,-.07,.43,.118,.42],[-.47,.13,-.24,.36,.092,.34]];
-  const risers=[[-.24,-.09,.914,.265,.33,.055,.015],[-.41,.255,.754,.23,.23,-.037,.051],
-   [-.59,-.17,.527,.19,.25,-.053,-.042],[-.01,-.375,.704,.204,.206,.085,-.026],
-   [.18,.196,.460,.172,.208,.058,.064],[-.68,.245,.360,.163,.17,-.049,.032],
-   [.04,.405,.512,.127,.16,.006,.058]];
-  const random=rng(0xdbbd7182);
-  for(const [x,z,top,rx,rz,tx,tz] of risers){
-   const span=top-.13;
-   // The column wall narrows, then swells at the buoyant crown. Differently
-   // placed corona lobes create real gaps behind the flanking turrets.
-   p.push([x+.38*tx,.13+.36*span,z+.38*tz,rx*.91,span*.45,rz*.89]);
-   p.push([x+.73*tx,top-rx*.57,z+.73*tz,rx*.88,Math.min(rx*.73,span*.38),rz*.94]);
-   p.push([x+tx,top-rx*.28,z+tz,rx*.62,rx*.35,rz*.65]);
-   const turn=random()*TAU;
-   for(let j=0;j<6;j++){
-    const a=turn+TAU*(j+.27*random())/6,rr=.31+.29*random(),y=top-rx*(.34+.73*random());
-    const px=x+tx+(.60+.16*random())*rx*Math.cos(a),pz=z+tz+(.58+.19*random())*rz*Math.sin(a);
-    p.push([px,y,pz,rx*rr,rx*(rr*.70+.055),rz*(rr*.9+.065)]);
-    if(j%2===0)p.push([px+.21*rx*Math.cos(a+.46),y+.11*rx,pz+.22*rz*Math.sin(a-.36),rx*.236,rx*.162,rz*.227]);
-   }
-  }
-  return p;
- })();
-// A single low-draw fair-weather bank contains seven detached, flattened little
-// clouds, not one 4-km-wide solid pancake. Each member has its own height, width,
-// spacing and offset. Nonzero-space contours are measured below, not inferred
-// from the empty proxy bounding box. x/z are normalized -1..1; y is 0..1.
-const HUMILIS=[[-.70,.285,-.37,.23,.105,.25],[-.19,.33,-.57,.27,.19,.23],
- [.43,.31,-.54,.23,.101,.19],[.75,.465,.02,.17,.14,.22],[-.37,.465,.11,.23,.19,.21],
- [.14,.46,.31,.21,.154,.26],[-.61,.55,.59,.215,.11,.17]];
-const SHALLOW=HUMILIS.flatMap(([x,y,z,rx,ry,rz],j)=>[[x,y,z,rx,ry,rz],
- [x+rx*.28,y+ry*.56,z-rz*.06,rx*.62,ry*(.59+.08*(j%3)),rz*.63]]);
-// Independent congestus template: a broad low feeder feeds three offset columns
-// ending at unequal heights, with several small turrets. It is not a stretched
-// mediocris or a cumulonimbus with its anvil removed.
-const TOWER=[[-.03,.20,.02,.76,.145,.65],[-.42,.27,.08,.38,.21,.39],[.39,.28,-.12,.37,.19,.41],
- [-.19,.36,.00,.40,.29,.41],[-.16,.56,.01,.30,.31,.33],[-.10,.72,.01,.235,.229,.255],
- [-.08,.842,-.025,.155,.123,.170],[-.169,.798,-.11,.124,.126,.145],[-.012,.770,.09,.119,.13,.135],
- [.25,.43,-.14,.306,.23,.32],[.29,.575,-.16,.229,.178,.24],[.34,.684,-.18,.146,.10,.148],
- [.173,.618,-.275,.123,.12,.143],[.39,.585,-.080,.130,.123,.162],[-.46,.36,.25,.273,.207,.254],
- [-.48,.49,.26,.19,.20,.198],[-.48,.606,.27,.124,.116,.126],[-.57,.538,.34,.137,.110,.141],
- [-.350,.465,.30,.13,.112,.135],[.51,.32,.13,.232,.135,.231],[-.54,.25,-.21,.239,.13,.221]];
 const FAMILIES=[CLOUD_SPECIES.CuHumilis.name,CLOUD_SPECIES.CuMediocris.name,CLOUD_SPECIES.CuCongestus.name,'cumulonimbus'];
-function volumeAtlas(){
- const vox=NX*NY*NZ,data=new Uint8Array(TW*TH*4),r=rng(0x3887d29f),nt=new Float32Array(32768);
- for(let i=0;i<nt.length;i++)nt[i]=r();
- function noise(x,y,z){const ix=Math.floor(x),iy=Math.floor(y),iz=Math.floor(z),bx=ix&31,by=(iy&31)<<5,bz=(iz&31)<<10,xx=(ix+1)&31,yy=((iy+1)&31)<<5,zz=((iz+1)&31)<<10;
-  x-=ix;y-=iy;z-=iz;x=x*x*(3-2*x);y=y*y*(3-2*y);z=z*z*(3-2*z);
-  return lerp(lerp(lerp(nt[bx|by|bz],nt[xx|by|bz],x),lerp(nt[bx|yy|bz],nt[xx|yy|bz],x),y),lerp(lerp(nt[bx|by|zz],nt[xx|by|zz],x),lerp(nt[bx|yy|zz],nt[xx|yy|zz],x),y),z);
- }
- // Distances to jittered 3-D feature points give liquid convection its
- // lobed growth fronts. The two scales are baked into the optical density,
- // not multiplied over a finished image. This shape reads from any viewpoint.
- function cell(x,y,z){
-  const ax=Math.floor(x),ay=Math.floor(y),az=Math.floor(z);let m=3.1;
-  for(let dz=-1;dz<=1;dz++)for(let dy=-1;dy<=1;dy++)for(let dx=-1;dx<=1;dx++){
-   const xx=ax+dx,yy=ay+dy,zz=az+dz,i=(xx&31)|((yy&31)<<5)|((zz&31)<<10),
-    a=xx+.10+.80*nt[i]-x,b=yy+.10+.80*nt[(i+6113)&32767]-y,c=zz+.10+.80*nt[(i+19609)&32767]-z;
-   m=Math.min(m,a*a+b*b+c*c);
-  }
-  return Math.sqrt(m);
- }
- const shapes=[];const bounds=()=>({lo:[1,1,1],hi:[0,0,0]});
- const grow=(b,x,y,z)=>{b.lo[0]=Math.min(b.lo[0],x);b.lo[1]=Math.min(b.lo[1],y);b.lo[2]=Math.min(b.lo[2],z);b.hi[0]=Math.max(b.hi[0],x);b.hi[1]=Math.max(b.hi[1],y);b.hi[2]=Math.max(b.hi[2],z);};
- for(let k=0;k<4;k++){
-  const bulk=bounds(),parts=k===2?HUMILIS.map(bounds):[];
-  const zones=(k===3?TOWER:k===2?SHALLOW:k===1?CB:CU).map(([x,y,z,rx,ry,rz])=>[x,y,z,1/rx,1/ry,1/rz]), d=new Float32Array(vox),plane=NX*NY;
-  // Bin lobes by slice: ignores only ellipsoids far outside their support.
-  // The anisotropic eroded billows themselves are evaluated in three dimensions.
-  const sliceZones=Array.from({length:NZ},(_,zz)=>zones.filter(p=>Math.abs((zz/(NZ-1)*2-1)-p[2])<1.46/p[5]+.10));
-  for(let z=1;z<NZ-1;z++)for(let y=1;y<NY-1;y++)for(let x=1;x<NX-1;x++){
-   const a=x/(NX-1)*2-1,b=y/(NY-1),c=z/(NZ-1)*2-1;
-   const coarse=noise(2.7*a+7,4*b+1.8,2.7*c+11)-.5,grain=noise(7.6*a+16,11*b+21,7.6*c+3)-.5,
-    fine=noise(17*a+4,19*b+12,17*c+21)-.5;
-   const X=a+coarse*(k===2?.046:.12),Y=b+(noise(3.4*a+14,3.5*b+8,3.4*c+20)-.5)*(k===2?.023:.057),Z=c+grain*(k===2?.025:.055);
-   let shape=-5,baseShape=-5;
-   for(const p of sliceZones[z]){
-    const xx=(X-p[0])*p[3],yy=(Y-p[1])*p[4],zz=(Z-p[2])*p[5],value=1-(xx*xx+yy*yy+zz*zz);
-    // Four broad low feeds must not inherit the radius-scaled turbulence of
-    // the compact buoyant crowns: doing so makes them flat hovering discs.
-    if(k===1&&p[1]<=.147)baseShape=Math.max(baseShape,value);else shape=Math.max(shape,value);
-   }
-   // Soft stochastic erosion is genuinely 3D. Break the idealized tops into
-   // turrets without perforating the lower feeder. No frame-random alpha.
-   let f=shape+coarse*.53+grain*.56+fine*.21, iceDensity=0;
-   if(k===1){
-    // 3-D, asymmetrical ice shelf over the actual updraft, glowing thin at
-    // its feathered downshear end. The wedge pinches both vertically and
-    // transversely; there is no horizontal plate spanning the entire top.
-    const tail=sm(-.19,.89,X),u=(X-.273)/.644,span=(.48-.105*tail)*(1.+.12*(grain+.28)),
-     v=(Z+.065+.13*tail*tail+.025*coarse)/span;
-    // Shear stretches ice filaments along the existing downwind axis. Keep
-    // a joined shelf near the updraft but let the far end become translucent
-    // and vertically corrugated instead of one uniformly opaque convex lid.
-    const feather=noise(2.7*a+19.+.7*coarse,13.*b+9.,13.*c+4.+.9*coarse)-.5;
-    const billow=noise(3.1*a+14.2+.34*grain,4.1*b+8.1,5.55*c+4.1)-.5;
-    const apron=sm(-.29,.30,X),crest=noise(2.45*a+9.3+coarse,4.1*b+4.7,5.4*c+18.2+.61*coarse)-.5;
-    // Flow off the raised overshoot into a thinner, asymmetric, corrugated
-    // downshear sheet. Folds are broad and advected with this very cloud;
-    // their amplitude falls to zero where central liquid dominates.
-    // Two connected outflow fans carry ice away from the overshoot. Toward
-    // the edge they diverge and lower the surface between them; the exposed
-    // windward crown remains liquid. These are broad density contours, not
-    // bright streaks in the shader or periodic bands on a flat shell.
-    const spread=sm(-.24,.83,X),bend=.034*coarse+.036*crest;
-    const l0=(Z+.154+.158*spread-bend)/(.085+.077*spread),
-     l1=(Z-.018-.125*spread+bend)/(.080+.063*spread),
-     gap=(Z+.080+.014*spread-bend)/(.075+.059*spread);
-    const fork=sm(-.26,.01,X)*(1.-.64*sm(.64,.97,X))*
-     (.078*Math.exp(-l0*l0)+.064*Math.exp(-l1*l1)-.037*Math.exp(-gap*gap));
-    const capY=fork+.764+.031*tail-.025*tail*tail+.030*coarse+.016*grain
-     +apron*(.073*feather+.113*billow+.076*crest);
-    const dy=Y-capY,thick=(dy>0?.082:.121)*(1.-.72*tail)*(1.+.36*tail*feather+.18*billow);
-    const canopy=1.-u*u-v*v-(dy/thick)**2+.43*feather*tail+.30*coarse+.22*grain;
-    // Sharper edges and organic cauliflower: medium-scale indentations
-    // between strong lobes plus a much finer, correlated veil at boundaries.
-    // Vary the vertical scales to keep strong liquid risers different from ice.
-    const fold=noise(11.1*a+3.7*coarse+5.,13.0*b+2.0*grain+20.,11.2*c+1.8*coarse+13.)-.5;
-    const body=sm(.15,.39,b);
-    const sc=cell(6.2*a+1.40*coarse+12.,4.75*b+.80*grain+13.,6.8*c+1.22*coarse+24.);
-    const smal=cell(14.8*a+1.8*coarse+15.,10.8*b+.79*grain+9.,15.6*c+1.42*coarse+8.);
-    const boil=(.52-sc)*(2.10+.55*body)+(.53-smal)*.86;
-    // Erosion is bounded to the surface of the explicit risers. Applying the
-    // same additive displacement to the large feeder ellipse otherwise makes
-    // horizontally stretched, disconnected patches with no supporting stem.
-    const crownSupport=sm(-.85,-.05,shape);
-    f=shape+.42*coarse+.46*grain+.29*fold+.12*fine+
-      boil*(.27+.49*body)*(.40+.60*crownSupport);
-    const foundation=baseShape+.18*coarse+.19*grain+.08*fine;
-    const baseDensity=.63*sm(-.08,.64,foundation);
-    const riser=sm(.20,.52,b)*(1.-sm(.76,.91,b));
-    f-=riser*.18*(.43+fold)*(1.-sm(.35,.84,shape));
-    const silk=noise(1.76*a+8.8+.54*coarse,10.9*b+5.5+coarse,9.4*c+12.2+coarse);
-    // Woven ice extends the silhouette at the downslope, but only its densest
-    // filaments remain optically thick. Weather and world placement do not change.
-    const expanse=.71+.29*silk+.15*billow-.14*tail*sm(.21,.66,.52-silk);
-    iceDensity=Math.max(baseDensity,sm(-.10,.49,canopy+.47*feather-.126)*(1.-tail*(.47-.36*feather-.16*coarse))*expanse);
-   }else if(k===0||k===3){
-    // The old smooth, max-of-ellipsoids liquid core lost its visible boiling
-    // fronts as soon as the common density gradient saturated. Keep that core;
-    // scallop only the upper and lateral condensation fronts. These two
-    // existing cellular scales are baked once, not sampled at screen-space
-    // frequency or made temporal. Do not roughen the shared condensation base.
-    if(shape> -1.45){
-     const crown=sm(.16,.44,b),boundary=1.-sm(.46,.98,shape);
-     const lobe=cell(4.4*a+1.3*coarse+11.,3.9*b+.8*grain+8.,4.5*c+1.24*coarse+15.),
-      bud=cell(9.0*a+1.4*grain+6.,8.4*b+.86*coarse+19.,9.2*c+1.21*coarse+22.);
-     f+=crown*boundary*(1.66*(.52-lobe)+.57*(.50-bud));
-    }
-   }
-   const floor=k===1?sm(.087,.114,b+.012*coarse+.007*grain):sm(k?.045:.093,k?.105:.165,b+grain*.026),
-    rim=sm(0,.044,Math.min(1-Math.abs(a),1-Math.abs(c),1-b));
-   // Broad, nearly level condensation base, coherent interiors and a thin
-   // sheared boundary. Do not soften every edge over the whole cell width.
-   const liquid=k===1?sm(-.10,.43,f):(k===0||k===3?sm(-.12,.37,f):sm(-.14,.55,f));
-   const val=d[z*plane+y*NX+x]=Math.max(liquid,iceDensity)*floor*rim*(.83+.27*grain+.15*fine+.09*coarse);
-   if(val>=.12){const xx=x/(NX-1),yy=y/(NY-1),zz=z/(NZ-1);grow(bulk,xx,yy,zz);
-    if(k===2){let g=0,v=1e6;for(let j=0;j<HUMILIS.length;j++){const q=HUMILIS[j],dd=((a-q[0])/q[3])**2+((c-q[2])/q[5])**2;if(dd<v){v=dd;g=j;}}grow(parts[g],xx,yy,zz);}}
-
-  }
-  // Separable binomial smoothing before differentiating the optical mass;
-  // unlike long-distance one-axis differences this does not invent bands
-  // where a distant lobe happens to lie in the same row of the volume.
-  const ca=new Float32Array(vox),cb=new Float32Array(vox);
-  for(let kAxis=0;kAxis<3;kAxis++){
-   const stride=kAxis===0?1:kAxis===1?NX:plane,limit=kAxis===0?NX:kAxis===1?NY:NZ;
-   const src=kAxis===0?d:kAxis===1?ca:cb,dst=kAxis===1?cb:ca;
-   for(let z=0;z<NZ;z++)for(let y=0;y<NY;y++)for(let x=0;x<NX;x++){
-    const idx=z*plane+y*NX+x,w=kAxis===0?x:kAxis===1?y:z;
-    dst[idx]=(6*src[idx]+4*((w?src[idx-stride]:0)+(w+1<limit?src[idx+stride]:0))+
-      (w>1?src[idx-2*stride]:0)+(w+2<limit?src[idx+2*stride]:0))/16;
-   }
-  }
-  for(let z=0;z<NZ;z++)for(let x=0;x<NX;x++){
-   let cap=0;for(let y=NY-1;y>=0;y--){const i=z*plane+y*NX+x,here=d[i],idx=atlasIndex(k,x,y,z);
-    // Cartesian direction-length packing in GBA. Direction tracks the smooth
-    // density gradient in box coordinates; length carries the skylight
-    // access integral. Cartesian filtering is continuous at the underside,
-    // unlike interpolation across the octahedral normal map's fold.
-    const gx=(ca[i-(x?1:0)]-ca[i+(x+1<NX?1:0)])*(NX-1),
-     gy=(ca[i-(y?NX:0)]-ca[i+(y+1<NY?NX:0)])*(NY-1),
-     gz=(ca[i-(z?plane:0)]-ca[i+(z+1<NZ?plane:0)])*(NZ-1);
-    const n=Math.hypot(gx,gy,gz),sky=Math.exp(-cap*(k?.26:.245)*35/(NY-1)),size=.38+.62*sky,factor=size/Math.max(.005,n);
-    data[idx]=Math.round(255*sat(here));data[idx+1]=Math.round(127.5*(1+gx*factor));
-    data[idx+2]=Math.round(127.5*(1+(n<.005?size:gy*factor)));data[idx+3]=Math.round(127.5*(1+gz*factor));
-    cap+=here;
-   }
-  }
-  shapes[k]={bounds:bulk,parts,tallest:k===2?Math.max(...parts.map(b=>b.hi[1]-b.lo[1])):bulk.hi[1]-bulk.lo[1]};
- }
+function volumeAtlas(result){
+ const data=result?.data??null,shapes=result?.shapes;
  const texture=new T.DataTexture(data,TW,TH,T.RGBAFormat);texture.minFilter=texture.magFilter=T.LinearFilter;
  texture.wrapS=texture.wrapT=T.ClampToEdgeWrapping;texture.generateMipmaps=false;texture.needsUpdate=true;
  texture.name='Procedural density + light accessibility · Cu, Cb, seven detached humilis and independently sculpted congestus';texture.userData.shapes=shapes;texture.userData.layout=Object.freeze({nx:NX,ny:NY,nz:NZ,columns:COLS,rows:ROWS,families:4});return texture;
 }
-function atlasIndex(k,x,y,z){return 4*(((Math.floor(z/COLS)+ROWS*k)*NY+y)*TW+(z%COLS)*NX+x);}
 // Repack the generated atlas once. Trilinear sampling then runs in the
 // WebGL2 texture unit, including along the old atlas' slice boundaries.
 // The CPU sampler still uses its original 2D layout for passage queries.
-function nativeVolumeTexture(atlas){
- const src=atlas.image.data,bytes=new Uint8Array(src.length);
+function repackVolume(src){
+ const bytes=new Uint8Array(src.length);
  for(let k=0;k<4;k++)for(let z=0;z<NZ;z++)for(let y=0;y<NY;y++){
    const i=atlasIndex(k,0,y,z);
    bytes.set(src.subarray(i,i+4*NX),((k*NZ+z)*NY+y)*4*NX);
  }
+ return bytes;
+}
+function nativeVolumeTexture(atlas){
+ const bytes=atlas.image.data?repackVolume(atlas.image.data):null;
  const tex=new T.Data3DTexture(bytes,NX,NY,NZ*4);
  tex.name='Convective clouds / trilinear density and sky access';
  tex.format=T.RGBAFormat;tex.minFilter=tex.magFilter=T.LinearFilter;
@@ -281,6 +67,8 @@ const FRAG=`
 varying vec3 vBox;varying float vExitZ;
 ${PLANET_LIGHT_GLSL}
 uniform float uProxyMSL,uAerialEyeMSL;uniform vec4 uMorph,uMoonLocal;uniform vec2 uAc;
+uniform vec3 uGroundReturn;
+uniform mat3 uGroundLocal;
 uniform vec3 uEye,uDims,uSunLocal;uniform vec2 uShear;uniform vec2 uLean;uniform sampler2D uVolume;
 uniform sampler2D uFineField;uniform float uErode;
 uniform float uKind,uTemplate,uShallow,uOpacity,uSteps,uMistGain;
@@ -313,6 +101,22 @@ vec2 atlasUV(vec2 xy,float z,float k){return (vec2(mod(z,${COLS}.)*${NX}.,(floor
 #ifdef VOLUME_3D
 uniform highp sampler3D uTrilinear;
 uniform highp sampler3D uBillows;
+float budGain;
+uniform vec3 uBandLow[4],uBandHigh[4];
+// Clip against the already bent ray. Never bridge an internal gap by
+// stretching the step length. March the original intervals in the union.
+vec2 supportWindow(vec3 eye,vec3 ray,float t0,float t1){
+ vec3 r=mix(vec3(-1.),vec3(1.),step(vec3(0.),ray))/max(abs(ray),vec3(1.e-8));
+ vec2 span=vec2(2.,-1.);
+ for(int b=0;b<4;b++){
+  vec3 a=(uBandLow[b]-eye)*r,c=(uBandHigh[b]-eye)*r;
+  vec3 lo=min(a,c),hi=max(a,c);
+  float p=max(max(lo.x,lo.y),max(t0,lo.z)),q=min(min(hi.x,hi.y),min(t1,hi.z));
+  if(p<=q)span=vec2(min(span.x,p),max(span.y,q));
+ }
+ return span;
+}
+
 // Sample the condensed liquid at its actual scattering point. Larger
 // turrets on storms, attenuated relief on thin lenses and ice shelves.
 vec4 meridianTurret(vec3 q){
@@ -321,7 +125,7 @@ vec4 meridianTurret(vec3 q){
  vec3 p=metres/span;
  p.x+=.22*p.z;p.z-=.24*p.x;
  p+=vec3(-uShear.x,-uShear.y,uShear.x);
- vec4 f=textureLod(uBillows,p,0.)-.5;
+ vec4 f=(textureLod(uBillows,p,0.)-.5)*budGain;
  f.gba=vec3(f.g+.22*f.a,f.b,f.a-.24*f.g);
  return f*(1.-.68*uAc.y)*(1.-.64*uKind*smoothstep(.60,.82,q.y));
 }
@@ -354,9 +158,12 @@ vec4 field(vec3 q){q.xz-=uLean*(q.y-.30)*(.74+.26*q.y);q=clamp(q,vec3(0.),vec3(1
   f.gba=mix(f.gba,.5+.5*nl*(.38+.62*(.63+.35*q.y)),uAc.y);
  }else if(uTemplate>.5&&uTemplate<1.5){
   vec3 p=q;p.x+=smoothstep(.54,.745,q.y)*max(0.,q.x-.465)*(1.-uMorph.y)*2.7;
-  if(uMorph.z>.002)p.y+=.148*uMorph.z*mammaBulge(q);
+  // Outside the analytic droop's compact support its contribution is
+  // identically zero. This applies to sun rays as well as camera rays.
+  if(uMorph.z>.002&&q.y>.45&&q.y<.765&&abs(q.z-.464)<.225&&abs(q.x-.674)<.27)
+    p.y+=.148*uMorph.z*mammaBulge(q);
   f=atlasField(p,1.);if(uMorph.x<.999){vec3 young=q;young.x+=.072;f=mix(atlasField(young,3.),f,uMorph.x);}
-  if(uMorph.w>.002){float cap=uMorph.w*capLayer(q);if(cap>f.r){vec2 delta=q.xz-vec2(.397,.465);vec3 nc=normalize(vec3(4.1*delta.x,1.,6.4*delta.y));
+  if(uMorph.w>.002&&q.y>.73){float cap=uMorph.w*capLayer(q);if(cap>f.r){vec2 delta=q.xz-vec2(.397,.465);vec3 nc=normalize(vec3(4.1*delta.x,1.,6.4*delta.y));
     f.gba=.5+.5*.88*nc;f.r=cap;}}
  }else f=atlasField(q,uTemplate);
  // Remove weak edges first; dying cells also break into separate islands.
@@ -381,6 +188,16 @@ float massDistance(float m,float d0,float mid,float d1){
 void main(){
  vec3 dir=vBox-uEye,inv=1./(dir+vec3(0.0000001)),lo=(vec3(0.)-uEye)*inv,hi=(vec3(1.)-uEye)*inv;
  vec3 start=min(lo,hi),end=max(lo,hi);float t0=max(0.,max(start.x,max(start.y,start.z))),t1=min(1.000001,min(end.x,min(end.y,end.z)));
+ #ifdef VOLUME_3D
+  // Direction derivatives are valid here, before any lane has discarded.
+  // The same cone controls extinction warp and the scattering normal.
+  vec3 rayUnit=normalize(dir*uDims);
+  float cone=max(length(dFdx(rayUnit)),length(dFdy(rayUnit)));
+  float rayMetres=length(dir*uDims)*mix(t0,t1,.38);
+  // Retire sub-pixel gradients continuously. The shared 3D field needs
+  // no mip-chain allocation or second trilinear fetch.
+  budGain=1.-smoothstep(.62,3.2,cone*rayMetres*43./clamp(uDims.y*.42,285.,2480.));
+ #endif
  if(t0>=t1)discard;
  float len=length(dir*uDims),traceLen=(t1-t0)*len;
  // Wide anvils need extra optical samples only on long oblique rays. External
@@ -395,14 +212,23 @@ void main(){
  // Endpoint quadrature cannot recover a whole billow between two samples.
  vec3 crossed=abs(dir)*(t1-t0)*vec3(${NX-1}.,${NY-1}.,${NZ-1}.);
  float cells=max(crossed.x,max(crossed.y,crossed.z));
- float rate=mix(.52,.89,smoothstep(4.,12.,uSteps));
+ // The optical integral already samples both the centre and the end of
+ // every interval. Keep at least one density sample per crossed voxel on
+ // the standard path, retaining the denser high-tier integration.
+ float rate=mix(.51,.89,smoothstep(8.,12.,uSteps));
  float ordinary=clamp(cells*rate,2.*uSteps,min(85.,8.*uSteps));
  float storm=min(88.,max(cells*rate,max(17.,uSteps*3.5)+smoothstep(1500.,20000.,traceLen)*uSteps*4.0));
  float steps=mix(ordinary,storm,uKind),dt=(t1-t0)/steps,trans=1.,first=2.,prevT=t0;vec3 sum=vec3(0.);float visibleT=0.;
  float sun=uSunLocal.y,day=smoothstep(-.14,.28,sun),dusk=(1.-smoothstep(.02,.45,abs(sun)))*smoothstep(-.23,-.015,sun);
  vec3 toExit=normalize(dir*uDims),mist0=vec3(0.),mist1=vec3(0.);bool hasMist=uMistGain>.0001;
  if(hasMist){mist0=mistInterval(toExit,uMistHead,uMistMid);mist1=mistInterval(toExit,uMistMid,uMistEnd);}
- float facing=max(0.,dot(toExit,uSunLocal)),rim=pow(facing,7.);
+ float mu=clamp(dot(toExit,uSunLocal),-1.,1.);
+ float facing=max(0.,mu),rim=pow(facing,7.);
+ // Two scattering lobes. The forward peak stays narrow on a thin veil,
+ // while the weaker backscatter broadens over water droplets.
+ float peak=.039/max(.04,1.04-mu),back=.23*max(.0,-mu);
+ float returnWeight=1.-smoothstep(6000.,24500.,t0*len);
+ vec3 ground=uGroundReturn*returnWeight;
  vec3 sunStep=uSunLocal/max(uDims,vec3(1.));float lightStride=clamp(min(uDims.y*.082,min(uDims.x,uDims.z)*.10),38.,870.);
  vec3 night=vec3(.022,.035,.068),skyFill=mix(vec3(.238,.310,.408),vec3(.119,.176,.251),uKind);
  // Interpolate the incoming spectral solar column over this ray segment;
@@ -429,6 +255,15 @@ void main(){
    // Avoid projecting a single warp over the whole height of the tower.
    float span=clamp(uDims.y*1.27,880.,7300.);
    vec3 patchUV=closest*uDims/span;
+   #ifdef VOLUME_3D
+    // One 3D lookup per frequency eliminates six projected 2D taps and
+    // locks the curl to the air mass as the cockpit rolls.
+    vec3 drift=vec3(-uShear.x,-uShear.y,uShear.x);
+    vec4 eddy=textureLod(uBillows,patchUV+drift,0.)-.5;
+    vec3 tuft=.79*eddy.gba+.24*eddy.r;
+    vec4 fray=(textureLod(uBillows,patchUV*3.24+.069*tuft+drift,0.)-.5)*budGain;
+    vec3 wisp=.62*fray.gba+.34*fray.r;
+   #else
    vec3 blend=toExit*toExit;blend*=blend;blend/=dot(blend,vec3(1.));
    vec3 tuft=texture2D(uFineField,patchUV.yz).rgb*blend.x+
              texture2D(uFineField,patchUV.zx).rgb*blend.y+
@@ -437,14 +272,23 @@ void main(){
    vec3 wisp=texture2D(uFineField,patchUV.yz).rgb*blend.x+
              texture2D(uFineField,patchUV.zx).rgb*blend.y+
              texture2D(uFineField,patchUV.xy).rgb*blend.z-.5;
-   vec3 bend=(.036*tuft+.015*wisp)*min(span/uDims,vec3(1.05))*uErode*
+   #endif
+   vec3 bend=(.042*tuft+.017*wisp)*min(span/uDims,vec3(1.05))*uErode*
         smoothstep(.02,.39,t0*len/max(1.,uDims.y))*(1.-.65*uAc.y);
    float offset=clamp(.19*tuft.y+.088*wisp.z,-.15,.15);
    vec4 weighted=vec4(0.),moments=vec4(0.);
    float secondMoment=0.,skyAccess=0.;
-   vec4 sample0=field(uEye+dir*t0+bend);
-   for(int j=0;j<32;j++){
-     if(float(j)>=count||trans<.025)break;
+   int beginIndex=0;float stop=count;
+   #ifdef VOLUME_3D
+    vec2 window=supportWindow(uEye+bend,dir,t0,t1);
+    if(window.x>window.y)discard;
+    beginIndex=max(0,int(floor((window.x-t0)/delta-offset))-1);
+    if(beginIndex>0)prevT=t0+(float(beginIndex)+offset)*delta;
+    stop=min(stop,(window.y-t0)/delta-offset+1.);
+   #endif
+   vec4 sample0=field(uEye+dir*prevT+bend);
+   for(int j=beginIndex;j<32;j++){
+     if(float(j)>=stop||trans<.025)break;
      float endT=float(j)+1.>=count?t1:t0+(float(j)+1.+offset)*delta;
      vec4 sample1=field(uEye+dir*endT+bend);
      float mass=sample0.r+sample1.r;
@@ -495,7 +339,7 @@ void main(){
    // Bias fine relief into the tangent plane so a side-lit lobe has a
    // bright lip and cool recesses, including with the low cloud budget.
    vec4 billow=moments/coverage;
-   vec3 relief=.55*tuft+.45*wisp+1.45*billow.gba;
+   vec3 relief=.44*tuft+.29*wisp+1.19*billow.gba;
    normal=normalize(normal+uErode*(relief-normal*dot(relief,normal))*.78+vec3(0.,.00002,0.));
    float diffuse=smoothstep(-.51,.94,dot(normal,uSunLocal));
    diffuse=mix(diffuse,.32+.41*openness,.72*splitDepth);
@@ -521,19 +365,34 @@ void main(){
    float thinPath=(1.-smoothstep(.24,.96,coverage))*(.27+.73*openness);
    // The bright rim comes from thin sun-facing fibres. A broad, weaker
    // multiple-scatter term survives into the lee of thick turrets.
-   float secondary=sqrt(beam)*(.12+.19*openness);
+   // Successive orders lose directionality. The return through deep
+   // liquid has a shorter blue path to the sky than to the sun.
+   float wide=sqrt(beam);
+   float secondary=wide*(.11+.21*openness)+.076*(sqrt(wide)-wide)*openness;
+   // Short, optically thin paths catch side light. In a recess,
+   // multiple scattering travels farther but loses directionality.
+   float skin=1.-smoothstep(.13,.83,fog.r);
+   float powder=(.80+.36*smoothstep(.04,.55,fog.r))*(1.+back);
+   float bottom=(1.-smoothstep(.04,.66,qs.y))*(.67-.33*normal.y);
+   float cavity=(1.-diffuse)*(1.-.58*openness);
+   float recess=clamp(.51-.61*billow.r-.54*dot(uSunLocal,billow.gba),0.,1.);
+   cavity*=.79+.49*recess;
+   ambient*=1.-day*vec3(.29,.19,.085)*recess*coverage;
+   beam*=powder*(1.-.39*cavity);
    float iceShelf=smoothstep(.59,.87,qs.y)*uKind;
    float diffuseFill=(.041+.097*openness+.091*diffuse)*(.49+.51*qs.y);
-   vec3 light=incident*direct*(beam*(.15+.75*diffuse+edge)+secondary+diffuseFill);
+   vec3 light=incident*direct*(beam*(.082+.77*diffuse+edge+.39*skin*peak)+secondary+diffuseFill);
    float fill=.23+.77*smoothstep(.06,.85,qs.y);
    float variation=.52*tuft.x+.29*wisp.r+.17*wisp.g+.34*billow.r;
    float detail=uErode*variation*(.41+.45*openness);
    // Indirect skylight and a weak, desaturated ground return remain
    // under thick cores. Translucent ice above them catches cooler light.
    float darkBase=(1.-fill)*(.39+.61*uKind)*(1.-openness);
-   ambient*=mix(vec3(.75,.84,1.02),vec3(1.02),fill);
+   ambient*=mix(vec3(.64,.76,.95),vec3(1.02),fill)*(1.-day*.36*cavity);
+   ambient+=day*(ground+returnWeight*(uGroundLocal*normal))*bottom*(.48+.32*openness);
+   light*=1.-.33*cavity-.23*bottom;
    ambient+=day*(vec3(.016,.021,.031)*(1.-.70*darkBase)+vec3(.040,.065,.093)*iceShelf);
-   light+=incident*direct*(.17+.57*rimFacing)*thinPath;
+   light+=incident*direct*(.105+.54*rimFacing+.46*peak)*thinPath;
    vec3 sunColor=light*mix(vec3(1.06,1.015,.958),vec3(1.34,.91,.67),dusk);
    ambient+=vec3(.062,.028,.017)*dusk*direct*openness;
    sum=(ambient+sunColor*(.30+.71*smoothstep(.12,.77,qs.y)))*(1.+detail)*coverage;
@@ -547,13 +406,28 @@ void main(){
  #ifdef VOLUME_3D
   float tc=clamp(dot((vec3(.5)-uEye)*uDims,toExit)/max(.001,len),t0,t1);
   vec3 local=uEye+dir*tc;
-  vec4 firstBud=meridianTurret(local),curls=meridianTurret(local*2.43+vec3(.05));
-  traceEye+=(.012*firstBud.gba+.005*curls.gba)*min(uDims.y/uDims,vec3(1.))*
+  // Resolve broad domes first. Only the fine layer of the front curls,
+  // so distant silhouettes stay coherent at oblique incidence.
+  vec4 firstBud=meridianTurret(local*.49+vec3(.05)),curls=meridianTurret(local);
+  // Condensation builds into upright lobes while the upper wind shears
+  // the anvil. Keep the warp fixed in metres on slices of one air mass.
+  vec3 bud=.022*firstBud.gba+.006*curls.gba;
+  bud.y-=.021*firstBud.r*(1.-uAc.y);
+  bud.xz+=uLean*.12*firstBud.r;
+  traceEye+=bud*min(uDims.y/uDims,vec3(1.))*
           smoothstep(.02,.44,t0*len/max(1.,uDims.y));
  #endif
- vec4 prior=field(traceEye+dir*t0);
- for(int i=0;i<88;i++){
-   if(float(i)>=steps||trans<.022)break;
+ int beginIndex=0;float stop=steps;
+ #ifdef VOLUME_3D
+  vec2 window=supportWindow(traceEye,dir,t0,t1);
+  if(window.x>window.y)discard;
+  beginIndex=max(0,int(floor((window.x-t0)/dt))-1);
+  prevT=t0+float(beginIndex)*dt;
+  stop=min(steps,(window.y-t0)/dt+1.);
+ #endif
+ vec4 prior=field(traceEye+dir*prevT);
+ for(int i=beginIndex;i<88;i++){
+   if(float(i)>=stop||trans<.022)break;
    float t=t0+min(steps,float(i)+1.)*dt;vec4 now=field(traceEye+dir*t);
    float d0=prior.r,d1=now.r,opticalStep=(t-prevT)*len;
    float mt=.5*(prevT+t);vec4 middle=field(traceEye+dir*mt);
@@ -591,15 +465,19 @@ void main(){
     // taps distinguish a translucent ice edge from a roof over an opaque tower.
     vec3 qs=traceEye+dir*ts;float tauL=0.;
     // On this uniform proxy-local branch the existing finite solar-disc gate is zero.
-    // Only the five sun-path field reads are skipped; ambient/moon, scatter and depth remain.
+    // Only the sun-path field reads are skipped; ambient/moon, scatter and depth remain.
     if(!(sun<-.09)){
      vec3 L=sunStep*lightStride;
-     float n1=field(qs+.20*L).r,n2=field(qs+.70*L).r,n3=field(qs+1.73*L).r,n4=field(qs+4.15*L).r;
-     // Trapezoidal integral along the actual sun ray, with dense sampling
-     // near the shaded point and longer spans toward the outside. Reuse the
-     // same five sun-field taps at every quality tier.
-     float longT=field(qs+8.2*L).r;
-     tauL=ext*lightStride*(.10*f.r+.35*n1+.765*n2+1.725*n3+3.235*n4+2.025*longT);
+     // Reuse the same three evaluations over the bright skin and two
+     // deeper layers. Only the high tier takes two further samples.
+     bool dense=uSteps>10.;
+     vec3 stepsL=dense?vec3(.20,.70,1.73):vec3(.34,1.56,4.37);
+     float n1=field(qs+stepsL.x*L).r,n2=field(qs+stepsL.y*L).r,n3=field(qs+stepsL.z*L).r;
+     if(dense){
+       float n4=field(qs+4.15*L).r;
+       float longT=field(qs+8.2*L).r;
+       tauL=ext*lightStride*(.10*f.r+.35*n1+.765*n2+1.725*n3+3.235*n4+2.025*longT);
+     }else tauL=ext*lightStride*(.17*f.r+.78*n1+2.015*n2+3.32*n3);
     }
     float dirT=exp(-tauL),skyT=sqrt(max(0.,crown));
     // Non-negative diffuse fill comes from the sky even when the solar beam
@@ -618,16 +496,35 @@ void main(){
     #ifdef VOLUME_3D
      billow=meridianTurret(qs);
      vec3 ridges=billow.gba-normal*dot(normal,billow.gba);
-     normal=normalize(normal+1.12*ridges+vec3(0.,.00002,0.));
+     normal=normalize(normal+1.07*ridges+vec3(0.,.00002,0.));
     #endif
     float hemi=smoothstep(-.25,1.,dot(normal,uSunLocal));
     float side=mix(hemi,.51+.17*litSide,.08+.23*uAc.y);
     float openness=clamp(.10+.43*side+.54*skyT,0.,1.);
-    float beam=dirT*(.08+.99*side);
-    float broad=(.15+.10*max(0.,1.-side))*exp(-.38*tauL)*(.26+.74*openness);
-    float direct=disc*(beam+broad);
+    // A denser shoulder reflects more than a thin sheet at the same
+    // solar depth. The interior still receives broad indirect skylight.
+    float powder=(.79+.37*smoothstep(.03,.52,f.r))*(1.+back);
+    float bottom=(1.-smoothstep(.04,.66,qs.y))*(.67-.33*normal.y);
+    float cavity=(1.-side)*(1.-.58*skyT);
+    // Resolve warm convex lobes and occlude their blue-grey hollows.
+    float shoulder=clamp(.52+billow.r+.36*dot(uSunLocal,billow.gba),0.,1.);
+    cavity*=1.23-.38*shoulder;
+    float beam=dirT*(.046+1.08*side)*powder*(.90+.24*shoulder);
+    float propagation=exp(-.38*tauL);
+    float broad=(.19+.095*max(0.,1.-side))*propagation*(.29+.71*openness);
+    broad+=.079*sqrt(propagation)*skyT*(1.-dirT);
+    float diffuseScatter=.084*sqrt(propagation)*(.27+.73*skyT);
+    float direct=disc*(beam+broad+diffuseScatter)*(1.-.29*bottom-.36*cavity);
     vec3 ambient=skyFill*(.41+.41*skyT+.09*max(0.,litSide));
     ambient+=vec3(.022,.028,.04)+vec3(.087,.117,.14)*uKind*smoothstep(.59,.87,qs.y);
+    ambient*=mix(vec3(.56,.69,.89),vec3(1.03),smoothstep(.06,.72,qs.y))*(1.-.36*cavity);
+    // A sunlit shell above a shaded pocket still illuminates it. Let
+    // the secondary lobe broaden in the core and lose warm components
+    // where the sky is the dominant source, without a glow at night.
+    float recess=(1.-shoulder)*(.44+.56*cavity)*(1.-dirT);
+    ambient*=1.-vec3(.41,.29,.16)*recess;
+    ambient+=skyFill*(.10*skyT*(1.-side)*propagation);
+    ambient+=(ground+returnWeight*(uGroundLocal*normal))*bottom*(.48+.32*skyT);
     vec3 sunColor=mix(entrySun,exitSun,clamp((ts-t0)/max(.000001,t1-t0),0.,1.))*vec3(1.29,1.28,1.29);
     vec3 directLit=sunColor*(.91*direct);
     float moonUp=meridianSolarVisibility(uMoonLocal.y,meridianProxyHeight(qs)),moonSide=max(0.,dot(lateral,uMoonLocal.xz));
@@ -638,9 +535,9 @@ void main(){
     // Sun-facing thin surfaces scatter light forward. Only thin ice/liquid
     // gets a silver lining; do not paint a glow over the entire silhouette.
     float thin=dirT*(1.-smoothstep(.09,.79,f.r))*(.40+.60*skyT);
-    col+=disc*day*(.025+.32*rim)*thin*mix(vec3(.91,.96,1.),sunColor,dusk);
+    col+=disc*day*(.013+.32*rim+.61*peak)*thin*mix(vec3(.91,.96,1.),sunColor,dusk);
     visibleT+=trans*a*ts;
-    sum+=trans*a*col*(1.+.24*billow.r);trans*=Tseg;
+    sum+=trans*a*col*(1.+.16*billow.r);trans*=Tseg;
    }
    prior=now;prevT=t;
  }
@@ -656,6 +553,27 @@ void main(){
    #endif
  #endif
  float scatterT=visibleT/alpha;
+ #ifdef VOLUME_3D
+  // Finer corrugations cast into the adjacent lobe. One short light
+  // baseline per ray, in cloud-local metres. Keep this off the economy
+  // path and avoid over-sharpening a crossing through the cloud core.
+  if(uSteps>2.5 && day>.02){
+   // Weight detail towards the entry surface. The mass centroid may
+   // lie in clear air between two separate towers along the same ray.
+   vec3 point=uEye+dir*mix(first,scatterT,.34);
+   float radius=clamp(uDims.y*.42,285.,2480.);
+   vec4 bank=meridianTurret(point+sunStep*(.091*radius));
+   vec4 front=meridianTurret(point*1.74+vec3(.15,.43,.32)+.031*bank.gba);
+   float fold=.55*dot(front.gba,uSunLocal)+.31*front.r-.38*bank.r;
+   float relief=day*smoothstep(.04,.51,scatterT*len/radius);
+   float shade=clamp(fold+.21*dot(bank.gba,uSunLocal),-.38,.36);
+   sum*=1.+relief*shade*smoothstep(.08,.76,alpha);
+   // Attenuate the translucent rim by its local condensed mass.
+   // Preserve the unassociated colour, near-camera mist and thick cores.
+   float fringe=1.+relief*(1.-alpha)*clamp(.63*front.r+.35*bank.r,-.30,.29);
+   alpha*=fringe;sum*=fringe;
+  }
+ #endif
  // Recover unassociated radiance before fading the distant coverage.
  // Dividing by attenuated alpha made receding banks brighten unnaturally.
  vec3 frontColor=meridianAerialPath(sum/alpha,len*scatterT,uAerialEyeMSL,meridianProxyHeight(uEye+scatterT*dir),sun,dot(toExit,uSunLocal));
@@ -840,7 +758,7 @@ function makeCloudColumn2Fragment(native){
  // separately pins full modules by SHA-256. This small checksum is NOT an integrity/authentication API.
  const tail=native.slice(native.indexOf('vec2 atlasUV('));let h=2166136261;
  for(let i=0;i<tail.length;i++)h=Math.imul(h^tail.charCodeAt(i),16777619);
- if(tail.length!==20702||(h>>>0)!==0x5e7c14f0||(tail.match(/\bfield\s*\(/g)||[]).length!==15)
+ if(tail.length!==27438||(h>>>0)!==0x85445e48||(tail.match(/\bfield\s*\(/g)||[]).length!==15)
   throw Error('Unreviewed atlas, field or optical consumer source');
  const once=(s,a,b)=>{
   const i=s.indexOf(a);if(i<0||s.indexOf(a,i+a.length)>=0)throw Error('Unknown cloud shader contract: '+a);
@@ -870,16 +788,67 @@ function makeCloudColumn2Fragment(native){
  const alternative=once(field,'vec4 field(','vec4 redField(').replaceAll('atlasField(','atlasRedField(');
  const insert='uniform highp usampler2D uMask;\nint lastCol=-1;uint colWord=0u;int youngCol=-1;uint youngWord=0u;\n'+lookup+'\n'+alternative;
  let out=once(native,'// Invert the monotone',insert+'// Invert the monotone');
- for(const prefix of ['vec4 prior=','vec4 now=','vec4 middle=','float n1=',',n2=',',n3=',',n4=','float longT='])out=once(out,prefix+'field(',prefix+'redField(');
+ for(const prefix of ['vec4 prior=','vec4 now=','vec4 middle=','float n1=',',n2=',',n3=','float n4=','float longT='])out=once(out,prefix+'field(',prefix+'redField(');
  if(!out.includes('vec4 f=field(traceEye+dir*ts);'))throw Error('Missing unmodified full scatter lookup');
  return out;
+}
+
+// Four overlapping local boxes cover every positive trilinear sample.
+// The original sample grid and extinction are unchanged, even inside a
+// cloud. This is intentionally a superset for morphing storm templates.
+const shearAt=y=>(y-.30)*(.74+.26*y);
+export function writeCloudBands(shapes,o,low,high){
+ const bands=shapes?.[o.tmpl]?.bands,storm=o.tmpl===1;
+ const m=o.morph,dx=1/(NX-1),dy=1/(NY-1),dz=1/(NZ-1);
+ for(let i=0;i<4;i++){
+  const a=bands?.[i],lo=low[i],hi=high[i];
+  if(!a||(storm&&!shapes[3]?.bands?.[i])){lo.setScalar(-1);hi.setScalar(2);continue;}
+  if(a.lo[1]>a.hi[1]&&o.ac){lo.setScalar(-3);hi.setScalar(-2);continue;}
+  lo.fromArray(a.lo);hi.fromArray(a.hi);
+  if(storm){
+   // The growing anvil stretches only the lookup x coordinate. The
+   // pendants displace the lookup upwards, never below the query.
+   lo.x=Math.min(lo.x,.465);
+   if(m[2]>.002&&hi.y+dy>.45)lo.y-=.148*m[2];
+   if(m[0]<.999){
+    const young=shapes[3].bands[i];
+    lo.x=Math.min(lo.x,young.lo[0]-.072);hi.x=Math.max(hi.x,young.hi[0]-.072);
+    lo.y=Math.min(lo.y,young.lo[1]);hi.y=Math.max(hi.y,young.hi[1]);
+    lo.z=Math.min(lo.z,young.lo[2]);hi.z=Math.max(hi.z,young.hi[2]);
+   }
+   if(i===3&&m[3]>.002){
+    // Analytic pileus including its elliptical feather and vertical oscillation.
+    lo.x=Math.min(lo.x,.156);lo.y=Math.min(lo.y,.736);lo.z=Math.min(lo.z,.286);
+    hi.x=Math.max(hi.x,.638);hi.y=1;hi.z=Math.max(hi.z,.644);
+   }
+  }
+  if(o.ac){
+   // The quilt repeats horizontally and the two lenses are independent.
+   lo.x=lo.z=0;hi.x=hi.z=1;
+   if(i===1){lo.y=.18;hi.y=.72;}
+  }
+  lo.x-=dx;lo.y-=dy;lo.z-=dz;hi.x+=dx;hi.y+=dy;hi.z+=dz;
+  // Monotone on the whole proxy, including the small adverse bend just
+  // outside its ends. Pad any clamped face extending beyond the unit box.
+  const a0=shearAt(lo.y),a1=shearAt(hi.y);
+  lo.x=lo.x<=0?-.1:lo.x+Math.min(o.leanX*a0,o.leanX*a1);
+  hi.x=hi.x>=1?1.1:hi.x+Math.max(o.leanX*a0,o.leanX*a1);
+  lo.z=lo.z<=0?-.1:lo.z+Math.min(o.leanZ*a0,o.leanZ*a1);
+  hi.z=hi.z>=1?1.1:hi.z+Math.max(o.leanZ*a0,o.leanZ*a1);
+  if(lo.y<=0)lo.y=-.1;
+  if(hi.y>=1)hi.y=1.1;
+  lo.addScalar(-.0006);hi.addScalar(.0006);
+ }
 }
 
 export class CloudVolumes{
  constructor(scene,sun,weather,options=null){
   // Local 3D extinction owns its density atlas; borrows weather and solar state.
   this.weather=weather;this.sun=sun;this.seed=weather?.seed>>>0;this.group=new T.Group();this.group.name='Local convective volumes · world-anchored';if(scene)scene.add(this.group);this._moon=V();this._terrainStill=V();this._terrainFlow=V();this._terrainAnchor=V();
-  this.atlas=volumeAtlas();
+  // The optional column-mask preflight needs CPU texels immediately.
+  // Normal launches only need the material for shader compilation.
+  const bake=options?.acceleration!=='column2'?options?.atlasWork:null;
+  this.atlas=volumeAtlas(bake?null:bakeCloudAtlas());
   const want=options?.acceleration==='column2',state=this.acceleration={requested:want?'column2':'native',active:'native',reason:want?'checking':'not-requested',driverLinked:false,maskBytes:0,setupMs:0};
   let support=null;
   const start=want?performance.now():0;
@@ -915,9 +884,12 @@ export class CloudVolumes{
   this.ownsBillows=!options?.billows;
   this.billows=this.trilinear?(options?.billows??createCloudBillows()):null;
   for(let i=0;i<QUAL.high[0];i++){
-   const m=new T.ShaderMaterial({uniforms:{uEye:{value:V()},uDims:{value:V()},uSunLocal:{value:V()},uProxyMSL:{value:0},uAerialEyeMSL:{value:0},uMorph:{value:new T.Vector4(1,1,0,0)},uAc:{value:new T.Vector2(0,0)},uMoonLocal:{value:new T.Vector4(0,-1,0,0)},uVolume:{value:this.atlas},uFineField:{value:options?.cloudTile??this.atlas},uShear:{value:new T.Vector2()}, uErode:{value:options?.cloudTile?1:0},uKind:{value:0},uTemplate:{value:0},uShallow:{value:0},uLean:{value:new T.Vector2()},uOpacity:{value:0},uSteps:{value:8},uEvolution:{value:new T.Vector4()},uMistGain:{value:0},uMistHead:{value:new T.Vector4()},uMistMid:{value:new T.Vector4()},uMistEnd:{value:new T.Vector4()}},
+   const m=new T.ShaderMaterial({uniforms:{uGroundLocal:{value:new T.Matrix3().multiplyScalar(0)},uGroundReturn:{value:V().set(.09,.091,.104)},uEye:{value:V()},uDims:{value:V()},uSunLocal:{value:V()},uProxyMSL:{value:0},uAerialEyeMSL:{value:0},uMorph:{value:new T.Vector4(1,1,0,0)},uAc:{value:new T.Vector2(0,0)},uMoonLocal:{value:new T.Vector4(0,-1,0,0)},uVolume:{value:this.atlas},uFineField:{value:options?.cloudTile??this.atlas},uShear:{value:new T.Vector2()}, uErode:{value:options?.cloudTile?1:0},uKind:{value:0},uTemplate:{value:0},uShallow:{value:0},uLean:{value:new T.Vector2()},uOpacity:{value:0},uSteps:{value:8},uEvolution:{value:new T.Vector4()},uMistGain:{value:0},uMistHead:{value:new T.Vector4()},uMistMid:{value:new T.Vector4()},uMistEnd:{value:new T.Vector4()}},
     vertexShader:VERT,fragmentShader:FRAG,transparent:true,side:T.FrontSide,depthTest:true,depthWrite:false});
-   if(this.trilinear){m.defines.VOLUME_3D=1;m.uniforms.uTrilinear={value:this.trilinear};m.uniforms.uBillows={value:this.billows};}
+   if(this.trilinear){m.defines.VOLUME_3D=1;m.uniforms.uTrilinear={value:this.trilinear};m.uniforms.uBillows={value:this.billows};
+    m.uniforms.uBandLow={value:Array.from({length:4},()=>V().setScalar(-1))};
+    m.uniforms.uBandHigh={value:Array.from({length:4},()=>V().setScalar(2))};
+   }
    if(support){m.fragmentShader=support.shader;m.uniforms.uMask={value:support.mask};}
    const o=new T.Mesh(this.g,m);o.frustumCulled=true;o.visible=false;o.renderOrder=4.4;this.group.add(o);
   }
@@ -941,7 +913,18 @@ export class CloudVolumes{
    }catch(e){this._fallbackColumn2('program-preflight-or-upload');}
   }
   if(want)state.setupMs=performance.now()-start;
-  this.passage=new CloudPassage(this,scene);this.stats={acceleration:state,quality:'medium',visibleCells:0,candidates:0,maxCells:5,steps:8,immersion:0,atlasBytes:this.atlas.image.data.byteLength};this.setQuality('medium');
+  this.passage=new CloudPassage(this,scene);this.stats={acceleration:state,quality:'medium',visibleCells:0,candidates:0,maxCells:5,steps:8,immersion:0,atlasBytes:this.atlas.image.data?.byteLength??0,atlasSource:bake?'pending':'local'};this.setQuality('medium');
+  this.ready=bake?bake.ready.then(result=>{
+   if(this._cloudDisposed)return;
+   const {data,shapes}=result??bakeCloudAtlas();
+   this.atlas.image.data=data;this.atlas.userData.shapes=shapes;this.atlas.needsUpdate=true;
+   if(this.trilinear){
+    this.trilinear.image.data=repackVolume(data);
+    this.trilinear.needsUpdate=true;
+   }
+   this.stats.atlasBytes=data.byteLength;
+   this.stats.atlasSource=result?'worker':'fallback';
+  }):null;
  }
  _fallbackColumn2(reason){
   const c=this._column2;if(!c)return;
@@ -1203,6 +1186,8 @@ export class CloudVolumes{
    if(o.opacity<.004)continue;const m=children[this._live.length],u=m.material.uniforms;
    this._live.push(o);m.visible=true;m.name=o.species+' / '+o.id;
    m.position.copy(o.center).sub(origin);m.quaternion.setFromRotationMatrix(this._m.makeBasis(o.x,o.up,o.z));m.scale.set(o.w,o.height,o.d);
+   if(this.groundLobe)u.uGroundLocal.value.setFromMatrix4(this._m).premultiply(this.groundLobe);
+   if(this.trilinear)writeCloudBands(this.atlas.userData.shapes,o,u.uBandLow.value,u.uBandHigh.value);
    u.uMorph.value.fromArray(o.morph);u.uAc.value.set(o.ac?1:0,o.acLens);u.uMoonLocal.value.set(this._moon.dot(o.x),this._moon.dot(o.up),this._moon.dot(o.z),moonPhase);u.uEvolution.value.fromArray(o.evo);u.uDims.value.copy(m.scale);u.uEye.value.copy(this._position(o,eye));u.uKind.value=o.kind;u.uTemplate.value=o.tmpl;u.uShallow.value=o.type===0?1:0;u.uLean.value.set(o.leanX,o.leanZ);u.uOpacity.value=o.opacity;u.uSteps.value=this.steps;
    // The whole cell is transported by weather. Drift only the finer
    // scales relative to its body, continuously in simulation seconds.

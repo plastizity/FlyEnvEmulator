@@ -52,10 +52,10 @@ export const PLANET_LIGHT_GLSL=`
  // of the last terrain pixel should traverse the same long column of air.
  // Work in observer angles so a rolled horizon keeps the same gradient.
  vec3 meridianLimb(vec3 col,float eye,float rayUp,float sunUp,float raySun){
-   float amount=smoothstep(4000.,14800.,eye)*(1.-smoothstep(84000.,185000.,eye));
+   float amount=1.-smoothstep(84000.,185000.,eye);
    if(amount<.001)return col;
    float edge=meridianHorizonCos(eye),offset=abs(rayUp-edge);
-   amount*=1.-smoothstep(.0006,.022,offset);
+   amount*=1.-smoothstep(.0006,mix(.043,.022,smoothstep(1000.,12000.,eye)),offset);
    if(amount<.001)return col;
    float sun=clamp(sunUp-edge*raySun,-1.,1.);
    float facing=smoothstep(-.29,.96,raySun);
@@ -64,7 +64,11 @@ export const PLANET_LIGHT_GLSL=`
    float dusk=1.-smoothstep(.01,.24,abs(sun));
    vec3 edgeLight=mix(clear,mix(vec3(.215,.268,.461),vec3(.98,.438,.196),facing),dusk);
    vec3 air=mix(vec3(.007,.016,.049),edgeLight,day);
-   return mix(col,air,amount);
+   float toward=max(0.,raySun);
+   vec3 marine=mix(vec3(.32,.46,.61),vec3(.74,.81,.84),toward*toward);
+   vec3 gold=mix(vec3(.32,.33,.47),vec3(1.35,.54,.196),toward*toward);
+   vec3 lower=mix(vec3(.009,.017,.038),mix(marine,gold,dusk),day);
+   return mix(col,mix(lower,air,smoothstep(4000.,14800.,eye)),amount);
  }
  float meridianBankFade(float eye,float slant){
    float fade=smoothstep(4800.,12500.,eye)*(1.-smoothstep(94000.,184000.,eye));
@@ -110,6 +114,14 @@ export const PLANET_LIGHT_GLSL=`
    vec2 column=meridianAirColumn(distanceM,eyeHeight,hitHeight);
    // Effective clear molecular and near-surface aerosol coefficients per metre.
    vec3 tauR=column.x*vec3(.0000058,.0000090,.0000146),tauM=column.y*vec3(.0000059,.0000050,.0000041);
+   // A shallow maritime boundary layer. The cube of the mean aerosol
+   // density concentrates haze near the surface without a third ray integral.
+   // Long, steep paths out of the atmosphere spend little time in this layer.
+   float density=column.y/max(1.,distanceM);
+   float lowColumn=column.y*density*density;
+   float lowland=density*density*density;
+   tauM+=lowColumn*lowland*vec3(.000110,.000121,.000136);
+   tauM+=lowColumn*vec3(.000055,.000062,.000073);
    vec3 tau=tauR+tauM;transmit=exp(-min(tau,vec3(28.)));
    float lower=min(max(0.,eyeHeight),max(0.,hitHeight)),lit=smoothstep(-.135,.17,sunCos-meridianHorizonCos(lower));
    float mu=clamp(raySun,-1.,1.),toward=max(0.,mu),forward=toward*toward*toward*toward;
@@ -117,13 +129,13 @@ export const PLANET_LIGHT_GLSL=`
    // air has a forward aerosol component; elevated mountain paths stay cooler.
    float grazing=meridianSolarWarmth(sunCos,lower+min(3900.,.23*abs(eyeHeight-hitHeight)))*smoothstep(-.19,-.055,sunCos);
    vec3 ray=mix(vec3(.009,.017,.046),vec3(.189,.354,.612)*(.81+.32*mu*mu),lit);
-   vec3 mie=mix(vec3(.006,.012,.029),mix(vec3(.221,.322,.454),vec3(.85,.771,.654),forward),lit);
+   vec3 mie=mix(vec3(.006,.012,.029),mix(vec3(.255,.357,.497),vec3(.84,.743,.601),forward),lit);
    ray=mix(ray,vec3(.637,.349,.256)*lit,.64*grazing*forward);
-   mie=mix(mie,vec3(.86,.405,.154)*lit,.88*grazing*forward);
+   mie=mix(mie,vec3(.95,.339,.1)*lit,.94*grazing*mix(.03,1.,toward*toward));
    // Forward haze separates receding ridges. At very low Sun a line
    // of sight into the shadow stays cooler than the illuminated layer.
    float forwardHaze=forward*forward/(1.22-.92*toward);
-   mie+=mix(vec3(.265,.235,.192),vec3(.56,.23,.079),grazing)*forwardHaze*lit;
+   mie+=mix(vec3(.265,.235,.192),vec3(.34,.126,.039),grazing)*forwardHaze*lit;
    ray*=mix(vec3(1.),vec3(.70,.81,1.12),grazing*(1.-forward)*.66);
    vec3 inscatter=(tauR*ray+tauM*mie)/max(tau,vec3(.000001));
    added=inscatter*(vec3(1.)-transmit);
@@ -165,6 +177,27 @@ vec3 meridianSurfaceSolarBeam(float z,float mu){
 }
 
 `;
+// Shared, lowland mist on the two surface vertex paths. The wetness and
+// wind response come from the active weather sample. Detail is a fixed
+// world field so the pockets don't turn with the camera. It is deliberately
+// thin in dry air and suppressed in heavy overcast (weather has its own fog).
+export const LOW_MIST_GLSL=`
+ uniform sampler2D uDetail;
+ uniform float uMist;
+ vec4 meridianMist(vec3 radial,float d,float eye,float bed,float above,float sun,float toward){
+   float local=uMist*(1.-smoothstep(320.,1200.,eye))*
+     smoothstep(1.,36.,bed)*(1.-smoothstep(490.,1050.,bed))*smoothstep(-.105,.085,sun);
+   if(local<.001)return vec4(0.);
+   vec2 uv=vec2(dot(radial,vec3(1271.,-859.,518.)),dot(radial,vec3(-306.,961.,1330.)));
+   float bank=smoothstep(.31,.69,textureLod(uDetail,uv,1.).r);
+   float golden=1.-smoothstep(.075,.47,sun);
+   float density=(.17+1.05*golden)*(.32+.94*bank)*exp(-above/95.);
+   float opacity=local*(1.-exp(-min(d,6000.)*.00087*density));
+   float forward=clamp(.5+.5*toward,0.,1.);
+   vec3 tint=mix(vec3(.205,.305,.45),vec3(.62,.72,.8),forward*forward);
+   tint=mix(tint,vec3(1.13,.52,.211),golden*forward*forward);
+   return vec4(tint,opacity);
+ }`;
 // A reproducible synthetic lunar month. Existing solar motion defines the daily
 // rotation; elongation adds the relative lunar phase (initial waxing gibbous).
 // Returns an ECEF unit DIRECTION; no real date, GPS or observatory is implied.

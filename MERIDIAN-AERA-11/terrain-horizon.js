@@ -7,7 +7,7 @@ const side=112,mid=(side-1)/2,total=side*side;
 const clamp=x=>Math.max(0,Math.min(1,x));
 const smooth=x=>{x=clamp(x);return x*x*(3-2*x);};
 function chart(){
- return {up:new T.Vector3(),x:new T.Vector3(),y:new T.Vector3(),sun:new T.Vector3(),cell:0,
+ return {base:new T.Vector3(),col:0,row:0,up:new T.Vector3(),x:new T.Vector3(),y:new T.Vector3(),sun:new T.Vector3(),cell:0,
          h:new Float32Array(total),pixels:new Uint8Array(total*4)};
 }
 export class TerrainHorizon{
@@ -22,25 +22,51 @@ export class TerrainHorizon{
     uChartEast:{value:new T.Vector3()},uChartNorth:{value:new T.Vector3()}};
  }
  begin(up,cell,relight){
-  const c=this.next;c.cell=cell;c.up.copy(up);c.x.set(up.z,0,-up.x);
-  if(c.x.lengthSq()<1e-8)c.x.set(1,0,0);
-  c.x.normalize();c.y.crossVectors(c.x,c.up).normalize();this.index=0;
-  this.stage=relight?'shade':'height';
-  if(relight)c.h.set(this.active.h);
+  const c=this.next,a=this.active;
+  c.cell=cell;this.index=0;this.stage=relight?'shade':'height';
+  this.shiftX=this.shiftY=side;
+  // Keep the old tangent grid over short moves. Integer offsets give the
+  // overlap exactly the same ECEF sample positions, including at a pole.
+  const projection=up.dot(a.base);
+  if(a.cell===cell&&projection>.9999){
+   const col=relight?a.col:Math.round(up.dot(a.x)*R/(cell*projection));
+   const row=relight?a.row:Math.round(up.dot(a.y)*R/(cell*projection));
+   // Re-anchor periodically, before tangent-plane scale error accumulates.
+   if(Math.max(Math.abs(col),Math.abs(row))<=96){
+    c.base.copy(a.base);c.x.copy(a.x);c.y.copy(a.y);
+    c.col=col;c.row=row;
+    c.up.copy(c.base).addScaledVector(c.x,col*cell/R).addScaledVector(c.y,row*cell/R).normalize();
+    this.shiftX=col-a.col;this.shiftY=row-a.row;
+    if(relight)c.h.set(a.h);
+    return;
+   }
+  }
+  c.col=c.row=0;c.base.copy(up);c.up.copy(up);c.x.set(up.z,0,-up.x);
+  if(c.x.lengthSq()<1e-8)c.x.set(1,0,0).addScaledVector(up,-up.x);
+  c.x.normalize();c.y.crossVectors(c.x,c.up).normalize();
+  this.stage='height';
  }
  fill(budgetMs,sun){
   const deadline=performance.now()+budgetMs,c=this.next,p=this.scratch;
   if(this.stage==='height'){
-   const limit=Math.min(total,this.index+224);
+   const dx=this.shiftX,dy=this.shiftY,previous=this.active.h;
+   let sampled=0;
    do{
-    const stop=Math.min(limit,this.index+16);
-    for(;this.index<stop;this.index++){
-     const i=this.index;
-     p.copy(c.up).addScaledVector(c.x,(i%side-mid)*c.cell/R)
-       .addScaledVector(c.y,((i/side|0)-mid)*c.cell/R).normalize();
-     c.h[i]=Math.max(0,this.height(p));
+    const i=this.index,x=i%side,y=i/side|0;
+    if(y+dy>=0&&y+dy<side&&x+dx>=0&&x+dx<side){
+     const end=i+Math.min(side-x,side-x-dx),offset=dy*side+dx;
+     for(;this.index<end;this.index++)c.h[this.index]=previous[this.index+offset];
+    }else{
+     // Only newly exposed strips consume the terrain sampling budget.
+     const stop=Math.min(side-x,224-sampled,16,x+dx<0?-dx-x:side);
+     for(let k=0;k<stop;k++){
+      p.copy(c.base).addScaledVector(c.x,(x+k+c.col-mid)*c.cell/R)
+        .addScaledVector(c.y,(y+c.row-mid)*c.cell/R).normalize();
+      c.h[this.index++]=Math.max(0,this.height(p));
+     }
+     sampled+=stop;
     }
-   }while(this.index<limit&&performance.now()<deadline);
+   }while(this.index<total&&sampled<224&&performance.now()<deadline);
    if(this.index<total)return;
    this.index=0;this.stage='shade';
   }
@@ -60,7 +86,7 @@ export class TerrainHorizon{
  shadeRow(c,row){
   const h=c.h,d=c.pixels,s=c.sun.dot(c.up),y=row/side;
   const inv=1/Math.sqrt(Math.max(1e-9,1-s*s));
-  const dx=c.sun.dot(c.x)*inv,dy=c.sun.dot(c.y)*inv;
+  const dx=(c.sun.dot(c.x)-s*c.up.dot(c.x))*inv,dy=(c.sun.dot(c.y)-s*c.up.dot(c.y))*inv;
   const cast=s>-.014&&s<.93,slope=Math.max(0,s)*inv;
   for(let x=0;x<side;x++){
    const i=row+x,z=h[i],height=Math.min(65535,Math.round(4*z));

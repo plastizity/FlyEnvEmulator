@@ -4,6 +4,7 @@
 import {Vector3 as V, Quaternion as Q, Matrix4} from './vendor/three.module.min.js';
 
 import {PROFILES,resolveProfile,KNOT,densityAt as atmosphere,soundSpeedAt,availableThrust,liftCoefficient,dragCoefficient,civilAeroID,flowSeparation,civilHandling} from './profiles.js';
+import {groundEffect} from './flight-air.js';
 export {PROFILES};
 export const FLIGHT_RADIUS = 6371000;
 const R = FLIGHT_RADIUS, MU = 3.986004418e14, RHO = 1.225;
@@ -23,8 +24,8 @@ function softCommandCap(x,cap,width) {
 }
 // Analytic lift/drag trim on the spherical planet; a few scalar iterations
 // include Mach drag and small vertical thrust. Called on reset/assist only.
-function equilibrium(p,h) {
- const r=R+h,g=accG(r),rho=atmosphere(h),cl=liftCoefficient(p,p.trim),a=soundSpeedAt(h);
+function equilibrium(p,h,rho=atmosphere(h),a=soundSpeedAt(h)) {
+ const r=R+h,g=accG(r),cl=liftCoefficient(p,p.trim);
  let v=Math.min(285,Math.sqrt(2*p.mass*g/(rho*p.wingArea*cl)));
  for(let j=0;j<4;j++){
    const cd=dragCoefficient(p,p.trim,0,false,cl,v/a);
@@ -53,10 +54,16 @@ export class Flight {
     this.stallState='unavailable';this.stallSeverity=0;this.stallAngleDeg=null;this.controlAuthority=0;this.loadFactor=null;
     return this;
   }
+  _setAir(air){
+    this._densityFactor=this.civilAero&&Number.isFinite(air?.densityFactor)&&air.densityFactor>0?air.densityFactor:1;
+    this._soundFactor=this.civilAero&&Number.isFinite(air?.soundFactor)&&air.soundFactor>0?air.soundFactor:1;
+  }
   // Altitude is MSL. UnitDir may be any finite non-zero direction.
-  reset(unitDir, headingDeg=90, altitude=this.profile.spawnAltitude,wind=null) {
+  reset(unitDir, headingDeg=90, altitude=this.profile.spawnAltitude,wind=null,air=null) {
     const p=this.profile,TRIM=p.trim,CLEARANCE=p.clearance;
     setWind(this._wind,wind);
+    this._setAir(air);
+    this.groundEffect=0;
     if(!unitDir||![unitDir.x,unitDir.y,unitDir.z,headingDeg,altitude].every(Number.isFinite)) throw new TypeError('Invalid flight reset');
     const [u,east,north,track,right,nose,up,back]=this._v;
     u.copy(unitDir); if(u.lengthSq()<1e-20)throw new RangeError('Zero radial direction');u.normalize();
@@ -71,17 +78,18 @@ export class Flight {
     altitude=Math.max(CLEARANCE,altitude);this.pos.copy(u).multiplyScalar(R+altitude);
     // Analytic near-level trim; gravity and forward thrust's small vertical
     // component both count. Curved-path centripetal acceleration is included.
-    const rho=atmosphere(altitude),cl=liftCoefficient(p,TRIM);
-    const v0=altitude>82000?Math.sqrt(MU/(R+altitude)):Math.min(equilibrium(p,altitude),Math.max(285,p.maxMach*soundSpeedAt(altitude)));
+    const rho=atmosphere(altitude)*this._densityFactor,cl=liftCoefficient(p,TRIM);
+    const sound=soundSpeedAt(altitude)*this._soundFactor;
+    const v0=altitude>82000?Math.sqrt(MU/(R+altitude)):Math.min(equilibrium(p,altitude,rho,sound),Math.max(285,p.maxMach*sound));
     this.vel.copy(track).multiplyScalar(v0).add(this._wind);
-    const mach=v0/soundSpeedAt(altitude),cd=dragCoefficient(p,TRIM,0,false,cl,mach);
+    const mach=v0/sound,cd=dragCoefficient(p,TRIM,0,false,cl,mach);
     const mt=availableThrust(p,rho,v0,mach);
     this.throttle=mt>0?clamp(rho*v0*v0*p.wingArea*cd/(2*mt*Math.cos(TRIM)),0,1):0;
     this.enginePower=this.throttle;this.afterburnerLevel=0;this.afterburner=false;
     this.thrustN=mt*this.enginePower;
     this.rates.set(0,0,0);this.crashed=false;this.grounded=false;this.stalled=false;
     this.assist='off';this._assistRequested='off';this.lastImpact=null;this.time=0;
-    this._surface=0;this._groundNormal.copy(u);this._vt=v0;this._vr=0;
+    this._surface=air?.groundM??0;this._groundNormal.copy(u);this._vt=v0;this._vr=0;
     this.aoa=TRIM*DEG;this.beta=0;
     this._lastAeroLoad=this.civilAero&&altitude<82000?
       .5*rho*v0*v0*p.wingArea/p.mass*(cl*Math.cos(TRIM)+cd*Math.sin(TRIM))/accG(R+altitude):0;
@@ -109,9 +117,9 @@ export class Flight {
       this.bank=Math.atan2(-r.dot(u),up.dot(u))*DEG;
     }else{this.heading??=0;this.bank??=0;}
     this.airVelocity.copy(this.vel).sub(this._wind);
-    this.airspeed=this.airVelocity.length();this.density=atmosphere(this.altitude);
+    this.airspeed=this.airVelocity.length();this.density=atmosphere(this.altitude)*this._densityFactor;
     this.indicatedSpeed=this.airspeed*Math.sqrt(this.density/RHO); // EAS approximation (not pitot CAS)
-    this.mach=this.airspeed/soundSpeedAt(this.altitude);
+    this.mach=this.airspeed/(soundSpeedAt(this.altitude)*this._soundFactor);
     this.engineRPM=this.profile.shaftW?(this.profile.kind==='piston'?(.18+.82*this.enginePower)*2650:(.68+.32*this.enginePower)*1200):0;
     if(this.civilAero){
       // Report the *current* air-relative vector in the current body frame,
@@ -142,6 +150,7 @@ export class Flight {
     if(this.crashed||!Number.isFinite(dt)||dt<=0)return;
     dt=Math.min(dt,1);
     setWind(this._wind,c.wind);
+    this._setAir(c.air);
     const mode=c.descend?'descent':c.boost?'ascent':'off';
     const maxStep=mode!=='off'?.1:(this.pos.length()-R>85000?.25:1/60);
     const count=Math.max(1,Math.ceil(dt/maxStep)),h=dt/count;
@@ -156,7 +165,7 @@ export class Flight {
         if(this._assistRequested!==mode)this._beginTour(mode);
         // Tour acceleration is virtual and is never counted as engine thrust.
         this.afterburner=false;this.afterburnerLevel=0;this.thrustN=0;
-        this._tour(h,c,elevation,mode);
+        this.groundEffect=0;this._tour(h,c,elevation,mode);
       }
       this.time+=h;
     }
@@ -184,16 +193,20 @@ export class Flight {
     const orbV=Math.sqrt(MU/r);
     // At 100 m AGL return in equilibrium for the local air density rather
     // than handing off near stall. Sample a short way ahead on rising terrain.
-    probe.copy(u).addScaledVector(this._track,Math.max(0,this._vt)*.6/r).normalize();
+    const preview=.21;
+    probe.copy(u).addScaledVector(this._track,Math.max(0,this._vt)*preview/r).normalize();
     const surfaceHere=ground(u),surfaceAhead=mode==='descent'?ground(probe):surfaceHere;
     // Short look-ahead gradient is feed-forward only near the ground. Without
     // it a position-only return loop visibly lags behind rising/falling hills.
-    const surfaceTarget=surfaceHere+Math.max(0,surfaceAhead-surfaceHere)*.20;
+    const surfaceTarget=surfaceHere+Math.max(0,surfaceAhead-surfaceHere)*.025;
     const wantedAlt=mode==='ascent'?400000:surfaceTarget+100;
     const e=wantedAlt-alt,cap=400+7500*smooth(2500,65000,alt);
-    const terrainRate=mode==='descent'?
-      (1-smooth(140,900,alt-surfaceHere))*clamp((surfaceAhead-surfaceHere)/.6,-130,130):0;
-    this._vr=stepToward(this._vr,clamp(e*.45+terrainRate,-cap,cap),2.4,dt);
+    // In the guided low pass the vertical response must track both
+    // sides of a narrow ridge. Match its time constant to half the preview
+    // interval, with the tour's existing altitude-dependent speed ceiling.
+    const follow=mode==='descent'?1-smooth(140,900,alt-surfaceHere):0;
+    const terrainRate=follow*clamp((surfaceAhead-surfaceHere)/preview,-cap,cap);
+    this._vr=stepToward(this._vr,clamp(e*(.45+.58*follow)+terrainRate,-cap,cap),2.4+7.1*follow,dt);
     const trimV=equilibrium(p,surfaceTarget+100);
     const alongWind=this._wind.dot(this._track),crossWind=this._wind.dot(side);
     const groundTrim=Math.max(trimV*.25,alongWind+Math.sqrt(Math.max(trimV*trimV*.04,trimV*trimV-crossWind*crossWind)));
@@ -225,7 +238,7 @@ export class Flight {
   _normal(h,c,ground) {
     const [rad,right,up,nose,vhat,lift,side,acc,axis,nextRad,tan,groundN,gA,gB,north,east]=this._v;
     const p=this.profile, TRIM=p.trim, CLEARANCE=p.clearance;
-    const r=this.pos.length(),alt=r-R,rho=atmosphere(alt),g=accG(r);
+    const r=this.pos.length(),alt=r-R,rho=atmosphere(alt)*this._densityFactor,g=accG(r);
     rad.copy(this.pos).multiplyScalar(1/r);
     // Symmetric central-gravity kick / drift / kick. Unlike forward-Euler
     // position integration this preserves a 400 km circular orbit over laps.
@@ -233,7 +246,7 @@ export class Flight {
     const midStart=this._v[17].copy(this.vel);
     // Aerodynamics and instrumentation use velocity relative to the *air mass*.
     // Gravity, position integration, ground contact and landing use ground velocity.
-    const air=this._v[16].copy(this.vel).sub(this._wind),spd=air.length(),mach=spd/soundSpeedAt(alt);
+    const air=this._v[16].copy(this.vel).sub(this._wind),spd=air.length(),mach=spd/(soundSpeedAt(alt)*this._soundFactor);
     right.set(1,0,0).applyQuaternion(this.q);
     up.set(0,1,0).applyQuaternion(this.q);nose.set(0,0,-1).applyQuaternion(this.q);
     if(spd>1e-5)vhat.copy(air).multiplyScalar(1/spd);else vhat.copy(nose);
@@ -279,7 +292,11 @@ export class Flight {
       // Same inertia through stall: change the continuous pitch/yaw/roll
       // moments, never snap the orientation or set an alpha/airspeed target.
       // Roll control degrades most; some pitch/yaw response remains for recovery.
-      const restoring=clamp(alpha-targetTrim,-1.10,1.10);
+      // In a deep sink the low-speed recovery moment aligns the nose
+      // with the airflow. Blend out the level-flight trim offset with the
+      // remaining dynamic pressure relative to the 1 g stall reference.
+      const trimPressure=Math.min(1,(vi/vs)**2);
+      const restoring=clamp(alpha-targetTrim*trimPressure,-1.10,1.10);
       lowDamp=low*smooth(.025*vs,.36*vs,vi);
       const assist=p.flightAssist,dynG=.5*rho*spd*spd*p.wingArea/(p.mass*g);
       const sr=-right.dot(rad),cr=up.dot(rad),horiz=Math.hypot(sr,cr);
@@ -374,7 +391,11 @@ export class Flight {
     }
     const sectionLift=liftCoefficient(p,alpha,sep);
     const cl=civil?sectionLift*(1-measured.dot(right)**2):sectionLift;
-    const cd=dragCoefficient(p,alpha,beta,!!c.brake,cl,mach,sep);
+    // The previous contact sample is at the start of this drift. On the
+    // very first step a caller can supply an elevated runway via ground().
+    if(civil&&this.time===0)this._surface=ground(rad);
+    this.groundEffect=civil?groundEffect(alt-this._surface,p.span,up.dot(rad),sep):0;
+    const cd=dragCoefficient(p,alpha,beta,!!c.brake,cl,mach,sep)-p.cdInd*cl*cl*this.groundEffect;
     const qsm=.5*rho*spd*spd*p.wingArea/p.mass;
     lift.crossVectors(right,vhat);if(lift.lengthSq()>1e-12)lift.normalize();else lift.set(0,0,0);
     side.copy(right).addScaledVector(vhat,-vhat.dot(right));

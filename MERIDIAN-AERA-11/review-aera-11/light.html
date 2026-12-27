@@ -1,0 +1,136 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>MERIDIAN · 飞行中的气流与山光</title>
+<style>
+*{box-sizing:border-box}
+html{color-scheme:dark;background:#0b141b;color:#eef1ee;font:16px/1.65 system-ui,"Microsoft YaHei",sans-serif}
+body{margin:0 auto;width:min(1000px,92vw);padding:18px 0 48px}
+header,footer,section,.info{display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap}
+header,footer{padding:13px 0;border-bottom:1px solid #31414a;font-size:14px}
+header b,small{font:600 12px/1.5 ui-monospace,monospace;color:#9edacc;letter-spacing:.14em}
+a{color:#b1d6e5;text-decoration:none}
+a:hover{color:#ffe3ba}
+h1,h2,p,figure{margin:0}
+h1{font-size:clamp(24px,3vw,38px);letter-spacing:.04em}
+h2{font-size:clamp(18px,2vw,22px)}
+section{margin:22px 0 14px}
+#fly{padding:9px 18px;color:#152321;background:#b5e3d2;font-weight:650;border-radius:4px}
+#fly:hover{background:#d6f7ed}
+p{font-size:14px;color:#bdcbd1}
+nav{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:16px;margin:14px 0}
+button{font:inherit;font-weight:600;border:0;border-top:2px solid #30424c;padding:10px 0;color:#a8bbc5;text-align:left;background:none;cursor:pointer;display:flex;gap:10px;align-items:center}
+button:hover,button[aria-pressed=true]{color:#d4f4e8;border-color:#a7dfca}
+button img{width:32%;border-radius:3px}
+:focus-visible,.slide:focus-within{outline:3px solid #e7cc96;outline-offset:3px}
+.slide{--x:38%;position:relative;aspect-ratio:16/9;overflow:hidden;border-radius:5px;background:#14242b;isolation:isolate}
+.slide img{position:absolute;inset:0;width:100%;height:100%}
+#old{clip-path:inset(0 calc(100% - var(--x)) 0 0)}
+.slide b{position:absolute;left:var(--x);inset-block:0;width:2px;background:#fff}
+.slide b:before{content:'↔';position:absolute;top:50%;left:1px;transform:translate(-50%,-50%);width:32px;line-height:32px;text-align:center;font-size:18px;border:1px solid #fff;background:#12232bc9;border-radius:50%}
+.slide input{position:absolute;inset:0;width:100%;height:100%;margin:0;cursor:ew-resize;opacity:0;touch-action:pan-y}
+.slide span{position:absolute;top:12px;background:#0c1a22d9;color:white;padding:3px 12px;border-radius:3px;font-size:12px}
+.left{left:12px}.right{right:12px}
+.info{margin:12px 0 6px}
+.info a{font-size:14px}
+#note{margin-top:4px}
+aside{border-top:1px solid #30424c;padding:22px 0;margin-top:20px;display:grid;grid-template-columns:42% 1fr;gap:22px;align-items:center}
+aside img{width:100%;display:block;border-radius:5px}
+aside p{margin-top:6px}
+footer{border-block:1px solid #30424c}
+@media(max-width:680px){
+ nav{gap:9px}button{display:block;font-size:13px;padding:5px 0}button img{width:100%;margin-bottom:2px}
+ aside{grid-template-columns:1fr;gap:10px}.slide span{padding:2px 6px;top:6px}.left{left:6px}.right{right:6px}
+ #fly{font-size:14px}section{margin-top:16px}
+}
+.slide img{object-fit:contain}
+.tools{display:flex;align-items:center;gap:1rem;flex-wrap:wrap;padding-bottom:5px}
+.tools button{font-size:14px;padding:3px 0;color:#b5e3d2;border:0;border-bottom:1px solid #678083}
+.tools a{margin-left:auto;font-size:14px}
+#old{z-index:1}
+.slide b,.slide span{z-index:2;pointer-events:none}
+.slide input{z-index:3}
+.slide.zoom img{object-fit:cover;width:210%;height:210%;left:var(--dx,-85.8%);top:var(--dy,-71.5%)}
+.slide.zoom #old{clip-path:inset(0 calc(100% - (var(--x) - var(--dx,-85.8%))/2.1) 0 0)}
+@media(max-width:680px){
+ nav{grid-template-columns:repeat(3,minmax(0,1fr))}
+ nav button{font-size:12px;line-height:1.2}
+ .tools{gap:.8rem}
+ .tools a{margin:0}
+}
+</style>
+</head>
+<body>
+<header><b>MERIDIAN　/　AERA 11</b><a href="index.html">环境图集 ↗</a></header>
+<main>
+<section><div><h1>飞行中的气流与山光</h1><p>拖动白线比较同一机位的两次飞行。选中白线后可用方向键微调。</p></div>
+<a id="fly" href="../Planet-Flight-Offline.html?seed=893&amp;terrainSite=alpine&amp;aircraft=business&amp;weatherSeed=893&amp;sunHour=16.02">载入冰蚀山谷 ↗</a></section>
+<nav aria-label="对照场景">
+<button data-shot="wing" aria-pressed="true"><img src="images/light-wing.png" alt="">翼尖涡流</button>
+<button data-shot="deck" aria-pressed="false"><img src="images/light-deck.png" alt="">雪谷座舱</button>
+<button data-shot="grove" aria-pressed="false"><img src="images/light-grove.png" alt="">红杉坡地</button>
+<button data-shot="morning" aria-pressed="false"><img src="images/light-morning.png" alt="">晨雾低飞</button>
+<button data-shot="cloud" aria-pressed="false"><img src="images/light-cloud.png" alt="">海岸积云</button>
+</nav>
+<figure>
+<div class="slide">
+<img id="current" src="images/light-wing.png" alt="本次飞行画面">
+<img id="old" src="images/light-wing-old.png" alt="上一版同一机位">
+<span class="left">上一版</span><span class="right">当前版</span><b aria-hidden="true"></b>
+<input aria-label="左侧改前画面占比" type="range" min="0" max="100" value="38">
+</div>
+<figcaption aria-live="polite">
+<div class="info"><h2 id="title">公务机 · 翼尖涡流</h2><small id="data">16:01　/　4,039 M MSL</small></div>
+<div class="tools">
+<button id="zoom" aria-pressed="false">放大细节</button><button id="before">只看上一版</button><button id="after">只看当前版</button>
+<a id="original" href="images/light-wing.png">查看当前原图 ↗</a>
+</div>
+<p id="note">沿右侧机翼看向机尾。涡芯外层逐渐扩散，翼根上方的白雾更短。两次都固定在触发速度的 1.35 倍，采用相同机位和流线相位。</p>
+</figcaption>
+</figure>
+<aside>
+<a href="images/light-bold.png"><img src="images/light-bold.png" alt="开启醒目档后的公务机翼尖气流"></a>
+<div><h2>调节气流粗细</h2>
+<p>在菜单的「气流特效」中点选「纤细」「加粗」或「醒目」。对应的机外宽度为 1、1.85、2.7 倍。默认使用「加粗」。配图采用「醒目」。</p>
+<p>按 F 开关气流，选「提前」可在较低空速看到效果。按 C 切进驾驶舱，只有风挡两侧保留流线。拉升和大坡度转弯时，随载荷增加，机外流线会进一步展开。</p></div>
+</aside>
+<p>画面取自离线版，标准画质、1× 分辨率、垂直视场 65°，暂停后隐藏界面。红杉林对照固定在旧入口坐标，按钮载入新选址。其余按钮载入对应地点，起飞后可自行加速和切换视角。</p>
+</main>
+<footer><a href="flight.html">前期普通飞行对照 ↗</a><a href="../Planet-Flight-Offline.html">随机起飞 ↗</a></footer>
+<script>
+const id=name=>document.getElementById(name);
+const shots={
+ wing:['alpine','business',893,16.02,'冰蚀山谷','公务机 · 翼尖涡流','16:01　/　4,039 M MSL',id('note').textContent,78,65],
+ deck:['alpine','business',893,16.03,'冰蚀山谷','公务机 · 雪谷座舱','16:02　/　4,039 M MSL','观察风挡侧柱、遮光板和仪表边框的受光，再看两侧雪坡裸露的岩层。驾驶舱的气流保留在视野边缘。',51,84],
+ grove:['redwood','trainer',893,14.7,'新红杉林','教练机 · 林地与坡脊','14:42　/　880 M MSL','对照右侧山坡、远处交叠的山脊，以及单株树冠过渡到密林的位置。两次都升至海拔 880 米。',79,51],
+ morning:['redwood','trainer',56,5.75,'新红杉林','教练机 · 林冠上方','05:45　/　305 M MSL','相同经纬度、航向和晨光下，远处的右侧山脊抬升。林间薄雾把逆光中的树梢分成多层。',77,60],
+ cloud:['coast','business',893,16.03,'海岸','公务机 · 海岸积云','16:02　/　1,325 M MSL','透过风挡看向云底，比较云瓣受光、背光凹处和右侧山壁的明暗变化。云体采用标准质量的三维光线步进。',46,39]
+};
+const slider=document.querySelector('input'),slide=slider.parentElement;
+function reveal(x){slider.value=x;slide.style.setProperty('--x',x+'%');}
+slider.addEventListener('input',()=>reveal(slider.value));
+id('zoom').onclick=()=>{
+ const enlarged=slide.classList.toggle('zoom');
+ id('zoom').setAttribute('aria-pressed',String(enlarged));
+ id('zoom').textContent=enlarged?'恢复全景':'放大细节';
+};
+id('before').onclick=()=>reveal(100);
+id('after').onclick=()=>reveal(0);
+const buttons=Array.from(document.querySelectorAll('nav button'));
+function select(key){
+ const [terrainSite,aircraft,weatherSeed,sunHour,place,title,time,note,x,y]=shots[key];
+ for(const b of buttons)b.setAttribute('aria-pressed',String(b.dataset.shot===key));
+ id('title').textContent=title;id('data').textContent=time;id('note').textContent=note;
+ id('old').src='images/light-'+key+'-old.png';
+ id('current').src=id('original').href='images/light-'+key+'.png';
+ id('fly').href='../Planet-Flight-Offline.html?'+new URLSearchParams({seed:893,terrainSite,aircraft,weatherSeed,sunHour});
+ id('fly').textContent='载入'+place+' ↗';
+ slide.style.setProperty('--dx',-1.1*x+'%');slide.style.setProperty('--dy',-1.1*y+'%');
+ reveal(38);
+}
+for(const b of buttons)b.onclick=()=>select(b.dataset.shot);
+select('wing');
+</script>
+</body></html>

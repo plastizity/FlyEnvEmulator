@@ -1,0 +1,102 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>MERIDIAN · 普通飞行画面对照</title>
+<style>
+*{box-sizing:border-box}
+html{color-scheme:dark;background:#0b141b;color:#eef1ee;font:16px/1.65 system-ui,"Microsoft YaHei",sans-serif}
+body{margin:0 auto;width:min(1000px,92vw);padding:18px 0 48px}
+header,footer,section,.info{display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap}
+header,footer{padding:13px 0;border-bottom:1px solid #31414a;font-size:14px}
+header b,small{font:600 12px/1.5 ui-monospace,monospace;color:#9edacc;letter-spacing:.14em}
+a{color:#b1d6e5;text-decoration:none}
+a:hover{color:#ffe3ba}
+h1,h2,p,figure{margin:0}
+h1{font-size:clamp(24px,3vw,38px);letter-spacing:.04em}
+h2{font-size:clamp(18px,2vw,22px)}
+section{margin:22px 0 14px}
+#fly{padding:9px 18px;color:#152321;background:#b5e3d2;font-weight:650;border-radius:4px}
+#fly:hover{background:#d6f7ed}
+p{font-size:14px;color:#bdcbd1}
+nav{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:16px;margin:14px 0}
+button{font:inherit;font-weight:600;border:0;border-top:2px solid #30424c;padding:10px 0;color:#a8bbc5;text-align:left;background:none;cursor:pointer;display:flex;gap:10px;align-items:center}
+button:hover,button[aria-pressed=true]{color:#d4f4e8;border-color:#a7dfca}
+button img{width:32%;border-radius:3px}
+:focus-visible,.slide:focus-within{outline:3px solid #e7cc96;outline-offset:3px}
+.slide{--x:38%;position:relative;aspect-ratio:16/9;overflow:hidden;border-radius:5px;background:#14242b;isolation:isolate}
+.slide img{position:absolute;inset:0;width:100%;height:100%}
+#old{clip-path:inset(0 calc(100% - var(--x)) 0 0)}
+.slide b{position:absolute;left:var(--x);inset-block:0;width:2px;background:#fff}
+.slide b:before{content:'↔';position:absolute;top:50%;left:1px;transform:translate(-50%,-50%);width:32px;line-height:32px;text-align:center;font-size:18px;border:1px solid #fff;background:#12232bc9;border-radius:50%}
+.slide input{position:absolute;inset:0;width:100%;height:100%;margin:0;cursor:ew-resize;opacity:0;touch-action:pan-y}
+.slide span{position:absolute;top:12px;background:#0c1a22d9;color:white;padding:3px 12px;border-radius:3px;font-size:12px}
+.left{left:12px}.right{right:12px}
+.info{margin:12px 0 6px}
+.info a{font-size:14px}
+#note{margin-top:4px}
+aside{border-top:1px solid #30424c;padding:22px 0;margin-top:20px;display:grid;grid-template-columns:42% 1fr;gap:22px;align-items:center}
+aside img{width:100%;display:block;border-radius:5px}
+aside p{margin-top:6px}
+footer{border-block:1px solid #30424c}
+@media(max-width:680px){
+ nav{gap:9px}button{display:block;font-size:13px;padding:5px 0}button img{width:100%;margin-bottom:2px}
+ aside{grid-template-columns:1fr;gap:10px}.slide span{padding:2px 6px;top:6px}.left{left:6px}.right{right:6px}
+ #fly{font-size:14px}section{margin-top:16px}
+}
+</style>
+</head>
+<body>
+<header><b>MERIDIAN　/　AERA 11</b><a href="index.html">环境图集 ↗</a></header>
+<main>
+<section><div><h1>普通飞行画面对照</h1><p>拖动白线查看同机位画面。选中分隔线后也可按左右方向键。</p></div>
+<a id="fly" href="../Planet-Flight-Offline.html?seed=893&amp;terrainSite=redwood&amp;weatherSeed=893&amp;sunHour=14.7&amp;aircraft=trainer">载入起飞点 ↗</a></section>
+<nav aria-label="对照场景">
+<button aria-pressed="true"><img src="images/cruise-forest.png" alt="">远景红杉林</button>
+<button aria-pressed="false"><img src="images/cruise-alpine.png" alt="">冰蚀山谷</button>
+<button aria-pressed="false"><img src="images/cruise-coast.png" alt="">海岸积云</button>
+<button aria-pressed="false"><img src="images/cruise-dawn.png" alt="">晨雾低飞</button>
+</nav>
+<figure>
+<div class="slide">
+<img id="current" src="images/cruise-forest.png" alt="改进后的普通飞行视角">
+<img id="old" src="images/cruise-forest-old.png" alt="同一机位的上一版">
+<span class="left">上一版</span><span class="right">当前版</span><b aria-hidden="true"></b>
+<input aria-label="左侧改前画面占比" type="range" min="0" max="100" value="38">
+</div>
+<figcaption aria-live="polite">
+<div class="info"><h2 id="title">高翼教练机 · 红杉林</h2><a id="original" href="images/cruise-forest.png">查看当前原图 ↗</a></div>
+<small id="data">14:42　/　880 M MSL</small>
+<p id="note">看机翼后方的林带如何延伸至远处。这里把测试机位抬到海拔 880 米，实际从林冠上方起飞后需要爬升。</p>
+</figcaption>
+</figure>
+<aside>
+<a href="images/cruise-cockpit.png"><img src="images/cruise-cockpit.png" alt="驾驶舱内看冰蚀山谷和雪峰"></a>
+<div><h2>从驾驶舱看山脊</h2><p>普通飞行按 C 切换驾驶舱。地形细分、林群、云体光照和地面反光随飞行生效。点图查看驾驶舱原图。</p>
+<p>以上为 Chromium 实际渲染。外部对照采用标准画质、1× 分辨率和 65° 垂直视角，暂停后隐藏界面取景。载入场景后点击「起飞」，仪表正常显示。</p></div>
+</aside>
+</main>
+<footer><a href="cinema.html">查看 K 键跟拍 ↗</a><a href="../Planet-Flight-Offline.html">随机起飞 ↗</a></footer>
+<script>
+const shots=[
+ ['forest','redwood','trainer',893,14.7,'高翼教练机 · 红杉林','14:42　/　880 M MSL',document.getElementById('note').textContent],
+ ['alpine','alpine','business',893,16.02,'公务机 · 冰蚀山谷','16:01　/　4,039 M MSL','对照中央山口后方的远山与右侧雪线，再看雪坡反射的冷光如何照亮机腹。'],
+ ['coast','coast','business',893,16.02,'公务机 · 海岸山脊','16:01　/　1,325 M MSL','观察云顶的亮边、云瓣间的遮光和朝海面一侧的蓝灰色云底。'],
+ ['dawn','redwood','trainer',56,5.75,'高翼教练机 · 晨雾','05:45　/　305 M MSL','从近处的红杉树梢看到逆光中的林线，比较树冠在晨雾里的明暗层次。']
+];
+const id=name=>document.getElementById(name);
+const buttons=Array.from(document.querySelectorAll('nav button'));
+buttons.forEach((button,i)=>button.addEventListener('click',()=>{
+ const [key,terrainSite,aircraft,weatherSeed,sunHour,title,time,note]=shots[i];
+ buttons.forEach((b,k)=>b.setAttribute('aria-pressed',String(i===k)));
+ id('title').textContent=title;id('data').textContent=time;id('note').textContent=note;
+ id('old').src='images/cruise-'+key+'-old.png';
+ id('current').src=id('original').href='images/cruise-'+key+'.png';
+ id('fly').href='../Planet-Flight-Offline.html?'+new URLSearchParams({seed:893,terrainSite,aircraft,weatherSeed,sunHour});
+}));
+const slider=document.querySelector('input');
+slider.addEventListener('input',()=>slider.parentElement.style.setProperty('--x',slider.value+'%'));
+</script>
+</body>
+</html>

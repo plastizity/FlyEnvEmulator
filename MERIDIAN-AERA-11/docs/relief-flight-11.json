@@ -1,0 +1,1051 @@
+{
+  "version": "AERA 11",
+  "hashes": {
+    "before": "6569f6a582aff2634f868700d8310ec256b36f7b7fa78bc6cf38e4f8bae97a6a",
+    "after": "277bdf2116596488e4f5da10261538f121cf4a9e521dd352a9cfe9c4a89e582d"
+  },
+  "protocol": {
+    "renderer": "Chromium 156, ANGLE SwiftShader, software",
+    "size": [
+      512,
+      288
+    ],
+    "worldSeed": 893,
+    "weatherSeed": 893,
+    "quality": "standard",
+    "scale": "1x",
+    "verticalFov": 65,
+    "msaa": 0,
+    "terraWorker": 0,
+    "details": "Fixed pose, paused, HUD hidden, no K. Warm native CPU cut, 40 scatter iterations, three settle frames and three excluded frames. Real animation frame intervals with GPU queue variation. Forest fixed at original coordinates by reset. Batch is 24 callbacks for every baseline, then 24 for every new case. The second measurement alternates baseline/new and uses 16 per case.",
+    "alternatingOrder": [
+      "coast-16.03",
+      "alpine-16.02",
+      "redwood-14.7",
+      "alpine-16.03",
+      "redwood-5.75",
+      "coast-16.02"
+    ]
+  },
+  "survey": {
+    "seed": 893,
+    "centres": 128,
+    "spacing": 250,
+    "squareSideM": 6000,
+    "percentiles": [
+      10,
+      50,
+      90
+    ],
+    "previous": {
+      "rangeM": [
+        13.9215,
+        124.3728,
+        1065.7339
+      ],
+      "slopePct": [
+        0.3541,
+        2.169,
+        7.1407
+      ],
+      "originalRedwood12kmRangeM": 14.5977
+    },
+    "current": {
+      "rangeM": [
+        109.515,
+        508.302,
+        1492.408
+      ],
+      "slopePct": [
+        1.2836,
+        6.8778,
+        19.2079
+      ],
+      "originalRedwood12kmRangeM": 674.6275
+    }
+  },
+  "checks": {
+    "node": "v24.22.3",
+    "passed": 55,
+    "total": 55,
+    "physics": 50,
+    "terrain": [
+      {
+        "site": "alpine",
+        "mode": 1,
+        "occupied": 72931,
+        "maximum": 0,
+        "diff": 0,
+        "removed": 51046,
+        "hidden": 8,
+        "pending": 0,
+        "error": 0
+      },
+      {
+        "site": "coast",
+        "mode": 0,
+        "occupied": 93772,
+        "maximum": 0,
+        "diff": 0,
+        "removed": 19672,
+        "hidden": 0,
+        "pending": 0,
+        "error": 0
+      }
+    ],
+    "airflow": [
+      {
+        "mode": 0,
+        "width": 1,
+        "pixels": 11099,
+        "center": 5189
+      },
+      {
+        "mode": 0,
+        "width": 1.85,
+        "pixels": 21455,
+        "center": 9730
+      },
+      {
+        "mode": 0,
+        "width": 2.7,
+        "pixels": 31869,
+        "center": 14362
+      },
+      {
+        "mode": 1,
+        "width": 1,
+        "pixels": 610,
+        "center": 0
+      },
+      {
+        "mode": 1,
+        "width": 1.85,
+        "pixels": 865,
+        "center": 0
+      },
+      {
+        "mode": 1,
+        "width": 2.7,
+        "pixels": 1117,
+        "center": 0
+      }
+    ],
+    "normalFlight": [
+      {
+        "mobile": false,
+        "images": [
+          {
+            "kind": "medium",
+            "count": 7765,
+            "maxDelta": 0,
+            "changed": 0
+          },
+          {
+            "kind": "balanced",
+            "count": 7768,
+            "maxDelta": 0,
+            "changed": 0
+          },
+          {
+            "kind": "economy",
+            "count": 7747,
+            "maxDelta": 0,
+            "changed": 0
+          },
+          {
+            "kind": "high",
+            "count": 7766,
+            "maxDelta": 0,
+            "changed": 0
+          },
+          {
+            "kind": "interior",
+            "count": 51984,
+            "maxDelta": 0,
+            "changed": 0
+          }
+        ],
+        "night": [
+          0.03,
+          0.038,
+          0.057
+        ],
+        "worker": "ready",
+        "faults": 0,
+        "elapsed": 7.833333333333311,
+        "distance": 639.8515607353373,
+        "stopped": false,
+        "gl": 0
+      },
+      {
+        "mobile": true,
+        "images": [],
+        "night": [
+          0.03,
+          0.038,
+          0.057
+        ],
+        "worker": "ready",
+        "faults": 0,
+        "elapsed": 7.849999999999977,
+        "distance": 360.0481587754237,
+        "stopped": false,
+        "gl": 0
+      }
+    ],
+    "cinema": [
+      {
+        "touch": false,
+        "shadowWidth": 768,
+        "time": 5.199999999999987,
+        "gl": 0,
+        "origin": [
+          13.869893410708755,
+          -13.415490204002708,
+          -6.075966978445649
+        ]
+      },
+      {
+        "touch": true,
+        "shadowWidth": 0,
+        "time": 5.18333333333332,
+        "gl": 0,
+        "origin": [
+          44.1831583478488,
+          -42.73413529479876,
+          -19.35697164433077
+        ]
+      }
+    ],
+    "legacy": {
+      "state": {
+        "requested": "column2",
+        "active": "column2",
+        "reason": "validated",
+        "driverLinked": true,
+        "maskBytes": 2240,
+        "setupMs": 188.90000000037253
+      },
+      "gl": 0,
+      "time": 0.508333333333334,
+      "stopped": false,
+      "mode": 0,
+      "cinema": false
+    }
+  },
+  "summary": {
+    "batch": {
+      "meanBeforeMs": 619.06,
+      "meanAfterMs": 638.72,
+      "frameTimeChangePercent": 3.18,
+      "triangleChangePercent": -20.49
+    },
+    "alternating": {
+      "meanBeforeMs": 597.04,
+      "meanAfterMs": 586.77,
+      "frameTimeChangePercent": -1.72,
+      "triangleChangePercent": -20.49
+    }
+  },
+  "cases": [
+    {
+      "id": "redwood-14.7",
+      "site": "redwood",
+      "sunHour": 14.7,
+      "weatherSeed": 893,
+      "aircraft": "trainer",
+      "camera": "红杉林追尾",
+      "msl": 880,
+      "lat": -40.94635684392416,
+      "lon": 0.8577709458768368,
+      "heading": 90,
+      "batch": {
+        "before": {
+          "calls": 77,
+          "triangles": 114125,
+          "frameMs": 544.971,
+          "intervals": [
+            457.6,
+            492.4,
+            514.8,
+            489.6,
+            439.6,
+            506,
+            485.1,
+            1183.5,
+            7.2,
+            589,
+            603.3,
+            1158.9,
+            14.6,
+            736.4,
+            578.5,
+            538.6,
+            611.3,
+            576.9,
+            575.6,
+            534.5,
+            633.4,
+            450,
+            455.8,
+            446.7
+          ],
+          "hidden": 0
+        },
+        "after": {
+          "calls": 78,
+          "triangles": 103096,
+          "frameMs": 594.492,
+          "intervals": [
+            696.8,
+            847.9,
+            2123.1,
+            881.4,
+            501.6,
+            536.5,
+            643.3,
+            118.2,
+            459.1,
+            539.4,
+            437.3,
+            416.3,
+            506.6,
+            448.8,
+            478.2,
+            431,
+            516.1,
+            433.2,
+            445.1,
+            442.1,
+            1009.4,
+            30.7,
+            458.3,
+            867.4
+          ],
+          "trimmed": 11346,
+          "viewIndexBytes": 184320,
+          "hidden": 0
+        }
+      },
+      "alternating": {
+        "before": {
+          "calls": 77,
+          "triangles": 114125,
+          "frameMs": 465.5,
+          "intervals": [
+            441.8,
+            497.6,
+            482.3,
+            518.9,
+            493.5,
+            476.2,
+            427.4,
+            486.3,
+            487.6,
+            432.2,
+            495.3,
+            491.8,
+            458.8,
+            408.1,
+            438.8,
+            411.4
+          ],
+          "hidden": 0
+        },
+        "after": {
+          "calls": 78,
+          "triangles": 103096,
+          "frameMs": 466.319,
+          "intervals": [
+            425.1,
+            504,
+            456.8,
+            450.7,
+            463.6,
+            493.2,
+            470.7,
+            422.3,
+            422.2,
+            483.7,
+            484.8,
+            540.8,
+            469.8,
+            435.5,
+            452.8,
+            485.1
+          ],
+          "trimmed": 11346,
+          "viewIndexBytes": 184320,
+          "hidden": 0
+        }
+      },
+      "trianglePercent": -9.66,
+      "batchMsPercent": 9.09,
+      "alternateMsPercent": 0.18
+    },
+    {
+      "id": "alpine-16.02",
+      "site": "alpine",
+      "sunHour": 16.02,
+      "weatherSeed": 893,
+      "aircraft": "business",
+      "camera": "雪谷驾驶舱",
+      "msl": 4039.1623,
+      "batch": {
+        "before": {
+          "calls": 287,
+          "triangles": 171441,
+          "frameMs": 463.396,
+          "intervals": [
+            432.9,
+            490.6,
+            485.1,
+            486.8,
+            455.3,
+            476,
+            461.6,
+            436.9,
+            427.7,
+            461,
+            460,
+            429.2,
+            473,
+            438.2,
+            474.5,
+            445.1,
+            486.8,
+            468.4,
+            442.9,
+            469,
+            505.8,
+            476.8,
+            455.1,
+            482.8
+          ],
+          "hidden": 2
+        },
+        "after": {
+          "calls": 281,
+          "triangles": 120435,
+          "frameMs": 486.637,
+          "intervals": [
+            450.6,
+            522.4,
+            480.8,
+            485,
+            493,
+            569.6,
+            568.9,
+            379.8,
+            492.3,
+            506.6,
+            468.9,
+            469.5,
+            470.4,
+            503.3,
+            511.6,
+            469.4,
+            480.3,
+            445.3,
+            537,
+            474.9,
+            469.6,
+            460.8,
+            521.7,
+            447.6
+          ],
+          "trimmed": 51046,
+          "viewIndexBytes": 917760,
+          "hidden": 8
+        }
+      },
+      "alternating": {
+        "before": {
+          "calls": 287,
+          "triangles": 171441,
+          "frameMs": 489.231,
+          "intervals": [
+            631.5,
+            501.2,
+            520.2,
+            447.6,
+            451.4,
+            490.7,
+            476.4,
+            455.1,
+            602.2,
+            352.4,
+            479.9,
+            437.1,
+            455.8,
+            477.7,
+            630.4,
+            418.1
+          ],
+          "hidden": 2
+        },
+        "after": {
+          "calls": 281,
+          "triangles": 120435,
+          "frameMs": 444.912,
+          "intervals": [
+            463.2,
+            407.9,
+            429.1,
+            418.9,
+            441.6,
+            422.9,
+            433,
+            455,
+            423.6,
+            462.9,
+            904.6,
+            12.1,
+            440,
+            488.9,
+            472.2,
+            442.7
+          ],
+          "trimmed": 51046,
+          "viewIndexBytes": 917760,
+          "hidden": 8
+        }
+      },
+      "trianglePercent": -29.75,
+      "batchMsPercent": 5.02,
+      "alternateMsPercent": -9.06
+    },
+    {
+      "id": "coast-16.02",
+      "site": "coast",
+      "sunHour": 16.02,
+      "weatherSeed": 893,
+      "aircraft": "business",
+      "camera": "海岸追尾",
+      "msl": 1325.2716,
+      "batch": {
+        "before": {
+          "calls": 173,
+          "triangles": 112964,
+          "frameMs": 669.65,
+          "intervals": [
+            513.3,
+            676.6,
+            642.1,
+            676.6,
+            652.2,
+            635.9,
+            649.9,
+            662.9,
+            668.2,
+            754.2,
+            578.7,
+            657.9,
+            641.4,
+            656.7,
+            667.6,
+            648.9,
+            689.3,
+            734.2,
+            695.9,
+            708.5,
+            743.2,
+            641,
+            1460.1,
+            16.3
+          ],
+          "hidden": 0
+        },
+        "after": {
+          "calls": 173,
+          "triangles": 93292,
+          "frameMs": 689.779,
+          "intervals": [
+            688.5,
+            680.2,
+            11.1,
+            820.8,
+            1299.1,
+            15.8,
+            810.8,
+            1318.3,
+            13.6,
+            677.3,
+            726.6,
+            747.4,
+            739.7,
+            1472.4,
+            731.9,
+            744.9,
+            153.3,
+            631.8,
+            728.4,
+            1327.8,
+            21.1,
+            693.7,
+            738.3,
+            761.9
+          ],
+          "trimmed": 19672,
+          "viewIndexBytes": 449280,
+          "hidden": 0
+        }
+      },
+      "alternating": {
+        "before": {
+          "calls": 173,
+          "triangles": 112964,
+          "frameMs": 710.275,
+          "intervals": [
+            809.5,
+            663.2,
+            725.3,
+            1343.8,
+            4.9,
+            650.4,
+            713.2,
+            739.9,
+            734.3,
+            805.5,
+            1301.2,
+            723.4,
+            60.3,
+            687.1,
+            671.9,
+            730.5
+          ],
+          "hidden": 0
+        },
+        "after": {
+          "calls": 173,
+          "triangles": 93292,
+          "frameMs": 764.069,
+          "intervals": [
+            784.2,
+            794.9,
+            888.3,
+            638.9,
+            1565.7,
+            739.5,
+            16.7,
+            691.1,
+            755.5,
+            784.4,
+            780.1,
+            1541,
+            70.4,
+            706.9,
+            768.7,
+            698.8
+          ],
+          "trimmed": 19672,
+          "viewIndexBytes": 449280,
+          "hidden": 0
+        }
+      },
+      "trianglePercent": -17.41,
+      "batchMsPercent": 3.01,
+      "alternateMsPercent": 7.57
+    },
+    {
+      "id": "redwood-5.75",
+      "site": "redwood",
+      "sunHour": 5.75,
+      "weatherSeed": 56,
+      "aircraft": "trainer",
+      "camera": "红杉林驾驶舱",
+      "msl": 305.4471,
+      "lat": -40.94635684392416,
+      "lon": 0.8577709458768368,
+      "heading": 90,
+      "batch": {
+        "before": {
+          "calls": 90,
+          "triangles": 114109,
+          "frameMs": 595.504,
+          "intervals": [
+            544.7,
+            516.7,
+            552.9,
+            556.5,
+            620.9,
+            522.9,
+            583,
+            589.1,
+            535.1,
+            529.5,
+            527.6,
+            568.2,
+            538.7,
+            523.4,
+            768.9,
+            1178,
+            309.8,
+            353.2,
+            733.4,
+            797.1,
+            690.6,
+            559.3,
+            541.5,
+            651.1
+          ],
+          "hidden": 0
+        },
+        "after": {
+          "calls": 90,
+          "triangles": 101104,
+          "frameMs": 591.438,
+          "intervals": [
+            586.8,
+            572.7,
+            540.6,
+            539.9,
+            596.8,
+            591.1,
+            636.4,
+            663.7,
+            1751.2,
+            17.9,
+            52.1,
+            560.1,
+            627.5,
+            493.8,
+            558,
+            506.9,
+            587,
+            513.6,
+            549,
+            580,
+            513.4,
+            493.2,
+            1131.2,
+            531.6
+          ],
+          "trimmed": 13541,
+          "viewIndexBytes": 226560,
+          "hidden": 0
+        }
+      },
+      "alternating": {
+        "before": {
+          "calls": 90,
+          "triangles": 114109,
+          "frameMs": 548.85,
+          "intervals": [
+            501.7,
+            516.7,
+            459.7,
+            536.1,
+            514,
+            501.2,
+            511.9,
+            500.6,
+            506.6,
+            513.8,
+            515,
+            562.4,
+            592.1,
+            540.3,
+            1039.3,
+            470.2
+          ],
+          "hidden": 0
+        },
+        "after": {
+          "calls": 90,
+          "triangles": 101104,
+          "frameMs": 520.544,
+          "intervals": [
+            510.2,
+            586.4,
+            506.4,
+            530.3,
+            490.6,
+            511.3,
+            618.9,
+            406,
+            482.2,
+            491.5,
+            588.1,
+            539.1,
+            543.3,
+            522.9,
+            477.8,
+            523.7
+          ],
+          "trimmed": 13541,
+          "viewIndexBytes": 226560,
+          "hidden": 0
+        }
+      },
+      "trianglePercent": -11.4,
+      "batchMsPercent": -0.68,
+      "alternateMsPercent": -5.16
+    },
+    {
+      "id": "coast-16.03",
+      "site": "coast",
+      "sunHour": 16.03,
+      "weatherSeed": 893,
+      "aircraft": "business",
+      "camera": "海岸驾驶舱",
+      "msl": 1325.2716,
+      "batch": {
+        "before": {
+          "calls": 168,
+          "triangles": 105385,
+          "frameMs": 682.875,
+          "intervals": [
+            673.1,
+            687.2,
+            706,
+            657.4,
+            600.1,
+            637,
+            719,
+            627.6,
+            603,
+            1261.8,
+            654.5,
+            636.5,
+            642.1,
+            34.4,
+            612.9,
+            658.1,
+            644.3,
+            662.7,
+            708.3,
+            703.9,
+            761.1,
+            751.6,
+            930.7,
+            815.7
+          ],
+          "hidden": 0
+        },
+        "after": {
+          "calls": 168,
+          "triangles": 88325,
+          "frameMs": 733.379,
+          "intervals": [
+            811.1,
+            701,
+            674.6,
+            678.1,
+            752.4,
+            712.7,
+            695.6,
+            745.3,
+            693.3,
+            681.6,
+            741.4,
+            671.6,
+            725.4,
+            779.5,
+            1084.1,
+            689.6,
+            427.3,
+            615.5,
+            1459.4,
+            16.3,
+            713.6,
+            743.7,
+            734.2,
+            1053.8
+          ],
+          "trimmed": 19468,
+          "viewIndexBytes": 433920,
+          "hidden": 0
+        }
+      },
+      "alternating": {
+        "before": {
+          "calls": 168,
+          "triangles": 105385,
+          "frameMs": 656.081,
+          "intervals": [
+            530.2,
+            691.7,
+            595.3,
+            604.1,
+            676.6,
+            679.2,
+            599,
+            706.3,
+            726.1,
+            655.6,
+            705.7,
+            688.3,
+            634,
+            675.4,
+            669.6,
+            660.2
+          ],
+          "hidden": 0
+        },
+        "after": {
+          "calls": 168,
+          "triangles": 88324,
+          "frameMs": 664.637,
+          "intervals": [
+            626.5,
+            674.1,
+            697,
+            627.6,
+            668,
+            737.4,
+            646.5,
+            663.3,
+            641.3,
+            657.5,
+            627.9,
+            702.7,
+            673.1,
+            687,
+            626.4,
+            677.9
+          ],
+          "trimmed": 19469,
+          "viewIndexBytes": 433920,
+          "hidden": 0
+        }
+      },
+      "trianglePercent": -16.19,
+      "batchMsPercent": 7.4,
+      "alternateMsPercent": 1.3
+    },
+    {
+      "id": "alpine-16.03",
+      "site": "alpine",
+      "sunHour": 16.03,
+      "weatherSeed": 893,
+      "aircraft": "business",
+      "camera": "雪谷低飞追尾",
+      "msl": 1690,
+      "batch": {
+        "before": {
+          "calls": 294,
+          "triangles": 225822,
+          "frameMs": 757.975,
+          "intervals": [
+            859.1,
+            882.1,
+            902.9,
+            942.7,
+            753.2,
+            775.5,
+            731.7,
+            711.7,
+            748.7,
+            687.6,
+            719.1,
+            726.1,
+            702.1,
+            755.3,
+            1456,
+            757.4,
+            13.8,
+            1462,
+            19.6,
+            706,
+            721.7,
+            721.5,
+            740.1,
+            695.5
+          ],
+          "hidden": 39
+        },
+        "after": {
+          "calls": 287,
+          "triangles": 164714,
+          "frameMs": 736.612,
+          "intervals": [
+            732,
+            754.6,
+            770.7,
+            691.9,
+            738.8,
+            714.1,
+            748.9,
+            764.8,
+            757,
+            735.1,
+            670.8,
+            817.1,
+            763.9,
+            691.9,
+            1425.2,
+            33.9,
+            683,
+            683.2,
+            795.3,
+            794.4,
+            713.8,
+            703.9,
+            699.9,
+            794.5
+          ],
+          "trimmed": 58529,
+          "viewIndexBytes": 936960,
+          "hidden": 46
+        }
+      },
+      "alternating": {
+        "before": {
+          "calls": 294,
+          "triangles": 225822,
+          "frameMs": 712.275,
+          "intervals": [
+            735.1,
+            695.5,
+            837,
+            604.3,
+            762.7,
+            672.8,
+            746,
+            689.2,
+            707.9,
+            714.5,
+            685.1,
+            732.6,
+            717.2,
+            701.4,
+            737.8,
+            657.3
+          ],
+          "hidden": 39
+        },
+        "after": {
+          "calls": 287,
+          "triangles": 164714,
+          "frameMs": 660.162,
+          "intervals": [
+            799.9,
+            683.6,
+            706.6,
+            623,
+            638.6,
+            1344.8,
+            42.8,
+            561.7,
+            603.3,
+            613.9,
+            629.8,
+            658.1,
+            706.8,
+            631,
+            649.8,
+            668.9
+          ],
+          "trimmed": 58529,
+          "viewIndexBytes": 936960,
+          "hidden": 46
+        }
+      },
+      "trianglePercent": -27.06,
+      "batchMsPercent": -2.82,
+      "alternateMsPercent": -7.32
+    }
+  ]
+}

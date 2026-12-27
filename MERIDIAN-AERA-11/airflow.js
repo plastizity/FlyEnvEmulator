@@ -60,15 +60,93 @@ function geometry(lanesToUse=lanes,radius=36) {
   g.boundingSphere=new T.Sphere(new T.Vector3(0,0,0),radius);
   return g;
 }
+// Save a bounded line of release poses in Earth coordinates. Wind at
+// release carries each parcel independently. Subtract the live position
+// in double precision *before* uploading metre-scale body coordinates.
+// Both wings and their secondary strands reuse the same 17 poses.
+const STATIONS=16, HISTORY=64;
+function release(){
+  return {pos:new T.Vector3(),q:new T.Quaternion(),wind:new T.Vector3(),
+    back:new T.Vector3(),time:0,travel:0};
+}
+class WakePath {
+  constructor(){
+    this.samples=Array.from({length:HISTORY},release);
+    this.live=release();
+    this.centres=Array.from({length:STATIONS+1},()=>new T.Vector3());
+    this.turns=Array.from({length:STATIONS+1},()=>new T.Quaternion());
+    this.b=new T.Vector3();this.inverse=new T.Quaternion();
+    this.reset();
+  }
+  reset(){
+    this.count=0;this.head=-1;this.clock=null;
+    this.live.travel=this.live.time=0;
+  }
+  record(f,air,speed,elapsed,range){
+    const now=this.live,clock=Number.isFinite(f.time)?f.time:null;
+    const dt=clock!==null&&this.clock!==null?clock-this.clock:elapsed;
+    const distance=now.pos.distanceTo(f.pos);
+    const length=.5*(speed+(this.speed??speed))*dt;
+    // A reset, time jump or a teleported vehicle must never paint a line
+    // through the intervening landscape. A held pose has no new wake.
+    if(this.count&&(dt<0||dt>.24||distance>3+2*length+now.wind.length()*dt||
+       (dt===0&&distance>.01)||Math.abs(now.q.dot(f.q))<.88||
+       (dt>0&&distance<1e-6&&length>.01)))this.reset();
+    if(this.count){now.travel+=length;now.time+=dt;}
+    this.clock=clock;this.speed=speed;
+    now.pos.copy(f.pos);now.q.copy(f.q);
+    now.wind.copy(f.vel??air).sub(air);
+    now.back.copy(air).normalize().negate();
+    // Keep at least one complete trace even at high refresh rates.
+    if(this.count&&now.travel-this.samples[this.head].travel<range/(HISTORY-2))return;
+    this.head=(this.head+1)%HISTORY;
+    const slot=this.samples[this.head];
+    slot.pos.copy(now.pos);slot.q.copy(now.q);slot.wind.copy(now.wind);slot.back.copy(now.back);
+    slot.travel=now.travel;slot.time=now.time;
+    this.count=Math.min(HISTORY,this.count+1);
+  }
+  projected(out,point){
+    return out.copy(point.pos).sub(this.live.pos).addScaledVector(point.wind,this.live.time-point.time);
+  }
+  resolve(range){
+    const now=this.live,inv=this.inverse.copy(now.q).invert();
+    let offset=0,newer=now,older=this.samples[this.head];
+    // Walk the history once, from aircraft to tail. A short initial
+    // history is extended along the oldest known air-relative velocity.
+    for(let i=1;i<=STATIONS;i++){
+      const travel=now.travel-i*range/STATIONS;
+      while(older.travel>travel&&offset+1<this.count){
+        newer=older;older=this.samples[(this.head+HISTORY-++offset)%HISTORY];
+      }
+      const p=this.projected(this.centres[i],older),q=this.turns[i].copy(older.q);
+      if(travel<older.travel){
+        p.addScaledVector(older.back,older.travel-travel);
+      }else{
+        const t=(travel-older.travel)/Math.max(1e-9,newer.travel-older.travel);
+        p.lerp(this.projected(this.b,newer),t);
+        q.slerp(newer.q,t);
+      }
+      p.applyQuaternion(inv);q.premultiply(inv);
+      // q and -q encode the same attitude. Adjacent uniforms must use
+      // the same hemisphere so interpolation stays finite through rolls.
+      if(q.dot(this.turns[i-1])<0)q.set(-q.x,-q.y,-q.z,-q.w);
+    }
+  }
+}
+
 const vert=`
 #include <common>
 #include <logdepthbuf_pars_vertex>
 attribute vec4 aLane,aRibbon;
 attribute float aType;
-uniform vec3 uWind;
-uniform float uStrength,uTime,uCabin;
-varying vec4 vRibbon;
-varying vec2 vExtra;
+uniform vec3 uWind,uSun;
+uniform vec3 uPath[${STATIONS+1}];
+uniform vec4 uTurn[${STATIONS+1}];
+uniform float uStrength,uTime,uCabin,uWidth,uLoad,uRange,uCirculation;
+varying vec4 vRibbon,vExtra;
+vec3 rotateWake(vec4 q,vec3 p){
+  return p+2.*cross(q.xyz,cross(q.xyz,p)+q.w*p);
+}
 // Return eye-space centre. Width is extruded only after viewing, like a
 // soft cylindrical filament rather than a flat strip seen edge-on.
 vec3 center(float t){
@@ -82,21 +160,32 @@ vec3 center(float t){
                     (-.22-.11*seed)*9./projectionMatrix[1][1],-9.);
     return start+wind*(aLane.x*t)+vec3(signX*.10*t,.08*t,0.);
   }
-  float m=t*aLane.x*mix(.56,1.,uStrength);
+  float m=t*aLane.x*mix(.56,1.,uStrength)*(1.+.075*(uWidth-1.)+.08*uLoad);
   vec3 p=position+along*m;
   if(aType<.5){
-    // The rolled-up tip vortices have opposite handedness on left/right.
-    // Their centres stay at the physical trailing corners at t=0.
-    vec3 right=normalize(cross(abs(along.y)<.88?vec3(0,1,0):vec3(1,0,0),along));
-    vec3 up=cross(along,right);
-    float phi=7.5*t-6.2831853*uTime*.36+6.2831853*seed;
-    float eddy=aLane.z*smoothstep(.0,.62,t)*(.11+.13*uStrength);
-    p+=right*(signX*(.24*t+eddy*cos(phi)))+
-       up*(-.62*t*t*aLane.z+eddy*sin(phi));
+    float station=min(${STATIONS}.-.0001,m*${STATIONS}./uRange);
+    int i=int(station);float f=fract(station);
+    vec3 trail=mix(uPath[i],uPath[i+1],f);
+    vec4 frame=normalize(mix(uTurn[i],uTurn[i+1],f));
+    // The pair mutually descends in positive lift. Wing sheets roll
+    // inwards, with opposite helicity and a widening, diffusing core.
+    // Both the anchor and the offset inherit the attitude at release.
+    float sense=uCirculation,spin=abs(sense);
+    float scale=uRange/30.,radius=smoothstep(0.,.46,t)*aLane.z;
+    float phi=(10.6*t-6.2831853*uTime*.61+6.2831853*seed);
+    phi+=.42*t*sin(phi*1.71+seed);
+    float eddy=radius*(.085+.15*spin+.13*uLoad);
+    float inner=(1.-aLane.z)*.94*smoothstep(.08,.65,t);
+    float roll=signX*(-.47*spin*t+inner+eddy*cos(phi));
+    float sink=sense*(-(.42+.34*uLoad)*t*t*aLane.z+eddy*sin(phi));
+    p=trail+rotateWake(frame,position+scale*vec3(roll,sink,0.));
   }else{
+    // Bound streamlines rise over the lifting surface, then feather out
+    // in the local slipstream. Only the downstream section may wander.
     float over=smoothstep(0.,.26,t)*(1.-smoothstep(.31,1.,t));
-    p.x+=signX*(aLane.w*.32*over+.14*t);
-    p.y+=aLane.w*over-.16*t*t;
+    float curl=sin(10.*t-6.2831853*(uTime*.85-seed))*t;
+    p.x+=signX*aLane.w*(.41*over+.28*t+.15*curl);
+    p.y+=aLane.w*(over*(1.+.36*uLoad)-.35*t*t+.18*curl);
   }
   return (modelViewMatrix*vec4(p,1.)).xyz;
 }
@@ -106,32 +195,53 @@ void main(){
   tangent/=max(length(tangent),.0001);
   vec3 toEye=-eye/max(length(eye),.0001),side=cross(tangent,toEye);
   float across=length(side);side/=max(across,.0001);
-  float width=aLane.y*(aType<.5?(.68+1.36*t):(.96+.86*t));
-  eye+=side*w*width*mix(.76,1.,uStrength);
+  float width=aLane.y*(aType<.5?(.79+1.66*t):aType<1.5?(1.09+1.32*t):(.96+.86*t));
+  // Keep the peripheral cues compact even in the widest exterior setting.
+  float expansion=aType>1.5?mix(1.,uWidth,.49):uWidth*(1.+.29*uLoad);
+  eye+=side*w*width*expansion*mix(.76,1.,uStrength);
   gl_Position=projectionMatrix*vec4(eye,1.);
   float visibility=aType>1.5?uCabin:(1.-uCabin);
   vRibbon=vec4(t,w,aRibbon.z*visibility*smoothstep(.008,.095,across),aRibbon.w);
-  vExtra=vec2(aType,gl_Position.x/max(.001,gl_Position.w));
+  vec3 key=(viewMatrix*vec4(uSun,0.)).xyz;
+  vExtra=vec4(aType,gl_Position.xw,dot(-toEye,key));
   #include <logdepthbuf_vertex>
 }
 `;
 const frag=`
 #include <logdepthbuf_pars_fragment>
-uniform float uStrength,uTime,uDay;
-varying vec4 vRibbon;
-varying vec2 vExtra;
+uniform float uStrength,uTime,uDay,uLoad,uHumidity,uCirculation;
+varying vec4 vRibbon,vExtra;
 void main(){
   float t=vRibbon.x, w=abs(vRibbon.y), seed=vRibbon.w, kind=vExtra.x;
-  float crossSection=.58*(1.-smoothstep(.0,.44,w))+.42*(1.-smoothstep(.05,1.,w));
-  float ends=smoothstep(0.,kind<.5?.073:.13,t)*(1.-smoothstep(.36,1.,t));
-  // Density bands travel towards the tail. Soft overlapping bands read as
-  // fluid, not sparks, solid laser lines or a camera-fixed star field.
-  float wave=.5+.5*cos(6.2831853*(t*(kind<.5?1.56:1.03)-uTime+seed));
-  float textureAlpha=kind<1.5?(.72+.28*wave*wave):(.15+.85*wave*wave);
-  float alpha=uStrength*vRibbon.z*ends*crossSection*textureAlpha*mix(.43,1.,uDay);
-  if(kind>1.5)alpha*=smoothstep(.62,.78,abs(vExtra.y));
+  // An entrained sheet wraps the central filament. A second, finer
+  // helix loses contrast as it mixes with the surrounding air.
+  float turn=6.2831853*(2.75*t-uTime*1.12+seed);
+  float coil=sin(turn+.55*sin(.83*turn+seed))*smoothstep(.0,.39,t);
+  float x=vRibbon.y-.109*coil;
+  float core=1.-smoothstep(.01,.36,abs(x));
+  float veil=1.-smoothstep(.02,1.,w);
+  float strand=1.-smoothstep(.016,.21,abs(vRibbon.y+.49*coil));
+  float micro=sin(2.23*turn+4.*vRibbon.y+3.*seed);
+  float wrap=1.-smoothstep(.03,.18,abs(vRibbon.y-.47*coil-.087*micro));
+  float air=kind<.5?(.37*core+.33*veil+.30*strand+.14*wrap):
+            (.28*core+.55*veil+.11*strand+.06*wrap);
+  float crossSection=air*(1.-smoothstep(.74,1.,w));
+  float ends=smoothstep(0.,kind<.5?.056:.12,t)*(1.-smoothstep(.33,1.,t));
+  float wave=.5+.5*cos(6.2831853*(t*(kind<.5?1.85:1.16)-uTime+seed)+.55*coil);
+  float textureAlpha=kind<1.5?(.71+.29*wave*wave+.084*micro*t):(.14+.79*wave*wave);
+  float forward=pow(max(0.,vExtra.w),6.);
+  float alpha=uStrength*vRibbon.z*ends*crossSection*textureAlpha*mix(.41,1.,uDay);
+  if(kind>1.5){
+    // Reconstruct NDC after interpolation so the protected windshield
+    // aperture holds even for extreme sideslip and a narrow FOV.
+    alpha*=smoothstep(.64,.79,abs(vExtra.y/max(.001,vExtra.z)));
+  }else{
+    float lift=kind<.5?.65+.46*abs(uCirculation):1.+.26*uLoad;
+    alpha*=lift*(.98+.27*uHumidity)*(.99+.22*forward);
+  }
   if(alpha<.003)discard;
-  vec3 tint=mix(vec3(.41,.51,.59),vec3(.76,.87,.92),uDay);
+  vec3 tint=mix(vec3(.32,.42,.57),vec3(.71,.82,.91),uDay);
+  tint+=uDay*(.09*core+.24*forward)*vec3(1.,.86,.62);
   gl_FragColor=vec4(tint,alpha);
   #include <logdepthbuf_fragment>
   #include <tonemapping_fragment>
@@ -183,14 +293,16 @@ function vaporMantle(){
 // is equivalent to hiding the visual aid, never to altering the flight state.
 export class Airflow {
   constructor(scene){
-    this.settings={strength:1,trigger:1};this.mist=vaporMantle();scene.add(this.mist);this.speedScale=1;
+    this.settings={strength:1,trigger:1,width:1.85};this.mist=vaporMantle();scene.add(this.mist);this.speedScale=1;
     this.intensity=0;this.phase=0;this.disposed=false;
-    this._inv=new T.Quaternion();
+    this._inv=new T.Quaternion();this.wake=new WakePath();this.sun=new T.Vector3(0,1,0);
     this._light=scene.children.find(o=>o.isDirectionalLight);
     this.material=new T.ShaderMaterial({
       name:'Airflow · translucent white filaments',transparent:true,depthTest:true,depthWrite:false,
       side:T.DoubleSide,blending:T.NormalBlending,vertexShader:vert,fragmentShader:frag,
-      uniforms:{uWind:{value:new T.Vector3(0,0,1)},uStrength:{value:0},uTime:{value:0},uCabin:{value:0},uDay:{value:1}}
+      uniforms:{uPath:{value:this.wake.centres},uTurn:{value:this.wake.turns},
+        uSun:{value:this.sun},uRange:{value:30},uHumidity:{value:.5},uCirculation:{value:1},
+        uWind:{value:new T.Vector3(0,0,1)},uLoad:{value:0},uWidth:{value:this.settings.width},uStrength:{value:0},uTime:{value:0},uCabin:{value:0},uDay:{value:1}}
     });
     this.material.forceSinglePass=true;
     this.mesh=new T.Mesh(geometry(),this.material);this.mesh.name='Airflow · acceleration cue';
@@ -198,20 +310,31 @@ export class Airflow {
     scene.add(this.mesh);
   }
   get threshold(){return 95*this.speedScale*this.settings.trigger;}
-  update(flight,origin,dt,mode=0,enabled=true){
+  update(flight,origin,dt,mode=0,enabled=true,humidity=.5){
     if(this.disposed)return;
     this.mist.visible=false;
     const m=this.mesh,u=this.material.uniforms;
     const airMotion=flight.airVelocity?.isVector3?flight.airVelocity:flight.vel;
     const speed=airMotion.length(),rho=flight.density,amp=clamp(this.settings.strength,0,1.5);
     if(!enabled||flight.crashed||!Number.isFinite(speed)||!Number.isFinite(rho)||rho<=.003||!(amp>0)){
-      this.intensity=0;u.uStrength.value=0;m.visible=false;return;
+      this.wake.reset();this.intensity=0;u.uLoad.value=0;u.uCirculation.value=1;u.uStrength.value=0;m.visible=false;return;
     }
     const elapsed=clamp(Number.isFinite(dt)?dt:0,0,.15),target=Math.min(1,amp*airflowStrength(speed,rho,this.speedScale,this.settings.trigger));
+    const g=Number.isFinite(flight.loadFactor)?Math.abs(flight.loadFactor):1;
+    u.uLoad.value+=(smooth(1.08,3.8,g)-u.uLoad.value)*-Math.expm1(-elapsed*6);
+    u.uWidth.value=clamp(Number(this.settings.width)||1,1,2.7);
     this.intensity+=(target-this.intensity)*-Math.expm1(-elapsed*(target>this.intensity?4.8:3.3));
-    if(this.intensity<.002){this.intensity=0;u.uStrength.value=0;m.visible=false;return;}
+    if(this.intensity<.002){this.wake.reset();this.intensity=0;u.uStrength.value=0;m.visible=false;return;}
     m.position.copy(flight.pos).sub(origin);m.quaternion.copy(flight.q);
     if(speed>1e-5)u.uWind.value.copy(airMotion).multiplyScalar(-1/speed).applyQuaternion(this._inv.copy(flight.q).invert()).normalize();
+    // Signed circulation follows lift per unit airspeed. The visual
+    // cue retains the selected speed threshold in both wet and dry air.
+    const lift=Number.isFinite(flight.loadFactor)?flight.loadFactor:1;
+    const turn=clamp(lift*this.threshold/Math.max(1,speed),-1.45,1.45);
+    u.uCirculation.value+=(turn-u.uCirculation.value)*-Math.expm1(-elapsed*9);
+    u.uHumidity.value=clamp(Number.isFinite(humidity)?humidity:.5,0,1);
+    this.wake.record(flight,airMotion,speed,elapsed,u.uRange.value);
+    if(mode!==1)this.wake.resolve(u.uRange.value);
     this.phase=(this.phase+elapsed*(.58+.83*this.intensity))%100;
     u.uTime.value=this.phase;u.uStrength.value=this.intensity;u.uCabin.value=mode===1?1:0;
     const {externalIndexCount:ext,cabinIndexCount:cab}=m.geometry.userData;
@@ -229,12 +352,14 @@ export class Airflow {
   // Retarget the geometric anchors when the aircraft is changed, never each frame.
   setAircraft(anchors,referenceSpeed=95){
     this.mist.visible=false;
+    this.wake.reset();this.material.uniforms.uCirculation.value=1;
     this.speedScale=clamp(referenceSpeed/95,.35,4);
-    this.intensity=0;this.material.uniforms.uStrength.value=0;this.mesh.visible=false;
+    this.intensity=0;this.material.uniforms.uStrength.value=0;this.material.uniforms.uLoad.value=0;this.mesh.visible=false;
     if(!anchors)return;
     const good=a=>Array.isArray(a)&&a.length===3&&a.every(Number.isFinite);
     if(![anchors.tip,anchors.innerTip,anchors.overWing,anchors.nose].every(good))throw new Error('Invalid airflow anchors');
     const scale=clamp(Math.abs(anchors.tip[0])/9.52,.40,3);
+    this.material.uniforms.uRange.value=30*scale;
     const half=Math.abs(anchors.tip[0]);this.mist.scale.set(half,half*.61,half*1.15);
     const custom=[];
     for(const sign of [-1,1]){
@@ -246,7 +371,7 @@ export class Airflow {
         [...mirror(anchors.nose),7.1*scale,.103*scale,0,.60*scale,.32,.67+d,1],
         [sign,0,0,3.25,.044,0,0,.46,sign<0?.12:.64,2]);
     }
-    const radius=Math.max(...[anchors.tip,anchors.innerTip,anchors.nose].map(a=>Math.hypot(...a)))+30*scale+15;
+    const radius=Math.max(...[anchors.tip,anchors.innerTip,anchors.overWing,anchors.nose].map(a=>Math.hypot(...a)))+32*scale+15;
     const old=this.mesh.geometry;this.mesh.geometry=geometry(custom,radius);old.dispose();
   }
   dispose(){

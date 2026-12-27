@@ -200,8 +200,10 @@ function worldRelief(x,y,z,c){
   const crest=spine*spine*(.46+.54*mid*mid)*(.79+.21*crag*crag);
   const inner=sm(0,.053,c);
   const broad=85+540*sm(.015,.60,c)+180*(n(u*5.2,y*5.2+22,w*5.2)*.5+.5);
-  const ribs=180*mid*mid+105*crag*crag+55*knoll+33*n(x*770+6,y*770,z*770);
-  const near=12*n(x*2600,y*2600,z*2600+71)+4*n(x*14500+9,y*14500,z*14500);
+  const spur=n(x*770+6,y*770,z*770),run=n(x*2600,y*2600,z*2600+71);
+  const grain=n(x*14500+9,y*14500,z*14500);
+  const ribs=180*mid*mid+105*crag*crag+55*knoll+33*spur;
+  const near=12*run+4*grain;
   // A narrow low shore approaches exactly sea level, even on a steep coastal range.
   let h=Math.max(0,inner*(broad+belt*(5750*crest+ribs)+(.45+belt)*near)
     +sm(0,.0021,c)*(3+6*sm(0,.012,c)));
@@ -209,6 +211,27 @@ function worldRelief(x,y,z,c){
   // Reuse already evaluated continent/warp/spine fields; no second octave stack.
   const plain=sm(.08,.31,c)*(1-sm(.09,.36,belt*crest))*sm(.32,.73,mid);
   if(plain>0){const step=sm(.13,.29,c)+.64*sm(.31,.45,c);h=mix(h,112+338*step+40*mid+19*knoll+.17*near,.78*plain);}
+  // Dissect the long interfluves at flight scale. Broad shoulders bend
+  // around the old divides. Tributaries share the same height gradient,
+  // dying out in the valley floor. Planet coordinates keep cube seams shut.
+  // Applied before actual lake filling, dune replacement and the ice cap.
+  const relief=sm(.001,.025,c)*(1-.91*plain)*(1-sm(.87,.97,Math.abs(y)));
+  if(relief>0){
+    const fold=n(x*425+.36*spur,y*425+.24*knoll,z*425+7+.31*spur);
+    const side=fold+.39*knoll+.17*spur+.046*run;
+    const valley=sm(-.60,.24,side);
+    const rib=1-Math.min(1,Math.abs(spur+.33*run+.20*fold));
+    const divide=valley*(.53+.47*rib*rib);
+    const incise=Math.min(1,Math.abs(run+.16*grain+.41*spur));
+    const amp=155+200*sm(-.44,.46,knoll)+395*belt*(.41+.59*spine);
+    const ledge=divide*(.7+.30*incise)+.095*run+.022*grain;
+    // A longer, broken crest ties the spurs together across the horizon.
+    // The asymmetric scarp gives way to a gentler dip slope on one flank.
+    const axis=knoll+.17*fold+.11*spur-.12*mid;
+    const front=sm(.06,.58,axis),back=1-.64*sm(.53,.97,axis);
+    const crestM=front*back*(520+580*mid+640*belt)*(.56+.16*rib+.28*divide);
+    h+=relief*(crestM+amp*(.10+ledge)-Math.min(.21*h,amp*.34));
+  }
   // A regional fold corridor: paired resistant cuestas bound an elongated softer
   // interior. In planet-fixed coordinates, never tied to a cubemap face or viewer.
   // This modifies the authoritative bed exactly once, not the shader displacement.
@@ -343,11 +366,65 @@ export const WORLD_LANDMARKS=Object.freeze(marks);
 export function geomorphologyInfo(id,runoff=false){const o=provinces.get(id);if(o&&runoff)erosionCache.use(o.id,o.province.release);return o?{p:o.p,q:o.q,scale:o.v,...runoff&&{runoff:o.province.diagnostics()}}:null;}
 // Detailed runoff charts materialize only on actual terrain demand.
 const siteGeo={},pan={},panEvidence={closed:1,aridity:.97,supply:.62};
+// A flight over a temperate forest already present on this planet. Search
+// only on request and reuse the chosen chart. The terrain and scatter grids
+// are independent of this start, so revisiting the same forest is stable.
+let redwoodChart;
+function findRedwoodStand(){
+ const rng=makeRandom(WORLD_SEED^0x68c904f2),km=R/1000;
+ const p=new T.Vector3(),rgb=[0,0,0],sample={};
+ let best=null,score=-Infinity,qualified=0;
+ for(let n=0;n<4096&&qualified<16;n++){
+  const lat=(36+9*rng())*DR*(rng()<.5?-1:1),lon=rng()*2*Math.PI;
+  const up=new T.Vector3(Math.cos(lat)*Math.cos(lon),Math.sin(lat),-Math.cos(lat)*Math.sin(lon));
+  const c=landMask(up);
+  if(c<.012||c>.104||aridity(up.x,up.y,up.z)>.20||locateSite(up.x,up.y,up.z))continue;
+  const h=elevation(up);
+  if(h<55||h>745)continue;
+  palette(up.x,up.y,up.z,c,h,rgb,true);
+  if(rgb[1]-rgb[0]<19||rgb[1]-rgb[2]<13)continue;
+  const forward=new T.Vector3(up.z,0,-up.x).normalize();
+  const right=new T.Vector3().crossVectors(forward,up);
+  let forest=0,high=h,low=h;
+  for(let i=0;i<16;i++){
+   const a=i*2.39996,d=(i<6?1:5.65)/km;
+   p.copy(up).addScaledVector(forward,d*Math.cos(a)).addScaledVector(right,d*Math.sin(a)).normalize();
+   const z=elevation(p);
+   high=Math.max(high,z);low=Math.min(low,z);
+   if(z<35||z>810)continue;
+   const land=landMask(p);
+   sampleSurfaceFeatures(p,sample,land);
+   if(land<.004||land>.114||sample.lakeCoverage>.03||sample.wetlandCoverage>.2)continue;
+   palette(p.x,p.y,p.z,land,z,rgb,true);
+   if(rgb[1]-rgb[0]>18&&rgb[1]-rgb[2]>12)forest++;
+  }
+  qualified++;
+  // A broad stand with a visible ridge and room for a low-level approach.
+  // Prefer a slope above a hollow over either a tabletop or a deep abyss.
+  // Look along the approach for a second, distant ridgeline. Rejecting
+  // every elevated region left only flat parts of the coastal plain.
+  let backdrop=0;
+  for(let i=0;i<9;i++){
+   const d=(9+(i%3)*4.5)/km,lateral=((i/3|0)-1)*d*.36;
+   p.copy(up).addScaledVector(forward,d).addScaledVector(right,lateral).normalize();
+   backdrop+=sm(340,1150,elevation(p)-high);
+  }
+  const value=forest+3.7*sm(75,265,high-low)-.012*Math.abs(high-h-95)+1.44*backdrop;
+  if(value>score){
+   score=value;
+   best={ux:up.x,uy:up.y,uz:up.z,fx:forward.x*km,fy:forward.y*km,fz:forward.z*km,
+      rx:right.x*km,ry:right.y*km,rz:right.z*km};
+  }
+  if(value>25)break;
+ }
+ return best;
+}
 // Project into an existing province. Altitude is the sampled local peak
 // plus 100 metres, without a second clearance test or course correction.
 export function terrainShowcaseSpawn(id,along=0,across=0,yaw=0){
- const o=startSites.get(id);if(!o&&id!=='coast')return null;
- const [f,s,tf,ts]=id==='saltlake'?[20.4,19,28,21]:o?.basin?o.basin.route(id):o?showcaseChart(id,o.p,o.q):[0,0,10,0],z=1000/R;
+ const o=id==='redwood'?(redwoodChart??=findRedwoodStand()):startSites.get(id);
+ if(!o&&id!=='coast'&&id!=='redwood')return null;
+ const [f,s,tf,ts]=id==='redwood'?[0,0,4,0]:id==='saltlake'?[20.4,19,28,21]:o?.basin?o.basin.route(id):o?showcaseChart(id,o.p,o.q):[0,0,10,0],z=1000/R;
  const radial=o?new T.Vector3(o.ux,o.uy,o.uz):CU;
  const forward=(o?new T.Vector3(o.fx,o.fy,o.fz):CF.clone()).multiplyScalar(z);
  const right=(o?new T.Vector3(o.rx,o.ry,o.rz):CR.clone()).multiplyScalar(z);

@@ -192,7 +192,7 @@ function commandList(layout,id) {
   <li><b>偏航</b><span><kbd>${az?'A':'Q'}</kbd><kbd>E</kbd></span></li>
   <li><b>增减推力</b><span><kbd>Shift</kbd> / <kbd>Ctrl</kbd></span></li>
   <li><b>刹车</b><span>按住 <kbd>B</kbd></span></li><li><b>切换视角</b><span><kbd>C</kbd></span></li>
-  <li><b>环绕视角</b><span>拖动旋转</span></li><li><b>镜头远近</b><span>电脑滚轮 / 手机滑块</span></li><li><b>手动导航</b><span>点按地图；航向看罗盘</span></li><li><b>重新升空</b><span><kbd>R</kbd></span></li>
+  <li><b>电影跟拍</b><span><kbd>K</kbd> · 拖动取景，轻点退出</span></li><li><b>环绕视角</b><span>拖动旋转</span></li><li><b>镜头远近</b><span>电脑滚轮 / 手机滑块</span></li><li><b>手动导航</b><span>点按地图；航向看罗盘</span></li><li><b>重新升空</b><span><kbd>R</kbd></span></li>
   <li><b>升轨辅助</b><span><kbd>X</kbd> · 400 km</span></li><li><b>返航辅助</b><span><kbd>V</kbd> · 100 m</span></li>
   <li><b>时间倍率</b><span><kbd>T</kbd> · 1 / 10 / 100×</span></li><li><b>暂停 / 继续</b><span><kbd>P</kbd></span></li><li><b>气流显示</b><span><kbd>F</kbd> · 高速流线</span></li>
   <li><b>区域天气</b><span><kbd>H</kbd> · 开 / 关</span></li><li><b>性能诊断</b><span><kbd>O</kbd> · 显示 / 隐藏</span></li><li><b>加力</b><span><kbd>G</kbd> · 兼容机型；展示或游戏加力</span></li>`;
@@ -285,7 +285,7 @@ function landmarkGuide(){
 import {TERRAIN_SITES,urlForTerrainSite} from './departure.js';
 export {readTerrainSite,urlForTerrainSite} from './departure.js';
 const landscapeGroups=[
- ['海岸与旱地',['coast','archipelago','dunes','saltlake']],
+ ['海岸、森林与旱地',['coast','archipelago','dunes','saltlake','redwood']],
  ['山地与冰雪',['snowpeaks','alpine','fjord','volcano']],
  ['河谷与湖群',['canyon','meltwater','falls','lakes']],
  ['河流下游与浅海',['braids','marsh','delta','reef']]
@@ -330,7 +330,7 @@ function pageNav(where){
   return `<nav class="fh-menu-tabs" aria-label="面板页面">${PAGE_NAMES.map((name,i)=>`<button type="button" id="fh-${where}-tab-${i+1}" data-pagesel="${where}" data-pagenum="${i+1}" aria-controls="fh-${where}-page-${i+1}" aria-pressed="${i===0}"><small>0${i+1}</small>${name}</button>`).join('')}</nav>`;
 }
 const JET_VISUAL_CARDS=new Set(['business','airliner','concorde','fighter','j20','f35','sr71','su47','xb70','swan']); // V18b game artwork adapters, not real-world vehicle capabilities.
-const WX_FIELDS=Object.freeze({band:'所处大气层',altitudeM:'海拔',cloudiness:'云量',humidity:'湿度',precipitation:'降水强度',storm:'风暴强度',haze:'霾强度',fog:'雾强度',immersion:'入云程度',visibility:'能见距离',windSpeed:'风速',gust:'阵风增量',rainRate:'降水总水当量（模拟）',temperatureK:'载具处温度（气候近似）',liquidMmHr:'液态降水',solidMmHr:'固态降水水当量',surfaceType:'下方地表类型',snowCoverage:'地表平地雪覆盖（气候近似）',iceCoverage:'地表冰覆盖（近似）',particleType:'相机处粒子类型',particleConcentration:'相机处粒子浓度指数',combinedVisibility:'相机处组合能见距离',seaState:'下方区域海况',seaHsM:'有效波高估计',verticalWind:'垂直气流',extreme:'极端天气强度',stormRangeKm:'可见积雨云距离',stormBearing:'积雨云方位',stormTopM:'积雨云顶高',cloudCount:'可见局部云体',windDirection:'风向（来向）',weatherSeed:'天气种子'});
+const WX_FIELDS=Object.freeze({band:'所处大气层',altitudeM:'海拔',cloudiness:'云量',humidity:'湿度',precipitation:'降水强度',storm:'风暴强度',haze:'霾强度',fog:'雾强度',immersion:'入云程度',visibility:'能见距离',windSpeed:'风速',headwind:'沿航向风',crosswind:'侧风',gust:'阵风增量',rainRate:'降水总水当量（模拟）',temperatureK:'载具处温度（气候近似）',liquidMmHr:'液态降水',solidMmHr:'固态降水水当量',surfaceType:'下方地表类型',snowCoverage:'地表平地雪覆盖（气候近似）',iceCoverage:'地表冰覆盖（近似）',particleType:'相机处粒子类型',particleConcentration:'相机处粒子浓度指数',combinedVisibility:'相机处组合能见距离',seaState:'下方区域海况',seaHsM:'有效波高估计',verticalWind:'垂直气流',terrainWind:'其中地形升降气流',density:'飞行空气密度',groundEffect:'地效 · 诱导阻力减幅',extreme:'极端天气强度',stormRangeKm:'可见积雨云距离',stormBearing:'积雨云方位',stormTopM:'积雨云顶高',cloudCount:'可见局部云体',windDirection:'风向（来向）',weatherSeed:'天气种子'});
 // Inspector visualization is read-only. It uses the same samples and rendered
 // records already collected for the open weather page, never a second model.
 const WX_SECTIONS=['region','profile','render'];
@@ -391,11 +391,35 @@ function flowPanel(){
  <div class="fh-flow-track"><i data-flowbar="1"></i></div>
  <div><span data-flowread="1">真空速 —</span><span data-flowat="1">触发 —</span></div>
  <div class="fh-flow-opts"><span>触发时机</span>${[[.9,'提前'],[1,'自动'],[1.15,'延后']].map(([value,label])=>`<button type="button" data-flowpick="${value}" aria-pressed="${value===1}">${label}</button>`).join('')}</div>
- <p>超过门槛后，翼尖涡流和翼面流线随空速增强。接近马赫 1 时，外部视角会短暂出现凝结雾。稀薄空气中效果减弱。</p>
+ <div class="fh-flow-opts"><span>气流粗细</span>${[[1,'纤细'],[1.85,'加粗'],[2.7,'醒目']].map(([value,label])=>`<button type="button" data-flowwidth="${value}" aria-pressed="${value===1.85}">${label}</button>`).join('')}</div>
+ <p>超过触发速度后，翼尖涡流随空速增强，拉升和大坡度转弯时会变宽。驾驶舱仅在视野两侧显示。接近马赫 1 时，外部视角会短暂出现凝结雾。按 F 开关气流。</p>
  </section>`;
 }
+// Reopen this same offline file or local route. Only a deliberate pick
+// changes the departure; the normal Start button keeps the selected flight.
+const SHOTS={
+  redwood:['晨雾红杉林','trainer',56,5.75],
+  archipelago:['群岛夕照','airliner',527,17.62],
+  coast:['海岸山脊','business',893,16.02]
+};
+export function filmDeparture(href,id){
+  if(!Object.hasOwn(SHOTS,id))return null;
+  const site=urlForTerrainSite(href,id);
+  if(!site)return null;
+  const u=new URL(site),[,aircraft,weatherSeed,sunHour]=SHOTS[id];
+  u.searchParams.delete('pickOnce');
+  for(const [key,value] of Object.entries({seed:893,aircraft,weatherSeed,sunHour,cinema:1}))
+    u.searchParams.set(key,value);
+  return u.href;
+}
 function introSwitches(){
-  return `<div class="fh-page-lead"><small>CONFIGURATION</small><h3>模拟设置</h3></div><div class="fh-settings">${[['weather','区域天气','开启'],['airflow','气流显示','开启'],['scale','渲染分辨率','自动']].map(([k,label,d])=>`<button type="button" data-preaction="${k}"><span>${label}</span><b data-prestatus="${k}">${d}</b></button>`).join('')}</div>${flowPanel()}${environmentQualityControls()}`;
+  return `<div class="fh-page-lead"><small>CONFIGURATION</small><h3>模拟设置</h3></div>
+    <fieldset class="fh-env-quality"><legend>电影跟拍</legend>
+      <div class="fh-quality-choices fh-shot-list">${Object.entries(SHOTS).map(([id,[name]])=>
+       `<button type="button" data-shot="${id}">${name}</button>`).join('')}</div>
+      <p>选择场景后会重新载入起点、机型和天气。起飞后拖动取景，轻点画面或按 K 退出跟拍。</p>
+    </fieldset>
+    <div class="fh-settings">${[['weather','区域天气','开启'],['airflow','气流显示','开启'],['scale','渲染分辨率','自动']].map(([k,label,d])=>`<button type="button" data-preaction="${k}"><span>${label}</span><b data-prestatus="${k}">${d}</b></button>`).join('')}</div>${flowPanel()}${environmentQualityControls()}`;
 }
 export class HUD {
   constructor(callbacks={}) {
@@ -407,7 +431,7 @@ export class HUD {
       <header class="fh-top">
         <div class="fh-badge"><i>${icon}</i><div><b>MERIDIAN</b><small id="fh-aircraft-tag">03 / 公务机</small><small class="fh-input-badge" data-input-status="true">自动控制</small></div></div>
         <div class="fh-status"><i></i><span id="fh-status">巡航</span></div>
-        <div class="fh-actions"><button type="button" data-do="mode" title="切换外部、座舱与自由环绕视角 (C)"><span class="fh-action-glyph">◎</span><span id="fh-camera">外部跟随</span></button><button type="button" data-do="help" title="打开海空控制面板"><span class="fh-action-glyph">≡</span><span>控制</span></button></div>
+        <div class="fh-actions"><button type="button" data-do="mode" title="切换外部、座舱与自由环绕视角 (C)"><span class="fh-action-glyph">◎</span><span id="fh-camera">外部跟随</span></button><button type="button" data-do="cinema" title="电影跟拍 (K) · 轻点画面退出"><span class="fh-action-glyph">▣</span><span>跟拍</span></button><button type="button" data-do="help" title="打开海空控制面板"><span class="fh-action-glyph">≡</span><span>控制</span></button></div>
       </header>
       <div class="fh-compass" aria-label="航向"><span>HDG <em id="fh-heading-cardinal">—</em></span><b id="fh-heading">–––°</b><canvas id="fh-tape" width="510" height="52" aria-hidden="true"></canvas><i></i></div>
       <div class="fh-alert" id="fh-alert" role="status" hidden></div>
@@ -441,6 +465,7 @@ export class HUD {
         <div class="fh-touch-power">${touchKey('推力＋','ShiftLeft','增加推力')}${touchKey('左舵','YawLeft','左偏航')}${touchKey('右舵','KeyE','右偏航')}${touchKey('推力−','ControlLeft','降低推力')}${touchKey('刹车','KeyB','按住刹车')}<button type="button" data-touchcmd="afterburner" title="切换加力待命；须高油门才能点燃" aria-pressed="false" hidden>加力</button></div>
       </div>
     </div>
+    <div class="fh-cinema-tip" role="status">电影跟拍 · 拖动取景，轻点画面或按 K 退出</div>
     <section id="fh-welcome" class="fh-modal fh-welcome" role="dialog" aria-modal="true" aria-labelledby="fh-welcome-title">
        
       ${siteTag(this.cb.departure)}
@@ -461,6 +486,7 @@ export class HUD {
       <div id="fh-help-page-3" class="fh-page" data-pagereg="help" data-pagenum="3" role="region" aria-labelledby="fh-help-tab-3" hidden>${motionPanel()}${keyboardGuide()}
       <details class="fh-guide" id="fh-aero-legend"><summary>迎角与失速仪表 <span>游戏读数</span></summary><p class="fh-note">α 是机身与相对气流的夹角，不是机头相对地平线的俯仰角。“起始”是当前正或负迎角方向的分离阈值；“分离”表示气流分离程度，不表示发动机熄火。主速度读数 TAS 是真空速，EAS 是按动压折算的等效空速；速度均显示 km/h。滚转舵效衡量此刻的横滚响应；气动载荷是气动力在机身上方向上的分量与机重之比。所有数值仅用于游戏。</p></details></div>
       <div id="fh-help-page-4" class="fh-page" data-pagereg="help" data-pagenum="4" role="region" aria-labelledby="fh-help-tab-4" hidden><div class="fh-settings"><button type="button" data-do="boost"><span>轨道辅助</span><b id="fh-boost-tag">关闭</b></button><button type="button" data-do="descend"><span>返航辅助</span><b id="fh-descend-tag">关闭</b></button><button type="button" data-do="time"><span>模拟时间</span><b id="fh-time-tag">1×</b></button><button type="button" data-do="pause"><span>模拟状态</span><b id="fh-pause-tag">飞行中</b></button><button type="button" data-do="airflow"><span>气流显示</span><b id="fh-airflow-tag">开启</b></button><button type="button" data-do="weather" title="区域天气开关 (H)"><span>区域天气</span><b id="fh-weather-tag">开启</b></button><button type="button" data-do="perf"><span>性能诊断 (O)</span><b id="fh-perf-tag">关闭</b></button><button type="button" data-do="scale"><span>渲染分辨率</span><b id="fh-scale-tag">自动</b></button><button type="button" data-do="afterburner" title="高油门时启用加力 (G)" hidden><span>加力燃烧室</span><b id="fh-ab-tag">关闭</b></button></div>
+      <div class="fh-settings fh-cinema-action"><button type="button" data-do="cinema"><span>电影跟拍 · 轻点画面退出</span><b>K</b></button></div>
       ${flowPanel()}${environmentQualityControls()}<p class="fh-note" id="fh-help-note">打开控制面板时自动暂停，返回仪表会恢复原状态。升轨和返航辅助互斥：前者爬升至约 400 km 并加速入轨，后者逐步回到离地约 100 m。</p></div>
       <button type="button" class="fh-primary" data-do="closeHelp">返回仪表 <span>↗</span></button></div>
     </section>
@@ -528,7 +554,7 @@ export class HUD {
     this.motionNodes={message:root.querySelectorAll('[data-motstat="message"]'),sens:root.querySelectorAll('[data-motstat="sens"]'),ranges:root.querySelectorAll('[data-motrng]'),actions:root.querySelectorAll('[data-motcmd]'),diagnostics:root.querySelectorAll('[data-motdiag]'),reports:root.querySelectorAll('[data-motreport]'),reportMessages:root.querySelectorAll('[data-motstat="reportMessage"]'),inputBadges:root.querySelectorAll('[data-input-status]')};
     this.preStatus={weather:root.querySelector('[data-prestatus="weather"]'),airflow:root.querySelector('[data-prestatus="airflow"]'),scale:root.querySelector('[data-prestatus="scale"]')};this.preAirflow=root.querySelector('[data-preaction="airflow"]');
     this.flowPanels=[this.welcome,this.helpEl].map(n=>({
-     state:n.querySelector('[data-flowstate]'),bar:n.querySelector('[data-flowbar]'),read:n.querySelector('[data-flowread]'),at:n.querySelector('[data-flowat]'),buttons:n.querySelectorAll('[data-flowpick]')
+     state:n.querySelector('[data-flowstate]'),bar:n.querySelector('[data-flowbar]'),read:n.querySelector('[data-flowread]'),at:n.querySelector('[data-flowat]'),buttons:n.querySelectorAll('[data-flowpick]'),widths:n.querySelectorAll('[data-flowwidth]')
     }));
     this.syncLayout();this.showAircraft('intro');this.showAircraft('help');
     this.listen(root,'change',e=>{if(e.target.classList.contains('fh-layout')){this.liftAll();this.layout=e.target.value;this.syncLayout();this.cb.onLayout?.(this.layout);}});
@@ -538,6 +564,7 @@ export class HUD {
     this.listen(root,'click',e=>{const page=e.target.closest('[data-pagesel]');if(page){this.selectPage(page.dataset.pagesel,Number(page.dataset.pagenum));return;}
       const wxSwitch=e.target.closest('[data-wxmode]');if(wxSwitch){const where=wxSwitch.closest('#fh-welcome')?'intro':'help';this.setWeatherView(where,wxSwitch.dataset.wxmode);return;}
       const motion=e.target.closest('[data-motcmd]');if(motion){if(motion.disabled)return;const k=motion.dataset.motcmd;if(k==='auto')this.cb.onMotionAuto?.(e);else if(k==='keyboard')this.cb.onMotionKeyboard?.(e);else if(k==='enable')this.cb.onMotionEnable?.(e);else if(k==='diagnostic'){for(const el of this.root.querySelectorAll('.fh-mobile-diag'))el.open=true;this.cb.onMotionDiagnostic?.(e);}else if(k==='report')this.showMotionReport();else if(k==='center')this.cb.onMotionRecenter?.();else if(k==='disable')this.cb.onMotionDisable?.(e);else if(k==='fullscreen')this.cb.onMobilePresentation?.(e);return;}
+      const width=e.target.closest('[data-flowwidth]');if(width){this.cb.onFlowWidth?.(Number(width.dataset.flowwidth));return;}
       const flow=e.target.closest('[data-flowpick]');if(flow){this.cb.onFlowTrigger?.(Number(flow.dataset.flowpick));return;}
       const pre=e.target.closest('[data-preaction]');if(pre){this.action(pre.dataset.preaction);return;}
       if(e.target.closest('[data-touchcmd="afterburner"]')){if(this.started&&!this.help&&!this.paused&&!this.crashed&&!this.touchAB.hidden)this.action('afterburner');return;}
@@ -545,6 +572,13 @@ export class HUD {
       if(light){this.cb.onSolarHour?.(+light.dataset.solarHour);return;}
       const quality=e.target.closest('button[data-quality]');
       if(quality){const level=quality.dataset.quality;if(this.setEnvironmentQuality(level))this.cb.onEnvironmentQuality?.(level);return;}
+      const shot=e.target.closest('[data-shot]');
+      if(shot&&!this.started){
+        const loc=window.location,href=filmDeparture(loc.href,shot.dataset.shot);
+        if(href&&href!==loc.href)loc.assign(href);
+        else if(href)this.selectPage('intro',1);
+        return;
+      }
       if(e.target.closest('[data-random-start]')){
         if(!this.started){const loc=window.location,href=urlForTerrainSite(loc.href,'random');if(href)loc.assign(href);}
         return;
@@ -565,6 +599,10 @@ export class HUD {
     this.listen(window,'keydown',e=>{if(e.key==='Escape' && this.help){e.preventDefault();e.stopImmediatePropagation();this.action('closeHelp');}},{capture:true});
     this.mapOverlay=new MapOverlay(this);
     makeMap(this);
+  }
+  setCinema(on){
+    this.root.dataset.cinema=String(on);
+    if(!on)this.mapDirty=true;
   }
   get mapOpen(){return !!this.mapOverlay?.opened;}
   setCameraZoom(v,mode){if(!Number.isFinite(v)||!this.cameraZoomInput)return;const z=clamp(v,0,1);this.cameraZoomInput.value=String(z);const prefix=mode===1?'视野':'镜头';this.cameraZoomText.textContent=prefix+' '+Math.round(z*100)+'%';this.cameraZoomInput.setAttribute('aria-valuetext',prefix+' '+Math.round(z*100)+'%，0 最近，100 最远');}
@@ -663,7 +701,12 @@ export class HUD {
       else if(k==='weatherSeed'&&Number.isInteger(v)){text=String(v);}
       else if(enabled&&(k==='cloudDetails'||k==='regionGrid')&&typeof v==='string'){text=v;}
       else if(k==='band'){if(typeof v==='string'&&v)text=v;}else if(k==='altitudeM'){if(Number.isFinite(v))text=Math.round(v).toLocaleString('en-US')+' m';}
-      else if(enabled&&Number.isFinite(v)&&k==='verticalWind'){text=(v>=0?'+':'')+v.toFixed(1)+' m/s';}
+      else if(enabled&&Number.isFinite(v)&&(k==='headwind'||k==='crosswind')){
+        const from=k==='headwind'?(v>0?'逆风':'顺风'):(v>0?'右侧来风':'左侧来风');
+        text=Math.abs(v)<.05?'0.0 m/s':from+' '+Math.abs(v).toFixed(1)+' m/s';
+      }
+      else if(enabled&&Number.isFinite(v)&&k==='density')text=v.toFixed(3)+' kg/m³';
+      else if(enabled&&Number.isFinite(v)&&(k==='verticalWind'||k==='terrainWind')){text=(v>=0?'+':'')+v.toFixed(1)+' m/s';}
       else if(enabled&&['surfaceType','particleType','seaState'].includes(k)&&typeof v==='string')text=v;else if(enabled&&Number.isFinite(v)&&v>=0){if(k==='visibility')text=v>=1000000?'≥ 1,000 km':(v/1000).toFixed(v<10000?1:0)+' km';else if(k==='windSpeed'||k==='gust')text=v.toFixed(1)+' m/s';else if(k==='rainRate'||k==='liquidMmHr'||k==='solidMmHr')text=v.toFixed(1)+' mm/h';else if(k==='temperatureK')text=v.toFixed(1)+' K ('+(v-273.15).toFixed(1)+'°C)';else if(k==='combinedVisibility')text=v>=1000000?'>=1,000 km':(v/1000).toFixed(1)+' km';else if(k==='seaHsM')text=v.toFixed(2)+' m';else if(k==='stormRangeKm')text=v.toFixed(1)+' km';else if(k==='stormBearing')text=(Math.round(v)%360)+'°';else if(k==='stormTopM')text=(v/1000).toFixed(1)+' km';else if(k==='cloudCount')text=String(Math.round(v));else if(k==='windDirection')text=(Math.round(v)%360)+'°';else text=Math.round(clamp(v,0,1)*100)+'%';}
       if(field.textContent!==text)field.textContent=text;
     }
@@ -734,6 +777,7 @@ export class HUD {
   vehicleControls(id){
     const sea=isMarine(id),sub=id==='sub',d=this.root,scenic=id===CRUISER_ID;
     this.mapOverlay?.close({resume:false,focus:false});this.liftAll();d.dataset.domain=sea?'sea':'air';d.dataset.touchmode=sea?'keys':this.stickMode;this.touchAB.hidden=gameReheatMode(id)==='off';d.dataset.canab=String(!this.touchAB.hidden);this.preAirflow.hidden=sea||isAerostat(id)||scenic;this.cb.onTouchLayout?.();
+    d.dataset.fixedWing=String(!sea&&!scenic&&!isAerostat(id));
     // No previous hull readings on an intervening aircraft/sub frame.
     this.waterline.hidden=true;this.hideAero();this.aeroLegend.hidden=!civilAeroID(id);
     this.nodes.mach.setAttribute('title',scenic?'名义游戏视觉速度 M40–M60；不表示实际气体中的马赫数':'马赫数；100 公里以上不显示');
@@ -788,6 +832,7 @@ export class HUD {
       case 'start':this.started=true;this.elapsed=0;this.lastTime=performance.now();this.welcome.hidden=true;this.root.dataset.state='flying';cb.onStart?.(event);break;
       case 'reset':this.mapOverlay?.close({resume:false,focus:false});this.liftAll();this.track=[];this.elapsed=0;this.crashed=false;this.crashEl.hidden=true;this.root.dataset.state='flying';document.activeElement?.blur();cb.onReset?.();break;
       case 'mode':cb.onMode?.();break;
+      case 'cinema':if(this.help)this.action('closeHelp');cb.onCinema?.(true);break;
       case 'help':this.mapOverlay?.close({resume:false,focus:false});this.liftAll();this.restorePlayOnClose=!this.paused;if(this.restorePlayOnClose)this.cb.onPause?.(true);this.help=true;this.pendingAircraft=this.activeAircraft;this.helpEl.hidden=false;this.showAircraft('help');this.helpEl.querySelector('[data-do="closeHelp"]').focus({preventScroll:true});break;
       case 'closeHelp':this.help=false;this.helpEl.hidden=true;if(this.restorePlayOnClose)this.cb.onPause?.(false);this.restorePlayOnClose=false;this.root.querySelector('[data-do="help"]').focus({preventScroll:true});break;
       case 'boost':if(!isMarine(this.activeAircraft))cb.onBoost?.();break;
@@ -892,6 +937,7 @@ export class HUD {
       show(panel.read,'真空速 '+speedText(tas));show(panel.at,'触发 '+speedText(lim));
       show(panel.state,!airflowEnabled?'已关闭':!this.started?'起飞后自动显示':flight.crashed?'已停止':flight.density<=.003?'空气稀薄':airflow.mistVisible?'跨音速凝结雾':airflow.meshVisible?(mode===1?'座舱流线':'翼尖涡流')+' '+Math.round(airflow.intensity*100)+'%':tas<=lim?'等待加速':'等待气流增强');
       panel.bar.style.width=Math.min(100,100*tas/lim).toFixed(1)+'%';
+      for(const btn of panel.widths){const on=String(Number(btn.dataset.flowwidth)===airflow.width);if(btn.getAttribute('aria-pressed')!==on)btn.setAttribute('aria-pressed',on)}
       for(const btn of panel.buttons){const on=String(Number(btn.dataset.flowpick)===airflow.trigger);if(btn.getAttribute('aria-pressed')!==on)btn.setAttribute('aria-pressed',on)}
     }
     if(!this.started){const wx=weatherEnabled?'开启':'关闭',air=airflowEnabled?'开启':'关闭';if(this.preStatus.weather.textContent!==wx)this.preStatus.weather.textContent=wx;if(this.preStatus.airflow.textContent!==air)this.preStatus.airflow.textContent=air;}
@@ -951,7 +997,7 @@ export class HUD {
     this.nodes.alert.hidden=!alert;this.nodes.alert.dataset.stall=String((aero==='stalled'||!!flight.stalled)&&!paused);this.set('alert',alert);
     if(!this.track.length || (Math.abs(t.lat-this.track[this.track.length-1].lat)+Math.abs(wrap(t.lon-this.track[this.track.length-1].lon+180,360)-180)>.17)){
       this.track.push({lat:t.lat,lon:t.lon});if(this.track.length>150)this.track.shift();this.mapDirty=true;}
-    if(this.mapDirty || now-this.mapLast>240){
+    if(this.root.dataset.cinema!=='true'&&(this.mapDirty || now-this.mapLast>240)){
       if(this.mapDirty || this.mapLat!==t.lat||this.mapLon!==t.lon||!Object.is(this.mapHdg,t.heading)){
         paintMap(this,t);this.mapLat=t.lat;this.mapLon=t.lon;this.mapHdg=t.heading;
       }

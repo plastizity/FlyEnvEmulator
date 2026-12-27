@@ -342,6 +342,25 @@ function buildCockpit(){
   const seam=[],roll=[];for(let k=0;k<=12;k++){const x=(k/12-.5)*2.21;
     roll.push([x,edge(x),front(x)+.011]);seam.push([x*.971,edge(x)+.028,front(x)-.15]);}
   wire(roll,.019,shell,'#182529');wire(seam,.0028,trim,'#706d63');
+  // Recessed demister vents follow the shield curvature. Baked into the
+  // existing shell and trim batches, with a rolled lip and aluminium vanes.
+  const vent=(x,v,h)=>[x*(1-.116*v),edge(x)+.06*v+.016*Math.sin(v*Math.PI)+h,front(x)-.57*v];
+  for(const side of [-1,1]){
+    const strip=(width,start,end,h,mat,col)=>b.add(gridPatch((s,t)=>
+      vent(.47*side+width*(s-.5),start+t*(end-start),h),12,2),mat,undefined,undefined,undefined,col);
+    strip(.472,.545,.766,.002,trim,'#586266');
+    strip(.452,.562,.747,.003,shell,'#080e13');
+    for(const v of [.593,.635,.677,.719])strip(.431,v,v+.014,.0047,trim,'#5e696a');
+    for(let j=-4;j<=4;j++){
+      const x=.47*side+.045*j;
+      b.add(gridPatch((u,v)=>vent(x+.004*(u-.5),.557+.19*v,.0056),1,2),
+        trim,undefined,undefined,undefined,'#313e43');
+    }
+    // A second seam and the folded edge of the windscreen gasket.
+    const gasket=[];
+    for(let i=0;i<=10;i++)gasket.push(vent(side*(.06+i*.09),.946,.003));
+    wire(gasket,.006,shell,'#152025');
+  }
   // Narrow matte pillars + seals, two genuine rails instead of surrounding the
   // scene with an opaque mesh, retaining peripheral terrain visibility.
   for(const k of [-1,1]){

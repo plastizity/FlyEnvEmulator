@@ -16,7 +16,8 @@ for(let i=0;i<names.length;i++){
  const p=selectDeparture(file,terrainShowcaseSpawn,()=>values.shift());
  assert.equal(p.id,names[i]);assert.equal(p.randomized,true);
  assert.equal(values.length,0,'one random draw, no retries');
- assert.equal(p.altitudeMSL-p.peakM,100);assert(p.peakM>=p.groundM-.001);
+ // Use the actual height formula. Subtracting the peak again loses low bits.
+ assert.equal(p.altitudeMSL,p.peakM+100);assert(p.peakM>=p.groundM-.001);
  assert([p.lat,p.lon,p.heading,p.altitudeMSL].every(Number.isFinite));
  const direct=urlForTerrainSite(file,names[i]);
  const fixed=selectDeparture(direct,terrainShowcaseSpawn,()=>assert.fail('manual choice randomized'));

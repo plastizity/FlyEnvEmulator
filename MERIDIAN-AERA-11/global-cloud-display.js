@@ -268,14 +268,14 @@ export class GlobalCloudDisplay{
       throw error;
     }
   }
-  prepareView(cameraWorld,origin,simulationTimeS,demand={direct:true,sharedOptics:true}){
+  prepareView(cameraWorld,origin,simulationTimeS,demand={direct:true,sharedOptics:true},view=null){
     if(this.#state!=='attached')throw Error('GlobalCloudDisplay not attached');
     const finiteVector=v=>v?.isVector3&&Number.isFinite(v.x)&&Number.isFinite(v.y)&&Number.isFinite(v.z);
     if(!finiteVector(cameraWorld)||cameraWorld.lengthSq()===0||!finiteVector(origin)||!Number.isFinite(simulationTimeS))throw TypeError('Invalid global cloud view');
     if(typeof demand?.direct!=='boolean'||typeof demand.sharedOptics!=='boolean')throw TypeError('Invalid global cloud demand');
     if(demand.direct){
       this.middle.position.copy(origin).multiplyScalar(-1);
-      this.#decks.updateAt(cameraWorld);
+      this.#decks.updateAt(cameraWorld,view);
       this.#counts.directPreparations++;
     }else this.#counts.directOmitted++;
     if(demand.sharedOptics)this.#counts.sharedOpticsDemanded++;

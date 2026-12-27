@@ -11,15 +11,17 @@ export class VehiclePresentation{
   #scene;
   #radial;
   #factory;
+  #groundLobe;
+  #cabin={value:0};
   #record=null;
   #closed=false;
   #lastMode=-1;
   #lastFrame=0;
   #viewportHeightPx=720;
   #counts={prepared:0,modelPoses:0,cockpitPoses:0,modelUpdates:0,lodUpdates:0,externalDecorations:0,observationHides:0};
-  constructor(scene,radialUniform,factory=createVehicleAsset){
+  constructor(scene,radialUniform,factory=createVehicleAsset,groundLobe=undefined){
     if(!scene?.isScene||!radialUniform?.value?.isVector3||typeof factory!=='function')throw TypeError('Invalid VehiclePresentation resources');
-    this.#scene=scene;this.#radial=radialUniform;this.#factory=factory;
+    this.#scene=scene;this.#radial=radialUniform;this.#factory=factory;this.#groundLobe=groundLobe;
     this.select('business');
   }
   get model(){return this.#record?.model??null;}
@@ -67,8 +69,14 @@ export class VehiclePresentation{
       record.resources=this.#resources(m);
       if(this.#record){const old=this.#record;this.#record=null;const failures=[];this.#release(old,failures);
         if(failures.length)throw new AggregateError(failures,'Previous vehicle release failed');}
-      applyVehicleFinish(m.plane,this.#radial);
-      applyVehicleFinish(m.cockpit,this.#radial,{cockpit:true});
+      applyVehicleFinish(m.plane,this.#radial,{groundLobe:this.#groundLobe,cabin:this.#cabin});
+      // Only the exterior opaque batches participate in the small airframe
+      // shadow map. Lights, prop discs, glass overlays and wakes stay clear.
+      m.plane.traverse(o=>{
+        if(o.isMesh&&o.material?.isMeshStandardMaterial&&!o.material.transparent)
+          o.castShadow=o.receiveShadow=true;
+      });
+      applyVehicleFinish(m.cockpit,this.#radial,{cockpit:true,groundLobe:this.#groundLobe,cabin:this.#cabin});
       record.lod=new VehicleLOD(m.plane);
       let cockpitTri=0;m.cockpit.traverse(o=>{if(o.isMesh&&o.geometry)cockpitTri+=(o.geometry.index?.count||o.geometry.attributes.position.count)/3;});
       record.cockpitStats={level:'cockpit',projectedPx:null,triangles:cockpitTri,baseTriangles:cockpitTri};
@@ -95,6 +103,7 @@ export class VehiclePresentation{
     const m=r.model,elapsed=clamp(Number.isFinite(dt)?dt:0,0,.15);
     this.#lastMode=plan.kind==='observation'?-1:mode;
     if(plan.modelPose){m.plane.position.copy(state.pos).sub(origin);m.plane.quaternion.copy(state.q);this.#counts.modelPoses++;}
+    this.#cabin.value=plan.cockpitVisible?1:0;
     m.plane.visible=plan.exteriorVisible;m.cockpit.visible=plan.cockpitVisible;
     if(plan.kind==='observation')this.#counts.observationHides++;
     if(plan.externalDecor){external.applyDecor(camera,origin,mode,state,frameId);this.#counts.externalDecorations++;}

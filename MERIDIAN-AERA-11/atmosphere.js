@@ -1,6 +1,8 @@
 // Visual atmosphere: approximate terrestrial cloud levels, in metres above mean
 // sea level. Not a forecast, model-specific flight envelope, or a CFD solver.
 // References: WMO International Cloud Atlas, "Levels"; NASA, "Earth's Atmosphere: A Multi-layered Cake".
+import {ViewFrustum} from './view-frustum.js';
+import {DeckSectors} from './deck-sectors.js';
 import * as T from './vendor/three.module.min.js';
 import {CLOUD_OPTICS_GLSL,DECK_VOLUME_GLSL} from './cloud-optics.js';
 import {DECK_PATTERNS_GLSL,LOW_BOUNDS_GLSL} from './cloud-deck-regimes.js';
@@ -317,9 +319,12 @@ void main(){
  float clump=smoothstep(.30,.68,.39*eddy.r+.28*eddy.g+.33*s.b);
  float grainFootprint=length(fwidth(adv))*(6371000./mDeckCcM);
  if(ice.y>.002){
-    vec2 cc=meridianLobes(adv,vec3(0.),mDeckCcM,vec3(.5)+2.31*(s.rgb-.5)+.53*(eddy-.5));
     float detail=(1.-smoothstep(9000.,28700.,dist))*(1.-smoothstep(.27,1.17,grainFootprint));
-    grain=mix(.23,smoothstep(.31,.80,cc.x+.24*(eddy.b-.5)+.27*(clump-.54)),detail);
+    grain=.23;
+    if(detail>0.){
+      vec2 cc=meridianLobes(adv,vec3(0.),mDeckCcM,vec3(.5)+2.31*(s.rgb-.5)+.53*(eddy-.5));
+      grain=mix(.23,smoothstep(.31,.80,cc.x+.24*(eddy.b-.5)+.27*(clump-.54)),detail);
+    }
  }
  float ccTau=(.032+.968*smoothstep(.29,.68,.31*band+.22*s.b+.47*clump))*(.012+.69*grain);
  float csTau=(.135+.23*swath+.13*s.g+.13*filaments+.12*eddy.r);
@@ -351,6 +356,7 @@ void main(){
  float thickness=clamp(lowRelief.x+.22*(s.b-.5)+.23*(s.g-.5)+.49*(fineMass-.5),0.,1.);
  vec2 lowCell=vec2(smoothstep(.10,.88,thickness),lowRelief.y);
  float coverage=lowSupport*meridianDeckLowMask(body,lowReg,lowCell.x);
+ if(coverage<=0.)discard;
  float core=smoothstep(.55,.69,body);
  float above=mix(smoothstep(-.09,.09,-dot(n,ray)),.5+.5*vDeckBounds.z,
                  (1.-inBank)*smoothstep(.035,.22,mu));
@@ -416,6 +422,14 @@ void main(){
  #include <tonemapping_fragment>
  #include <colorspace_fragment>
 }`;
+// Use the same program variants for preflight and the first actual draw.
+export function setDeckSides(low,middle,high,a){
+  // Outside each possible in-bank fade, back faces would all be discarded
+  // by the fragment shader. Cull them before rasterization instead.
+  low.material.side=a<700||a>2600?T.FrontSide:T.DoubleSide;
+  high.material.side=a<6100||a>12800?T.FrontSide:T.DoubleSide;
+  middle.material.side=a<1200||a>6100?T.FrontSide:T.DoubleSide;
+}
 export function createCloudDecks(middle){
  const g=createDeckCap(72,[.18,.35,.55,.80,1.1,1.4,1.75,2.15,2.6,3.15,3.85,4.7,5.7,6.9,8.4,10.3,12.7,15.6,19.1,23.3]),rootM=middle.material,fade={value:1},make=(high)=>{
   const m=new T.ShaderMaterial({uniforms:{uDeckDetail:rootM.uniforms.uDeckDetail??{value:0},uSun:rootM.uniforms.uSun,uDeckMoon:rootM.uniforms.uDeckMoon,uCloudRegimePhase:rootM.uniforms.uCloudRegimePhase,uCloud:rootM.uniforms.uCloud,uCloudShape:rootM.uniforms.uCloudShape,uDeckBillows:rootM.uniforms.uDeckBillows,uDeckFog:rootM.uniforms.uDeckFog,uT:rootM.uniforms.uT,uDeckAlpha:fade,uAerialEyeHeight:rootM.uniforms.uMidEyeHeight,
@@ -426,7 +440,10 @@ export function createCloudDecks(middle){
   const ob=new T.Mesh(g,m);ob.name=high?'High · cirrus streamers':'Low · broken cumulus';ob.frustumCulled=false;middle.add(ob);return ob;
  };
  const low=make(false),high=make(true),up=new T.Vector3();
- const updateAt=c=>{
+ const frustum=new ViewFrustum();
+ const outerSectors=new DeckSectors(g,500,13000);
+ const midSectors=middle.geometry.userData.ringEnd?new DeckSectors(middle.geometry,1200,6100):null;
+ const updateAt=(c,view)=>{
   const radius=c.length();if(!radius)return;up.copy(c).multiplyScalar(1/radius);
   low.quaternion.setFromUnitVectors(UP,up);high.quaternion.copy(low.quaternion);
   const a=Math.max(0,radius-R),upper=highCloudM(up.y),k=clamp((a-70000)/90000,0,1);
@@ -441,11 +458,14 @@ export function createCloudDecks(middle){
   // sum of observer and maximum-cloud horizon angles; camera from orbit gets
   // a larger cap without changing buffers. This avoids processing hidden rings.
   const limit=Math.acos(clamp(R/(R+a),0,1))+Math.acos(R/(R+11600))+.012;
-  const edges=g.userData.angles,ends=g.userData.ringEnd;let j=0;while(j<edges.length-1&&edges[j]<limit)j++;
-  g.setDrawRange(g.index.count-ends[j],ends[j]);
+  const edges=g.userData.angles;let j=0;while(j<edges.length-1&&edges[j]<limit)j++;
+  const clip=frustum.set(view,low.quaternion)?frustum:null;
+  outerSectors.select(j,radius,clip);
+  setDeckSides(low,middle,high,a);
  if(midGeo.userData.ringEnd){
-   const angles=midGeo.userData.angles,ind=midGeo.userData.ringEnd;let m=0;
-   while(m<angles.length-1&&angles[m]<limit)m++;midGeo.setDrawRange(midGeo.index.count-ind[m],ind[m]);
+   const angles=midGeo.userData.angles;let m=0;
+   while(m<angles.length-1&&angles[m]<limit)m++;
+   midSectors.select(m,radius,clip);
  }
   // All transparent layers draw above the existing water/sky and before rain.
   // Overhead decks: high first. Below-observer decks: low first.

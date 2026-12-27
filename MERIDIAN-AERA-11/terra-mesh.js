@@ -215,10 +215,16 @@ export function makeTile(raw,ownGeometry){
   g.setAttribute('aHabitat',new T.BufferAttribute(biome,3,true));
   g.setAttribute('aWaters',new T.BufferAttribute(waters,4,true));
   g.userData.hasLand=hasLand;
+  let highest=0;
+  if(hasLand)for(let k=0;k<TILE;k++)highest=Math.max(highest,surfaceMSL[k]);
+  g.userData.highest=highest;
   // Wave relief, glints and foam are shaded at the fragment's world position.
   // A sub-km tile sampled entirely seaward of the littoral buffer needs no
   // more planar triangles, even with an eye a few metres over the surface.
   g.userData.openSea=raw.openSea;
+  // Zero displacement, away from coastal transition and reef gradients.
+  // At level 9 the largest interior chord spans 6.3 km (sag < 0.8 m).
+  g.userData.deepWater=!hasLand&&!heights&&l>=9&&mask.every(v=>v<-.014);
   g.computeBoundingSphere();
   return {f,l,i,j,center,normal,coastalTile,size,ang,g,heights,geomError,mesh:null,children:null,last:0,split:false};
 }
@@ -227,4 +233,179 @@ export function* patchRows(f,l,i,j,cache,cooperate,ownGeometry){
 }
 export function patch(f,l,i,j,cache=null,ownGeometry=null){
   return makeTile(buildRows(f,l,i,j,cache,false).next().value,ownGeometry);
+}
+
+// A displayed cut always owns complete tiles. Equal-LOD neighbours use
+// bit-identical edge samples, so only boundaries with another level, face
+// or the edge of the cut need skirts. Keep one draw and attribute per tile.
+const indexPatterns=new Map();
+const surfaceCount=N*N*6,edgeCount=N*6;
+function seaSurface(){
+ // A coarse spherical interior with all 64 original rim vertices, including
+ // the corners. The full normal, depth and wave shader still runs per pixel.
+ const dst=[],stride=N+1,s=4;
+ for(let y=0;y<N;y+=s)for(let x=0;x<N;x+=s){
+  const a=y*stride+x,b=a+s,c=b+s*stride,d=c-s,m=(a+c)/2;
+  const fan=(start,step,outer)=>{
+   if(outer)for(let i=0;i<s;i++)dst.push(m,start+i*step,start+(i+1)*step);
+   else dst.push(m,start,start+step*s);
+  };
+  fan(a,1,y===0);fan(b,stride,x+s===N);
+  fan(c,-1,y+s===N);fan(d,-stride,x===0);
+ }
+ return dst;
+}
+const seaIndices=seaSurface();
+export function terrainPattern(mask,sea){
+ const key=mask+(sea?16:0);
+ if(indexPatterns.has(key))return indexPatterns.get(key);
+ // Equal allocation length keeps Three's index buffer and owner hooks
+ // valid across a change in neighbours. Only draw the live prefix.
+ const array=mask===15&&!sea?topology:new Uint16Array(topology.length);
+ let count=sea?seaIndices.length:surfaceCount;
+ if(array!==topology)array.set(sea?seaIndices:topology.subarray(0,surfaceCount));
+ for(let side=0;side<4;side++)if(mask&(1<<side)){
+  const i=surfaceCount+side*edgeCount;
+  if(array!==topology)array.set(topology.subarray(i,i+edgeCount),count);
+  count+=edgeCount;
+ }
+ const pattern={array,count};
+ indexPatterns.set(key,pattern);
+ return pattern;
+}
+// 17 levels per coordinate plus a guard bit for out-of-face neighbours.
+const pitch=2**18;
+const tileId=q=>((q.f*32+q.l)*pitch+q.j)*pitch+q.i;
+export function selectTerrainEdges(tiles,addresses){
+ addresses.clear();
+ for(const q of tiles)addresses.add(tileId(q));
+ let indices=0;
+ for(const q of tiles){
+  const id=tileId(q),g=q.g;
+  const mask=(addresses.has(id-pitch)?0:1)|(addresses.has(id+1)?0:2)|
+             (addresses.has(id+pitch)?0:4)|(addresses.has(id-1)?0:8);
+  const pattern=terrainPattern(mask,g.userData.deepWater);
+  if(q.surface!==pattern){
+   q.surface=pattern;
+   if(q.submission)q.submission.source=null;
+   if(g.index.array!==pattern.array){
+    g.index.array=pattern.array;g.index.needsUpdate=true;
+   }
+   g.setDrawRange(0,pattern.count);
+  }
+  indices+=pattern.count;
+ }
+ return indices/3;
+}
+
+// Keep full topology and heights for sampling, vegetation and the CPU
+// skyline. A separate index prefix contains only triangles that can reach
+// the visible front faces. Do not mutate a pattern shared by other tiles.
+const clipBits=new Uint8Array(vertexCount),turn=.047;
+// A bounded display scratch pool, separate from the terrain backing.
+ // Reclaim inactive tiles before evaluating this camera. The fallback at
+ // capacity is always the original, full draw.
+export class TerrainSubmissions{
+ constructor(capacity=384){
+  this.capacity=capacity;this.owners=new Set();this.free=[];
+ }
+ get bytes(){return (this.owners.size+this.free.length)*topology.byteLength;}
+ borrow(q){
+  if(this.owners.size>=this.capacity)return null;
+  this.owners.add(q);return this.free.pop()??new Uint16Array(topology.length);
+ }
+ release(q){
+  if(!this.owners.delete(q))return;
+  const d=q.submission;
+  this.free.push(d.indices);d.indices=null;d.source=null;
+  if(q.g.index.array!==q.surface.array){
+   q.g.index.array=q.surface.array;q.g.index.needsUpdate=true;
+   q.g.setDrawRange(0,q.surface.count);
+  }
+ }
+ update(tiles,eye,planes){
+  for(const q of this.owners)if(!planes||!tiles.has(q)||!q.mesh.visible)this.release(q);
+  let trimmed=0;
+  if(planes)for(const q of tiles)if(q.mesh.visible)trimmed+=trimTerrain(q,eye,planes,this);
+  return trimmed;
+ }
+ dispose(){
+  for(const q of this.owners)this.release(q);
+  this.free.length=0;
+ }
+}
+function trimTerrain(q,eye,planes,pool){
+ const base=q.surface,g=q.g;
+ if(!base)return 0;
+ let draw=q.submission;
+ if(!planes||q.l<7){
+  if(draw)draw.source=null;
+  if(g.index.array!==base.array){
+   g.index.array=base.array;g.index.needsUpdate=true;
+   g.setDrawRange(0,base.count);
+  }
+  return 0;
+ }
+ if(draw?.source===base&&draw.eye.distanceToSquared(eye)<draw.travel**2){
+  let valid=true;
+  if(draw.clipped)for(let j=0;j<4;j++){
+   if(draw.planes[j].distanceToSquared(planes[j])>turn*turn){valid=false;break;}
+  }
+  if(valid)return (base.count-g.drawRange.count)/3;
+ }
+ if(!draw)draw=q.submission={eye:new T.Vector3(),planes:Array.from({length:4},()=>new T.Vector3())};
+ const p=g.attributes.position.array,c=q.center,s=g.boundingSphere;
+ const x=c.x-eye.x,y=c.y-eye.y,z=c.z-eye.z;
+ const cx=x+s.center.x,cy=y+s.center.y,cz=z+s.center.z;
+ const dist=Math.sqrt(cx*cx+cy*cy+cz*cz);
+ const travel=Math.max(24,.018*dist),margin=travel+3;
+ const guard=margin+turn*(dist+s.radius);
+ draw.eye.copy(eye);draw.travel=travel;draw.source=base;
+ let clipped=false;
+ for(let j=0;j<4;j++){
+  const n=draw.planes[j].copy(planes[j]);
+  if(cx*n.x+cy*n.y+cz*n.z>=s.radius-guard)continue;
+  if(!clipped){clipBits.fill(0);clipped=true;}
+  const bit=1<<j,off=x*n.x+y*n.y+z*n.z+guard;
+  for(let t=0,k=0;t<vertexCount;t++,k+=3)
+   if(p[k]*n.x+p[k+1]*n.y+p[k+2]*n.z+off<0)clipBits[t]|=bit;
+ }
+ draw.clipped=clipped;
+ const src=base.array;
+ let dst=null,k=0;
+ for(let i=0;i<base.count;i+=3){
+  const a=src[i],b=src[i+1],c=src[i+2];
+  let outside=clipped&&(clipBits[a]&clipBits[b]&clipBits[c]);
+  if(!outside&&!g.userData.deepWater){
+   // FrontSide uses CCW winding. The plane distance changes by at most
+   // the eye travel bound, independent of yaw, pitch and roll.
+   const t=a*3,j=b*3,h=c*3,ax=p[t],ay=p[t+1],az=p[t+2];
+   const bx=p[j]-ax,by=p[j+1]-ay,bz=p[j+2]-az;
+   const ux=p[h]-ax,uy=p[h+1]-ay,uz=p[h+2]-az;
+   const nx=by*uz-bz*uy,ny=bz*ux-bx*uz,nz=bx*uy-by*ux;
+   const facing=nx*(x+ax)+ny*(y+ay)+nz*(z+az);
+   outside=facing>0&&facing*facing>margin*margin*(nx*nx+ny*ny+nz*nz);
+  }
+  if(outside){
+   if(!dst){
+    dst=draw.indices??=pool.borrow(q);
+    if(!dst)return 0;
+    for(let j=0;j<i;j++)dst[j]=src[j];
+   }
+   continue;
+  }
+  if(dst){dst[k]=a;dst[k+1]=b;dst[k+2]=c;}
+  k+=3;
+ }
+ // Avoid updating the GPU for negligible savings. Capacity and attribute
+ // identity stay constant, including after a view or neighbour change.
+ if(base.count-k<48){
+  if(draw.indices){pool.release(q);draw.source=base;}
+  dst=null;k=base.count;
+ }
+ if(dst||g.index.array!==src){
+  g.index.array=dst||src;g.index.needsUpdate=true;
+  g.setDrawRange(0,k);
+ }
+ return (base.count-k)/3;
 }

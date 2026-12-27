@@ -17,7 +17,7 @@ function coords(p){
  return [f,16,Math.floor((1+u)*32768),Math.floor((1+v)*32768)];
 }
 function samples(o,field,points,required){
- const list=new Set(),types=new Array(16).fill(0);
+ const list=new Set(),types=new Array(CROWN_TYPES.length).fill(0);
  for(const [f,s] of points){
   const p=point(o,f,s),data=sampleSurfaceFeatures(p),c=coords(p);
   if((field&&data[field]<.4)||list.has(c.join()))continue;
