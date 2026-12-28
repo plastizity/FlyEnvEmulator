@@ -107,7 +107,7 @@ function makeMat(sun,hydroBindings) {
  ${SHADOW_VERTEX_GLSL}
  ${TERRAIN_HORIZON_GLSL}
  ${LOW_MIST_GLSL}
- attribute vec3 aHabitat;attribute vec4 aWaters; attribute vec3 aRadial; attribute vec3 aGroundNormal; attribute vec3 aColor; attribute float aShelf; attribute float aSurfaceMSL,aInlandWater;
+ attribute float aCurvature;attribute vec3 aHabitat;attribute vec4 aWaters; attribute vec3 aRadial; attribute vec3 aGroundNormal; attribute vec3 aColor; attribute float aShelf; attribute float aSurfaceMSL,aInlandWater;
  varying vec4 vWaters; varying vec3 vRad; varying vec3 vNorm; varying vec3 vEye; varying vec3 vColor; varying float vShelf,vSurfaceMSL,vInlandWater;
  varying vec3 vAirTransmittance,vAirScatter,vDirect;
  varying vec4 vMist;
@@ -123,6 +123,11 @@ function makeMat(sun,hydroBindings) {
   vec4 wp=modelMatrix*vec4(position,1.);vEye=cameraPosition-wp.xyz;
   meridianPrepareShadow(normalize(aRadial),vEye,aSurfaceMSL);
   vTerrainLight=terrainLight(aRadial);
+  // Give eroded folds a local sky-access term, even beyond the moving
+  // solar chart. The chart already accounts for much of a deep hollow.
+  float ridge=max(0.,aCurvature),hollow=max(0.,-aCurvature);
+  vTerrainLight.y*=1.-.40*hollow*vTerrainLight.y;
+  vColor*=1.+vec3(.103,.089,.071)*ridge-vec3(.134,.105,.073)*hollow;
   // The atmospheric path changes over kilometres. Keep the slope, rock,
   // shore, foam, glints and all weather overlays at fragment frequency.
   float d=length(vEye),mu=dot(aRadial,uSun);
@@ -702,7 +707,7 @@ function makeMat(sun,hydroBindings) {
 }
 // AERA-TERRA-01: budget ONLY the private representation. No guarantee is made about
 // WebGL driver completion; simulation/ice/ocean queries remain on their original call path.
-const terraAttrBytes=vertexCount*52,terraHeightBytes=TILE*8;
+const terraAttrBytes=vertexCount*53,terraHeightBytes=TILE*8;
 const terraScratchBytes=SW*SW*(1+8+8+4+3+4+3);
 const terraStageBytes=terraScratchBytes+4*(terraAttrBytes+terraHeightBytes);
 const terraContent='P1:authority/geoforms:2'; // Immutable in this module realm; ECEF metres. Not a display revision.
@@ -1155,6 +1160,16 @@ export class TerraDisplay {
        sm(.29,.69,look+.19*basePriority)*sm(13200.,18300.,distance)*(1.-sm(34000.,50500.,distance));
     }
   }
+  // Unmarked terrain (including inland coastal peaks) has the same
+  // sampled relief as a showcase site. Budget extra work by its actual
+  // projected error, independently of the authored province multiplier.
+  if(this.pixelFocal&&q.reliefError>0&&!q.geomError&&q.l<=14&&interest>0&&basePriority>.24){
+    const focal=Math.min(650,Math.max(320,this.pixelFocal));
+    const error=focal*q.reliefError/Math.max(40,distance-.22*q.size);
+    const view=sm(.34,.72,look+.12*basePriority);
+    const weight=relevance*view*(1.-sm(26000,49500,distance-.22*q.size));
+    skyline=error*weight*1.68;
+  }
   // Narrow lenses magnify the error of a distant skyline. Spend up to
   // one more level on rough land in the shot, sharing the usual job budget.
   if(this.telephoto&&q.l>=7&&q.l<15&&q.g.userData.hasLand&&q.geomError>18)
@@ -1162,7 +1177,11 @@ export class TerraDisplay {
   const coverage=.53+.47*interest;
   const allowance=relevance*(coverage+(1.-coverage)*relevance);
   const effective=basePriority+(priority-basePriority)*allowance;
-  const want=!q.g.userData.openSea&&q.l<17&&(q.l<1||effective>(q.split?.72:.87)*goal||skyline>(q.split?5.1:6.05));
+  // Away from shores and reefs the sea is spherical. Stop splitting a
+  // distant patch once even the longest interior chord deviates by
+  // under 5 cm. Keep the near sea dense for low flight and boat views.
+  const offshore=q.g.userData.deepWater&&q.l>=11&&basePriority<(q.split?1.38:1.64);
+  const want=!offshore&&!q.g.userData.openSea&&q.l<17&&(q.l<1||effective>(q.split?.72:.87)*goal||skyline>(q.split?5.1:6.05));
   if(want&&q.children){q.split=true;for(const c of q.children)this._collect(c,eye,U,horizon,leaves,jobs);}
   else{
     q.split=false;leaves.add(q);
@@ -1225,7 +1244,7 @@ export class TerraDisplay {
     if(!this._terra?.failedAttach&&this.cacheTiles>560)for(const q of this.roots)this._prune(q,44);
     if(!this._terra?.failedAttach&&this.cacheTiles>1024)for(const q of this.roots)this._prune(q,1);
     let level=0;for(const q of this.active)level=Math.max(level,q.l);
-    this.stats={worker:this._terra?.worker?.state??'off',tiles:this.active.size,maxLevel:level,triangles:selectTerrainEdges(this.active,this.addresses),cached:this.cacheTiles,pending:scan.jobs.length};
+    this.stats={worker:this._terra?.worker?.state??'off',tiles:this.active.size,maxLevel:level,triangles:selectTerrainEdges(this.active,this.addresses,this.submissions),cached:this.cacheTiles,pending:scan.jobs.length};
   }
   // One translation for the entire terrain. Three multiplies the group and
   // the integer per-tile centre on the CPU (Float64) before uploading each

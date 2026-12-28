@@ -4,52 +4,8 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <title>MERIDIAN · 海岸航线</title>
-<style>
-*{box-sizing:border-box}
-html{background:#0b151d;color:#eef5f8;color-scheme:dark;font:16px/1.65 system-ui,"Microsoft YaHei",sans-serif}
-body{margin:auto;width:min(1040px,92vw);padding:18px 0 52px}
-a{color:#a9d9e8;text-decoration:none}
-a:hover{color:#fff}
-header,section,footer,.actions,nav{display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:12px}
-header,footer{border-bottom:1px solid #30404d;padding:12px 0;font-size:14px}
-header strong,small{font:600 12px/1.5 ui-monospace,monospace;letter-spacing:.12em;color:#91dacb}
-section{margin:24px 0 20px}
-h1,h2,p,figure{margin:0}
-h1{font-size:clamp(26px,4vw,39px);letter-spacing:.035em}
-h2{font-size:20px}
-p{font-size:15px;color:#b4c9d5}
-#fly{background:#aae6d6;color:#0b2424;border-radius:4px;font-weight:650;padding:9px 17px}
-button{font:inherit;cursor:pointer;color:#bdd2df;border:0;background:none;padding:6px 0}
-button:hover,button[aria-pressed=true]{color:#acf5dc}
-nav{display:grid;grid-template-columns:repeat(3,1fr);margin-bottom:10px}
-nav button{display:flex;align-items:center;gap:14px;text-align:left;font-weight:650;border-top:2px solid #314453;padding:11px 0}
-nav button[aria-pressed=true]{border-color:#acf5dc}
-nav img{width:28%;border-radius:3px}
-#frame{--split:40%;position:relative;overflow:hidden;aspect-ratio:16/9;border-radius:5px;background:#162833}
-#frame img,#frame input,#previous{position:absolute;inset:0;width:100%;height:100%;margin:0}
-#frame img{transform-origin:var(--focus);object-fit:cover}
-#frame.zoom img{transform:scale(2)}
-#previous{clip-path:inset(0 calc(100% - var(--split)) 0 0)}
-#frame input{cursor:ew-resize;opacity:0;touch-action:pan-y}
-#frame span{position:absolute;top:12px;background:#0a1924c9;font-size:12px;padding:4px 12px;border-radius:3px}
-#left{left:12px}#right{right:12px}
-#frame i{position:absolute;inset-block:0;left:var(--split);width:2px;background:white}
-#frame i:before{content:'↔';position:absolute;top:50%;transform:translate(-50%,-50%);font:20px/32px system-ui;text-align:center;width:32px;border:1px solid #fff;background:#122631d9;border-radius:50%}
-:focus-visible,#frame:focus-within{outline:3px solid #e7ca93;outline-offset:3px}
-.actions{justify-content:flex-start;margin:8px 0 16px;font-size:14px;gap:18px}
-.actions a{margin-left:auto}
-.actions button{border-bottom:1px solid #405665}
-figcaption p{margin-top:5px;max-width:64em}
-aside{display:grid;grid-template-columns:1fr 1fr 2fr;gap:26px;align-items:center;margin-top:25px;padding:20px 0;border-block:1px solid #30404d}
-aside strong{display:block;font-size:27px;font-weight:580;color:#afe5d7;font-variant-numeric:tabular-nums}
-aside p{font-size:14px}
-@media(max-width:650px){
- nav button{display:block;font-size:14px}nav img{width:100%;display:block;margin-bottom:6px}
- #frame span{top:5px;font-size:11px;padding:2px 7px}#left{left:5px}#right{right:5px}
- .actions{gap:10px;font-size:13px}
- aside{grid-template-columns:1fr 1fr;gap:10px}aside p:last-child{grid-column:1/-1}
-}
-</style>
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns=%27http://www.w3.org/2000/svg%27 viewBox=%270 0 64 64%27%3E%3Crect width=%2764%27 height=%2764%27 rx=%2714%27 fill=%27%23091b2a%27/%3E%3Ccircle cx=%2732%27 cy=%2732%27 r=%2724%27 fill=%27none%27 stroke=%27%2358abc1%27 stroke-width=%273%27/%3E%3Cpath d=%27M12 39l40-23-18 31-5-13z%27 fill=%27%23f0bc78%27/%3E%3C/svg%3E">
+<link rel="stylesheet" href="comparison.css">
 </head>
 <body>
 <header><strong>MERIDIAN　/　AERA 11</strong><a href="index.html">环境图集 ↗</a></header>
@@ -87,35 +43,13 @@ aside p{font-size:14px}
 <p>对照图来自离线版，标准画质、960 × 540、1 倍渲染，天气种子 893，关闭电影跟拍，隐藏界面。按钮载入相同起点。</p></div></section>
 </main>
 <footer><a href="light.html">前期山地与气流对照 ↗</a><a href="../Planet-Flight-Offline.html">随机起飞 ↗</a></footer>
+<script src="comparison.js"></script>
 <script>
-const id=name=>document.getElementById(name);
-const shots={
+initComparison('coast',{
  bank:['滚转中的翼尖航迹','观察两翼后方的弧线。两次都固定大气时钟，按相同的飞控输入推进 4 秒，在最后一段向左滚转并拉升。选择「提前」触发，保留默认宽度。','74% 68%',16.02],
  wing:['涡芯与外层雾带','两次均固定在触发空速的 1.35 倍。放大右侧机翼，比较涡芯、次级细丝和逐渐扩散的外层。沿机身观察翼面上方较短的薄雾。','76% 70%',16.02],
  pit:['透过风挡看海湾','与翼尖特写使用相同的空速倍率。观察右侧山脊与云体的交界、云底的冷色和风挡两侧的短流线。','59% 40%',16.03]
-};
-const frame=id('frame'),slider=frame.querySelector('input');
-function setSplit(x){
- slider.value=x;frame.style.setProperty('--split',x+'%');
- id('left').hidden=x<17;id('right').hidden=x>83;
-}
-function choose(name){
- const [title,note,focus,hour]=shots[name];
- for(const b of document.querySelectorAll('nav button'))b.setAttribute('aria-pressed',String(b.dataset.shot===name));
- id('title').textContent=title;id('note').textContent=note;
- id('current').src=id('original').href='images/coast-'+name+'.png';
- id('old').src='images/coast-'+name+'-old.png';
- const url=new URL(id('fly').href);url.searchParams.set('sunHour',hour);id('fly').href=url;
- frame.style.setProperty('--focus',focus);setSplit(40);
-}
-for(const b of document.querySelectorAll('nav button'))b.onclick=()=>choose(b.dataset.shot);
-slider.oninput=()=>setSplit(Number(slider.value));
-id('before').onclick=()=>setSplit(100);id('after').onclick=()=>setSplit(0);
-id('zoom').onclick=()=>{
- const on=frame.classList.toggle('zoom');id('zoom').setAttribute('aria-pressed',String(on));
- id('zoom').textContent=on?'恢复全景':'放大细节';
-};
-choose('bank');
+});
 </script>
 </body>
 </html>

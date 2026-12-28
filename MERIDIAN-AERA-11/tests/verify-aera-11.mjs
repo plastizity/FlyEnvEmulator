@@ -33,7 +33,7 @@ const suites=["hydrology-11","habitat-11","native-stands-11","atlas-11","terrain
   "marine-wave-physics",
   "marine-physics"];
 suites.push('relief-flight-11','airflow','airflow-v19','wake-path-11','cloud-layer-11');
-suites.push('ridge-accuracy-11','normal-flight-11','cinema-11','vehicle-materials','grove-11');
+suites.push('ridge-accuracy-11','terrain-detail-11','normal-flight-11','cinema-11','vehicle-materials','grove-11');
 suites.push('startup-11','fleet-flight','air-mass-11','flight-air-entry-11','view-culling-11','redwood-11','horizon-pan-11');
 suites.push('cloud-volumes/fixtures','cloud-passage-v20/lifecycle');
 const results=[];

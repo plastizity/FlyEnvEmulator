@@ -7,7 +7,14 @@ import {R,WORLD_SEED,elevation,terrainShowcaseSpawn} from '../terrain.js';
 import {N} from '../terra-mesh.js';
 import {TerraDisplay} from '../terra-display.js';
 
-const site=terrainShowcaseSpawn('alpine'),deg=Math.PI/180;
+// Seed 893. Keep the coast well below the former 45 m mean and
+// 209 m upper percentile, and bound the active cut on all five views.
+const limits={
+ coast:[20,80,370],alpine:[16.8,63,680],redwood:[6.9,25,260],
+ archipelago:[7.2,31,320],snowpeaks:[17.2,63,700]
+};
+for(const [which,[mean,p95,tiles]] of Object.entries(limits)){
+const site=terrainShowcaseSpawn(which),deg=Math.PI/180;
 const lat=site.lat*deg,lon=site.lon*deg,heading=site.heading*deg;
 const up=new T.Vector3(Math.cos(lon)*Math.cos(lat),Math.sin(lat),-Math.sin(lon)*Math.cos(lat));
 const east=new T.Vector3(up.z,0,-up.x).normalize(),north=new T.Vector3().crossVectors(up,east);
@@ -52,10 +59,21 @@ function measure(height){
   }
  }
  assert.equal(errors.length,points.length);errors.sort((a,b)=>a-b);
- const n=errors.length;t.dispose();
+ const n=errors.length;
+ assert(n>0);
+ t.dispose();assert.equal(t.submissions.bytes,0);
  return {tiles:tiles.length,mean:errors.reduce((a,b)=>a+b,0)/n,p50:errors[n>>1],p95:errors[Math.floor(.95*n)],max:errors[n-1]};
 }
-const baseline=measure(0),projected=measure(504);
+if(which==='alpine'){
+ const baseline=measure(0),projected=measure(504);
+ console.log(JSON.stringify({seed:WORLD_SEED,which,points:points.length,baseline,projected}));
+ if(WORLD_SEED===893)assert(projected.mean<baseline.mean&&projected.p95<=baseline.p95&&projected.max<baseline.max);
+}
+const projected=measure(540);
 water.dispose();
-console.log(JSON.stringify({seed:WORLD_SEED,points:points.length,baseline,projected}));
-if(WORLD_SEED===893)assert(projected.mean<baseline.mean&&projected.p95<=baseline.p95&&projected.max<baseline.max);
+console.log(JSON.stringify({seed:WORLD_SEED,which,points:points.length,projected}));
+if(WORLD_SEED===893){
+ assert(projected.mean<mean&&projected.p95<p95,which+' height residuals '+JSON.stringify(projected));
+ assert(projected.tiles<=tiles,which+' active tiles '+projected.tiles);
+}
+}

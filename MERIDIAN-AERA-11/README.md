@@ -13,6 +13,12 @@
 - 想看高空，选 [Hypersonic Cruiser](README-CRUISER.md)，加速后拉升，按 C 切到环绕视角。
 - 打开[云层对照与地貌实景](review-aera-11/index.html)，点每张飞行实景的链接可载入对应起点。也可在地址末尾加 `?seed=893&terrainSite=snowpeaks&weatherSeed=136&sunHour=17.18`。手工指定的链接保留场景参数，方便复测。
 
+## 山脊与林地
+
+[拖动对比海岸、雪谷和低空林地](review-aera-11/terrain.html) · [查看网格实现、五地高程误差与飞行帧时](docs/TERRAIN-DETAIL-11.md)
+
+普通飞行和驾驶舱共用按山势细分的地形。海岸右侧的山脊适合观察远景轮廓。低空掠过林地时，附近的冷杉、桦树等会长出有厚度的树干和折起的枝叶。高速飞过或距离拉远时，枝干逐渐淡出。
+
 ## 海岸飞行
 
 [载入海岸公务机](Planet-Flight-Offline.html?seed=893&terrainSite=coast&weatherSeed=893&aircraft=business&sunHour=16.02) · [对比转弯、翼尖和驾驶舱](review-aera-11/coast.html) · [海岸帧时与渲染说明](docs/COAST-FLIGHT-11.md)

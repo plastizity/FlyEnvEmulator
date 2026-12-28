@@ -100,7 +100,7 @@ function* buildRows(f,l,i,j,cache,cooperate) {
   if(cooperate)yield 1;}
   // Centered geometric differences smooth the lighting, without replacing the
   // actual displaced mesh. A one-sample halo at tile edges avoids hard seams.
-  const smooth=new Int16Array(nvert*3);
+  const smooth=new Int16Array(nvert*3),curvature=new Int8Array(nvert);
   const ha=step/N,L=new T.Vector3(),Rt=new T.Vector3(),Lo=new T.Vector3(),Hi=new T.Vector3(),nn=new T.Vector3();
   function localVertex(a,b,target){
     if(a>=0&&a<=N&&b>=0&&b<=N)return target.fromArray(pos,3*(b*(N+1)+a));
@@ -118,6 +118,16 @@ function* buildRows(f,l,i,j,cache,cooperate) {
     if(mask[t]<=0)nn.fromArray(rad,k);
     else {
       localVertex(a-1,b,L);localVertex(a+1,b,Rt);localVertex(a,b-1,Lo);localVertex(a,b+1,Hi);
+      // Signed convergence over the four neighbours. Reuse the exact
+      // normal halo, including the far side of a tile boundary. Remove
+      // most planetary curvature before measuring local shelter.
+      if(l>=8&&inlandWater[t]<.01){
+        const bend=(4*pos[k]-L.x-Rt.x-Lo.x-Hi.x)*rad[k]+
+          (4*pos[k+1]-L.y-Rt.y-Lo.y-Hi.y)*rad[k+1]+
+          (4*pos[k+2]-L.z-Rt.z-Lo.z-Hi.z)*rad[k+2];
+        const slope=(bend-2*stride*stride/R)/stride;
+        curvature[t]=Math.round(127*slope/(.36+Math.abs(slope)));
+      }
       nn.crossVectors(Rt.sub(L),Hi.sub(Lo)).normalize();
       if(nn.x*rad[k]+nn.y*rad[k+1]+nn.z*rad[k+2]<0)nn.multiplyScalar(-1);
     }
@@ -125,7 +135,7 @@ function* buildRows(f,l,i,j,cache,cooperate) {
   }
   if(cooperate)yield 2;}
   for(let b=0;b<rim.length;b++){
-    const a=rim[b],to=TILE+b; mask[to]=mask[a];surfaceMSL[to]=surfaceMSL[a];inlandWater[to]=inlandWater[a];
+    const a=rim[b],to=TILE+b; mask[to]=mask[a];curvature[to]=curvature[a];surfaceMSL[to]=surfaceMSL[a];inlandWater[to]=inlandWater[a];
     for(let k=0;k<3;k++)biome[3*to+k]=biome[3*a+k];
     for(let k=0;k<4;k++)waters[4*to+k]=waters[4*a+k];
     for(let k=0;k<3;k++){
@@ -136,15 +146,16 @@ function* buildRows(f,l,i,j,cache,cooperate) {
   // A steep plane needs no extra triangles: measure departure from a coarser
   // 2x restriction of this *same* height patch, not only steepness or site name.
   // This is a local LOD scheduling hint, not an upper bound on sub-grid error.
-  let geomError=0;
+  let geomError=0,reliefError=0;
   // At the coast, the same analytic bays and island tips were being joined
   // by coarse chords, whereas only the inland provinces used measured error.
   // Refine their actual field, not a new displaced/noisy coastline.
   // Only tiles straddling the shoreline or its immediate 400 m fringe get a
   // shore curvature budget, not every inland mountain in the coastal cap.
   const coastalTile=l>=7&&l<=15&&coastCore(normal)&&minimumShelf<.0024&&maximumShelf>-.0024;
-  if(heights&&l>=7&&l<=15&&(coastalTile||provinceRefinement(normal))){
-   const g=N+1;
+  if(heights&&l>=7&&l<=15){
+   const g=N+1,regional=coastalTile||provinceRefinement(normal);
+   let sum=0,peak=0;
    for(let j=0;j<N;j+=2)for(let i=0;i<N;i+=2){
     const t=i+j*g,A=heights[t],B=heights[t+2],C=heights[t+2*g],D=heights[t+2*g+2];
     const mid=((i/2+j/2)&1)?(B+C)*.5:(A+D)*.5;
@@ -158,12 +169,19 @@ function* buildRows(f,l,i,j,cache,cooperate) {
         geomError=Math.max(geomError,Math.min(stride,Math.abs(mm-approx)*1000/CS)*.70);
       }
     }
-    geomError=Math.max(geomError,Math.abs(heights[t+1]-(A+B)*.5),Math.abs(heights[t+g]-(A+C)*.5),Math.abs(heights[t+g+1]-mid),Math.abs(heights[t+g+2]-(B+D)*.5),Math.abs(heights[t+2*g+1]-(C+D)*.5));
+    const e0=heights[t+1]-(A+B)*.5,e1=heights[t+g]-(A+C)*.5,
+          e2=heights[t+g+1]-mid,e3=heights[t+g+2]-(B+D)*.5,e4=heights[t+2*g+1]-(C+D)*.5;
+    peak=Math.max(peak,Math.abs(e0),Math.abs(e1),Math.abs(e2),Math.abs(e3),Math.abs(e4));
+    sum+=e0*e0+e1*e1+e2*e2+e3*e3+e4*e4;
    }
+   // Keep the authored province budget. The global estimate combines
+   // a coherent error over the tile with a smaller isolated-peak term.
+   if(regional)geomError=Math.max(geomError,peak);
+   reliefError=.78*Math.sqrt(sum/(N*N*1.25))+.22*peak;
   }
   return {f,l,i,j,center,normal,coastalTile,size:measure,ang:Math.min(1.2,step*.72),
-    heights,geomError,hasLand,openSea:!hasLand&&l>=13&&maximumShelf<-.0024,
-    pos,rad,colors,mask,surfaceMSL,inlandWater,smooth,waters,biome};
+    heights,geomError,reliefError,hasLand,openSea:!hasLand&&l>=13&&maximumShelf<-.0024,
+    pos,rad,colors,mask,surfaceMSL,inlandWater,smooth,curvature,waters,biome};
 }
 
 export {dir,N,TILE,SW,topology,SplitSamples};
@@ -182,7 +200,7 @@ export function buildGroup(parent){
 }
 const formats=[
  ['pos',Float32Array,3],['rad',Float32Array,3],['colors',Uint8Array,3],['mask',Float32Array,1],
- ['surfaceMSL',Float32Array,1],['inlandWater',Float32Array,1],['smooth',Int16Array,3],['waters',Uint8Array,4],['biome',Uint8Array,3]
+ ['surfaceMSL',Float32Array,1],['inlandWater',Float32Array,1],['smooth',Int16Array,3],['curvature',Int8Array,1],['waters',Uint8Array,4],['biome',Uint8Array,3]
 ];
 export function transfers(tiles){
   const list=[];
@@ -198,18 +216,51 @@ export function validateGroup(parent,tiles){
   for(let k=0;k<4;k++){
     const q=tiles[k],[f,l,i,j]=childKey(parent,k);
     if(!q||q.f!==f||q.l!==l||q.i!==i||q.j!==j||!finite(q.normal)||!finite(q.center)||
-       !(q.size>0&&Number.isFinite(q.size))||!Number.isFinite(q.ang)||!Number.isFinite(q.geomError)||
+       !(q.size>0&&Number.isFinite(q.size))||!Number.isFinite(q.ang)||!Number.isFinite(q.geomError)||!Number.isFinite(q.reliefError)||q.reliefError<0||
        typeof q.hasLand!=='boolean'||typeof q.openSea!=='boolean'||typeof q.coastalTile!=='boolean')return false;
     for(const [key,Kind,n] of formats)if(!(q[key] instanceof Kind)||q[key].length!==vertexCount*n)return false;
     if(q.heights!==null&&(!(q.heights instanceof Float64Array)||q.heights.length!==TILE))return false;
   }
   return true;
 }
+// Approximate the centre height from the curvature on either side of
+// a cell. A convex crest needs the higher diagonal, a hollow the lower.
+// Work only with existing double-precision samples. Hold the original
+// diagonal on flats, shores and inland water, and never move a vertex.
+function terrainDiagonals(q,pool){
+ const h=q.heights,s=N+1;
+ if(!h||q.l<7)return null;
+ const water=q.g.attributes.aInlandWater.array;
+ let result=null;
+ for(let j=1;j<N-1;j++)for(let i=1;i<N-1;i++){
+  const a=j*s+i,b=a+1,c=a+s,d=c+1;
+  if(Math.min(h[a],h[b],h[c],h[d])<=0)continue;
+  const difference=(h[a]+h[d])-(h[b]+h[c]);
+  if(Math.abs(difference)<.08)continue;
+  if(Math.max(water[a],water[b],water[c],water[d])>.01)continue;
+  const x=h[a-1]+h[b+1]+h[c-1]+h[d+1];
+  const y=h[a-s]+h[b-s]+h[c+s]+h[d+s];
+  const curvature=x+y-2*(h[a]+h[b]+h[c]+h[d]);
+  // When the mixed difference dominates (a saddle), neither direction
+  // reliably predicts a peak. Keep the unbiased checkerboard there.
+  if(Math.abs(curvature)<Math.max(.1,.5*Math.abs(difference)))continue;
+  const cross=difference*curvature>0;
+  if(cross===!!((i+j)&1))continue;
+  if(!result){
+   result=pool?.spares.pop()??new Uint16Array(topology.length);
+   result.set(topology);pool?.ridges.add(q);
+  }
+  const k=(j*N+i)*6;
+  result[k+2]=cross?c:d;result[k+3]=cross?b:a;
+ }
+ return result;
+}
 export function makeTile(raw,ownGeometry){
   const {f,l,i,j,coastalTile,size,ang,heights,geomError,pos,rad,smooth,colors,mask,surfaceMSL,inlandWater,waters,biome,hasLand}=raw;
   const center=new T.Vector3().copy(raw.center),normal=new T.Vector3().copy(raw.normal);
   const g=new T.BufferGeometry();if(ownGeometry)ownGeometry(g);g.setIndex(new T.BufferAttribute(topology,1));
   g.setAttribute('position',new T.BufferAttribute(pos,3));g.setAttribute('aRadial',new T.BufferAttribute(rad,3));
+  g.setAttribute('aCurvature',new T.BufferAttribute(raw.curvature,1,true));
   g.setAttribute('aGroundNormal',new T.BufferAttribute(smooth,3,true));
   g.setAttribute('aColor',new T.BufferAttribute(colors,3,true));g.setAttribute('aShelf',new T.BufferAttribute(mask,1));g.setAttribute('aSurfaceMSL',new T.BufferAttribute(surfaceMSL,1));g.setAttribute('aInlandWater',new T.BufferAttribute(inlandWater,1));
   g.setAttribute('aHabitat',new T.BufferAttribute(biome,3,true));
@@ -224,9 +275,14 @@ export function makeTile(raw,ownGeometry){
   g.userData.openSea=raw.openSea;
   // Zero displacement, away from coastal transition and reef gradients.
   // At level 9 the largest interior chord spans 6.3 km (sag < 0.8 m).
-  g.userData.deepWater=!hasLand&&!heights&&l>=9&&mask.every(v=>v<-.014);
+  // At level 11 and finer the interior chords are below 1.6 km.
+  // Use the same complete rim offshore, retaining full density over
+  // sandbars, reefs, estuary deposits and the coastal transition.
+  g.userData.deepWater=!hasLand&&!heights&&l>=9&&(
+    mask.every(v=>v<-.014)||(l>=11&&mask.every(v=>v<-.0018)&&
+      !waters.some((v,i)=>(i%4>=2)&&v>0)));
   g.computeBoundingSphere();
-  return {f,l,i,j,center,normal,coastalTile,size,ang,g,heights,geomError,mesh:null,children:null,last:0,split:false};
+  return {f,l,i,j,center,normal,coastalTile,size,ang,g,heights,geomError,reliefError:raw.reliefError,mesh:null,children:null,last:0,split:false};
 }
 export function* patchRows(f,l,i,j,cache,cooperate,ownGeometry){
   return makeTile(yield* buildRows(f,l,i,j,cache,cooperate),ownGeometry);
@@ -276,20 +332,29 @@ export function terrainPattern(mask,sea){
 // 17 levels per coordinate plus a guard bit for out-of-face neighbours.
 const pitch=2**18;
 const tileId=q=>((q.f*32+q.l)*pitch+q.j)*pitch+q.i;
-export function selectTerrainEdges(tiles,addresses){
+export function selectTerrainEdges(tiles,addresses,pool=null){
+ // Only the live cut needs expanded indices. Cached parents keep their
+ // original shared index, without taking any space from the split budget.
+ if(pool)for(const q of pool.ridges)if(!tiles.has(q))pool.dropRidge(q);
  addresses.clear();
  for(const q of tiles)addresses.add(tileId(q));
  let indices=0;
  for(const q of tiles){
   const id=tileId(q),g=q.g;
+  if(q.ridgeIndex===undefined)q.ridgeIndex=terrainDiagonals(q,pool);
   const mask=(addresses.has(id-pitch)?0:1)|(addresses.has(id+1)?0:2)|
              (addresses.has(id+pitch)?0:4)|(addresses.has(id-1)?0:8);
   const pattern=terrainPattern(mask,g.userData.deepWater);
-  if(q.surface!==pattern){
-   q.surface=pattern;
+  if((q.surface?.pattern??q.surface)!==pattern){
+   if(q.ridgeIndex){
+    // The cell prefix is immutable. Copy only the skirt section on an
+    // edge transition, retaining the geometry and its upload hooks.
+    q.ridgeIndex.set(pattern.array.subarray(surfaceCount),surfaceCount);
+    q.surface={array:q.ridgeIndex,count:pattern.count,pattern};
+   }else q.surface=pattern;
    if(q.submission)q.submission.source=null;
-   if(g.index.array!==pattern.array){
-    g.index.array=pattern.array;g.index.needsUpdate=true;
+   if(q.ridgeIndex||g.index.array!==pattern.array){
+    g.index.array=q.surface.array;g.index.needsUpdate=true;
    }
    g.setDrawRange(0,pattern.count);
   }
@@ -308,8 +373,18 @@ const clipBits=new Uint8Array(vertexCount),turn=.047;
 export class TerrainSubmissions{
  constructor(capacity=384){
   this.capacity=capacity;this.owners=new Set();this.free=[];
+  this.ridges=new Set();this.spares=[];
  }
- get bytes(){return (this.owners.size+this.free.length)*topology.byteLength;}
+ get bytes(){return (this.owners.size+this.free.length+this.ridges.size+this.spares.length)*topology.byteLength;}
+ dropRidge(q){
+  if(!this.ridges.delete(q))return;
+  this.release(q);
+  if(this.spares.length<64)this.spares.push(q.ridgeIndex);
+  q.ridgeIndex=undefined;q.surface=null;
+  q.g.index.array=topology;q.g.index.needsUpdate=true;
+  q.g.setDrawRange(0,topology.length);
+  if(q.submission)q.submission.source=null;
+ }
  borrow(q){
   if(this.owners.size>=this.capacity)return null;
   this.owners.add(q);return this.free.pop()??new Uint16Array(topology.length);
@@ -331,7 +406,8 @@ export class TerrainSubmissions{
  }
  dispose(){
   for(const q of this.owners)this.release(q);
-  this.free.length=0;
+  for(const q of this.ridges)this.dropRidge(q);
+  this.free.length=this.spares.length=0;
  }
 }
 function trimTerrain(q,eye,planes,pool){
@@ -372,7 +448,9 @@ function trimTerrain(q,eye,planes,pool){
  }
  draw.clipped=clipped;
  const src=base.array;
- let dst=null,k=0;
+ // Compare the surviving prefix when revisiting the same tile. A bank
+ // can invalidate the clipping guard without changing any triangles.
+ let dst=null,k=0,changed=false;
  for(let i=0;i<base.count;i+=3){
   const a=src[i],b=src[i+1],c=src[i+2];
   let outside=clipped&&(clipBits[a]&clipBits[b]&clipBits[c]);
@@ -390,11 +468,18 @@ function trimTerrain(q,eye,planes,pool){
    if(!dst){
     dst=draw.indices??=pool.borrow(q);
     if(!dst)return 0;
-    for(let j=0;j<i;j++)dst[j]=src[j];
+    changed=dst!==g.index.array;
+    for(let j=0;j<i;j++){
+     if(!changed&&dst[j]!==src[j])changed=true;
+     dst[j]=src[j];
+    }
    }
    continue;
   }
-  if(dst){dst[k]=a;dst[k+1]=b;dst[k+2]=c;}
+  if(dst){
+   if(!changed&&(dst[k]!==a||dst[k+1]!==b||dst[k+2]!==c))changed=true;
+   dst[k]=a;dst[k+1]=b;dst[k+2]=c;
+  }
   k+=3;
  }
  // Avoid updating the GPU for negligible savings. Capacity and attribute
@@ -403,9 +488,10 @@ function trimTerrain(q,eye,planes,pool){
   if(draw.indices){pool.release(q);draw.source=base;}
   dst=null;k=base.count;
  }
- if(dst||g.index.array!==src){
+ // A growing draw range may expose an old, never-uploaded suffix.
+ if(dst?(changed||k>g.drawRange.count):g.index.array!==src){
   g.index.array=dst||src;g.index.needsUpdate=true;
-  g.setDrawRange(0,k);
  }
+ if(g.drawRange.count!==k)g.setDrawRange(0,k);
  return (base.count-k)/3;
 }
