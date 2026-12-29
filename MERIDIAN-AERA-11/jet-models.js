@@ -1,3 +1,4 @@
+import {fitFlightPanel} from './flight-deck.js';
 // MERIDIAN · two original procedural jet airframes. Metres. +X starboard, +Y up, -Z nose.
 // No texture assets. Static hardpoints, markings, windows and panels are baked together;
 // only the two airliner fan disks, the demonstrator exhaust and the instruments can move.
@@ -533,9 +534,6 @@ function demoJet(M){
 // camera space, not behind the aeroplane. Glass is omitted so it cannot mask the landscape.
 function deck(M,isAir){
   const b=new Batch(isAir?'Two-seat civil flight deck':'Single-seat sport cockpit'),paint=M.paint;
-  const face=(x,y,w,h,z,c)=>sheet(b,[[x-w/2,y-h/2,z],[x+w/2,y-h/2,z],[x+w/2,y+h/2,z],[x-w/2,y+h/2,z]],M.lamp,c,[0,0,1]);
-  const line=(b,x,y,X,Y,w,z,c)=>{const d=Math.hypot(X-x,Y-y)||1,xx=-(Y-y)/d*w*.5,yy=(X-x)/d*w*.5;
-    sheet(b,[[x+xx,y+yy,z],[X+xx,Y+yy,z],[X-xx,Y-yy,z],[x-xx,y-yy,z]],M.lamp,c,[0,0,1]);};
   const edge=isAir?[[-1.35,-.59],[-.87,-.48],[-.46,-.406],[.47,-.406],[.87,-.46],[1.38,-.60]]:[[-1.15,-.75],[-.62,-.56],[-.33,-.42],[-.22,-.39],[.22,-.39],[.33,-.42],[.62,-.56],[1.15,-.75]];
   for(let k=1;k<edge.length;k++){const [x,y]=edge[k-1],[X,Y]=edge[k];sheet(b,[[x,y,-1.075],[X,Y,-1.075],[X,-.92,-1.045],[x,-.92,-1.045]],paint,isAir?'#313e46':'#354148',[0,0,1]);
     sheet(b,[[x,y,-1.075],[X,Y,-1.075],[X*.9,Y+.077,-1.58],[x*.9,y+.077,-1.58]],paint,isAir?'#2b383b':'#29373c',[0,1,0]);}
@@ -545,13 +543,11 @@ function deck(M,isAir){
     // Off-centre split windscreen of a left-seat cabin, not a bar across the horizon.
     strut(b,[.63,-.44,-1.56],[.33,.97,-1.25],.017,.020,paint,'#637273',6);
   }else{
-    let prev=null;for(let j=0;j<=28;j++){const a=-.58+(PI+1.16)*j/28,pt=[1.02*Math.cos(a),.88*Math.sin(a),-1.36+.15*Math.cos(2*a)];if(prev)strut(b,prev,pt,.026,.026,paint,'#646c68',7);prev=pt}
     for(const s of [-1,1])strut(b,[s*.78,-.51,-1.1],[s*.56,-.52,-.29],.047,.047,paint,'#465252',8);
   }
   // Glareshield rolls in front of the display recesses. The low forward
   // coaming gains depth under oblique light without moving the horizon line.
   for(let k=1;k<edge.length;k++){const [x,y]=edge[k-1],[X,Y]=edge[k];strut(b,[x,y-.009,-1.057],[X,Y-.009,-1.057],.014,.014,paint,isAir?'#455153':'#4c514c',8);}
-  const y=-.487,cx=isAir?-.115:0,z=-1.027;
   if(isAir){
     // Parked wiper arms at the lower *outer* windscreen, never over the
     // horizon. A small recessed autopanel adds scale without extra draw calls.
@@ -559,26 +555,11 @@ function deck(M,isAir){
       strut(b,[s*.97,-.52,-1.33],[s*.755,-.405,-1.47],.013,.008,paint,'#323f42',6);
       strut(b,[s*.850,-.428,-1.47],[s*.628,-.372,-1.49],.009,.009,paint,'#566265',6);
     }
-    box(b,.457,y-.03,-1.052,.214,.135,.038,paint,'#29393c');
-    for(let j=0;j<5;j++){
-      const xx=.379+.038*j;face(xx,y-.004,.023,.007,z,j===4?'#c6a16e':'#809489');
-      face(xx,y-.035,.019,.028,z,'#3d4b4d');
-      line(b,xx-.004,y-.041,xx+.004,y-.027,.005,z+.002,'#a8b6ad');
-    }
   }
-  for(const [x,ww] of isAir?[[cx,.245],[.170,.19],[-.39,.16]]:[[cx,.235],[.236,.12],[-.236,.12]]){
-    box(b,x,y-.028,-1.052,ww+.026,.170,.044,paint,'#1b2d32');face(x,y-.028,ww,.145,z,'#223b42');
-  }
-  // An unobtrusive stand-in for a primary flight display; fixed sky/earth and moving attitude line.
-  face(cx,y+.003,.204,.064,z+.002,'#456c7a');face(cx,y-.059,.204,.058,z+.003,'#7b6145');
-  for(let k=0;k<5;k++){
-    const px=isAir?.143:.220,yy=y-.067+.022*k;face(px,yy,.047+.007*k,.005,z+.004,k<4?'#80b9a9':'#e4ac65');
-    face(isAir?-.395:-.233,yy,.050,.004,z+.004,k%2?'#648e8c':'#9bab95');
-  }
-  line(b,cx-.035,y-.02,cx-.009,y-.02,.004,z+.008,'#ffe3a4');line(b,cx+.009,y-.02,cx+.035,y-.02,.004,z+.008,'#ffe3a4');
-  const g=b.done(),mark=new Batch('Live roll needle');line(mark,-.063,0,.063,0,.0036,0,'#bde0d3');
+  const g=b.done();
   g.userData.panelCover=isAir?[1.21,.85,.223,.232]:[1.04,.85,.257,.50];
-  const needle=mark.done();needle.position.set(cx,y-.029,z+.007);g.add(needle);return {g,needle,rest:needle.position.y};
+  fitFlightPanel(g,isAir?'airliner':'fighter');
+  return {g};
 }
 /** Return a self-contained procedural static/dynamic airframe, not an aircraft loading or physics API. */
 export function buildJetModel(id){
@@ -590,12 +571,11 @@ export function buildJetModel(id){
     if(isAir){if(mode!==1&&step>0){fanAngle=(fanAngle+step*(4+throttle*49))%TAU;p.spin[0].rotation.z=fanAngle;p.spin[1].rotation.z=-fanAngle;}}
     else{elapsed=(elapsed+step)%100;const reheat=clamp(flight.afterburner===true?1:norm(flight.afterburner),0,1);
       p.exhaust.visible=reheat>.035;if(p.exhaust.visible)p.exhaust.scale.z=.38+reheat*(1.25+.070*Math.sin(33*elapsed));}
-    if(mode===1){d.needle.quaternion.setFromAxisAngle(zAxis,-norm(flight.bank)*PI/180);d.needle.position.y=d.rest-clamp(norm(flight.pitchAngle),-16,16)*.0015;}
+    if(mode===1)d.g.userData.syncInstruments(flight);
   };
-  const sync=flight=>update(flight,0,1);d.g.userData.syncInstruments=sync;p.g.userData.variant=id;
+  p.g.userData.variant=id;
   return {plane:p.g,cockpit:d.g,camera:p.camera,airflowAnchors:p.anchors,update};
 }
-const zAxis=new T.Vector3(0,0,1);
 
 // Shared generic recreational cockpit for decorative airframe variants.
 export function buildSportDeck(){return deck(materials(),false)}

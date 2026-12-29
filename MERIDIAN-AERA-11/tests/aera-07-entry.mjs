@@ -6,8 +6,8 @@ const {sim:s,frame,hudRoot,trigger}=await bootEntry({href:'https://example.inval
 const go=n=>{for(let i=0;i<n;i++)frame();assert.equal(s.aera.snapshot().stopped,false);};
 go(3);
 const roster=new Set(hudRoot.querySelectorAll('[data-aircraft]').map(el=>el.dataset.aircraft));
-for(const id of ['business','lz-127','hot-air-balloon','hypersonic-cruiser'])assert.ok(roster.has(id),id);
-assert.equal(roster.size,25);
+for(const id of ['business','lz-127','hot-air-balloon','hypersonic-cruiser','bush','sailplane','aerobat','tug','foil','outrigger','reefpod','bathyscaphe','mantis'])assert.ok(roster.has(id),id);
+assert.equal(roster.size,34);
 const flow=()=>s.effectsDisplay.readAirflow();
 const base=flow().threshold;
 hudRoot.querySelector('[data-flowpick="0.9"]').click();go(3);assert.equal(flow().threshold,base*.9);

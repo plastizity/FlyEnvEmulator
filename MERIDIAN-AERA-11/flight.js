@@ -87,7 +87,7 @@ export class Flight {
     this.throttle=mt>0?clamp(rho*v0*v0*p.wingArea*cd/(2*mt*Math.cos(TRIM)),0,1):0;
     this.enginePower=this.throttle;this.afterburnerLevel=0;this.afterburner=false;
     this.thrustN=mt*this.enginePower;
-    this.rates.set(0,0,0);this.crashed=false;this.grounded=false;this.stalled=false;
+    this.rates.set(0,0,0);this.crashed=false;this.grounded=false;this.stalled=false;this.airbrake=false;this.stickPitch=0;this.stickRoll=0;
     this.assist='off';this._assistRequested='off';this.lastImpact=null;this.time=0;
     this._surface=air?.groundM??0;this._groundNormal.copy(u);this._vt=v0;this._vr=0;
     this.aoa=TRIM*DEG;this.beta=0;
@@ -120,7 +120,9 @@ export class Flight {
     this.airspeed=this.airVelocity.length();this.density=atmosphere(this.altitude)*this._densityFactor;
     this.indicatedSpeed=this.airspeed*Math.sqrt(this.density/RHO); // EAS approximation (not pitot CAS)
     this.mach=this.airspeed/(soundSpeedAt(this.altitude)*this._soundFactor);
-    this.engineRPM=this.profile.shaftW?(this.profile.kind==='piston'?(.18+.82*this.enginePower)*2650:(.68+.32*this.enginePower)*1200):0;
+    // A stopped electric motor allows the folding propeller to stow.
+    this.engineRPM=this.profile.kind==='electric'?2400*Math.sqrt(this.enginePower):
+      this.profile.shaftW?(this.profile.kind==='piston'?(.18+.82*this.enginePower)*2650:(.68+.32*this.enginePower)*1200):0;
     if(this.civilAero){
       // Report the *current* air-relative vector in the current body frame,
       // never confuse pitch above the horizon with angle of attack.
@@ -152,6 +154,14 @@ export class Flight {
     setWind(this._wind,c.wind);
     this._setAir(c.air);
     const mode=c.descend?'descent':c.boost?'ascent':'off';
+    this.airbrake=mode==='off'&&!!c.brake;
+    // Display-only control travel. Do not feed this filtering back into the
+    // airframe response or infer a pilot command from a wind-induced bank.
+    const follow=-Math.expm1(-dt*17);
+    this.stickRoll+=follow*((mode==='off'?clamp(Number(c.roll)||0,-1,1):0)-this.stickRoll);
+    this.stickPitch+=follow*((mode==='off'?clamp(Number(c.pitch)||0,-1,1):0)-this.stickPitch);
+    if(Math.abs(this.stickRoll)<1e-5)this.stickRoll=0;
+    if(Math.abs(this.stickPitch)<1e-5)this.stickPitch=0;
     const maxStep=mode!=='off'?.1:(this.pos.length()-R>85000?.25:1/60);
     const count=Math.max(1,Math.ceil(dt/maxStep)),h=dt/count;
     for(let i=0;i<count&&!this.crashed;i++){

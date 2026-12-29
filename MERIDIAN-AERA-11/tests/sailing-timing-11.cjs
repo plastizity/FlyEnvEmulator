@@ -3,8 +3,11 @@
 // normal application loop including simulation, HDR resolve and HUD update.
 // Both paths synchronise the GPU. Neither measures hardware frame rate.
 const {chromium}=require('playwright'),assert=require('node:assert/strict');
-const [baseline,candidate,width='448',samples='21',test='draws']=process.argv.slice(2);
+const [baseline,candidate,width='448',samples='21',test='draws',roster='yacht,sub']=process.argv.slice(2);
 assert(['draws','frames'].includes(test));
+const vehicles=roster.split(',');
+assert(vehicles.length&&vehicles.every(id=>/^[a-z][a-z0-9-]*$/.test(id)));
+
 if(!baseline||!candidate)throw Error('Pass the previous and current standalone URLs, then optional width and sample count');
 const w=Number(width),h=Math.round(w*9/16),block=Math.ceil(Number(samples)/3);
 assert(w>=240&&block>=3);
@@ -41,7 +44,7 @@ async function prepare(browser,url,errors){
   };
  });
  const u=new URL(url);
- u.search=new URLSearchParams({seed:893,weatherSeed:35,terrainSite:'coast',aircraft:'yacht',
+ u.search=new URLSearchParams({seed:893,weatherSeed:35,terrainSite:'coast',aircraft:vehicles[0],
    sunHour:16.02,renderAudit:1,terraWorker:0,msaa:0});
  await page.goto(u.href,{waitUntil:'domcontentloaded'});
  await page.waitForFunction(()=>window.__flightSim);
@@ -78,7 +81,7 @@ async function prepare(browser,url,errors){
    if(s.aircraftId!==id){s.changeAircraft(id);if(!s.paused)key('KeyP');await advance(2);}
    for(let i=0;i<3&&s.mode!==mode;i++){key('KeyC');await advance(2);}
    if(!s.paused||s.mode!==mode||s.aircraftId!==id)throw Error('Incorrect scene');
-   if(!s.marineDisplay.underwater){
+   if(!s.marineDisplay?.underwater){
     const t=s.terrain,eye=s.origin.clone().add(s.camera.position),up=eye.clone().normalize();
     const angle=Math.acos(Math.min(1,6371000/eye.length()))+.056,scan=()=>t._scan(eye,up,angle);
     for(let i=0;i<1600;i++){
@@ -102,7 +105,7 @@ async function prepare(browser,url,errors){
  try{
   const errors=[],pages=[];
   for(const url of [baseline,candidate])pages.push(await prepare(browser,url,errors));
-  for(const id of ['yacht','sub'])for(const mode of [0,1]){
+  for(const id of vehicles)for(const mode of [0,1]){
    const pair=[];
    for(const p of pages){
     await p.bringToFront();
@@ -120,6 +123,7 @@ async function prepare(browser,url,errors){
     const sorted=item.ms.slice().sort((a,b)=>a-b);
     const at=q=>+sorted[Math.floor(sorted.length*q)].toFixed(2);
     item.quartiles=[at(.25),at(.5),at(.75)];
+    item.p95=at(.95);
    }
    assert.deepEqual(errors,[]);
    console.log(JSON.stringify({test,baseline:pair[0],candidate:pair[1]}));

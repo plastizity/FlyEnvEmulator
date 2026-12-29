@@ -1,8 +1,9 @@
 // Small reef shoals swim in a local tangent frame, just like the colonies.
 // Placement and slope use the bed already sampled for this patch. Motion
-// uses the shared marine clock, with one indexed draw and no frame uploads.
+// uses the shared marine clock. Upload only when the visible set changes.
 import * as T from './vendor/three.module.min.js';
-import {waterLightGLSL} from './water-optics.js';
+import {localWaterDepth,waterLightGLSL} from './water-optics.js';
+import {ViewFrustum} from './view-frustum.js';
 import {R} from './terrain.js';
 
 const tau=2*Math.PI;
@@ -66,10 +67,15 @@ const swimVS=`
 #include <logdepthbuf_pars_vertex>
 attribute float fin;
 attribute vec4 shoal,course,formation,appearance;
-uniform vec3 uObserver,uLamp,uAim;
-uniform float uTime;
+uniform vec3 uObserver,uVessel;
+uniform vec4 uBodyAxis;
+uniform float uTime,uBodyRadius;
 varying vec3 vP,vN,vLocal;
 varying vec3 vPattern;
+vec3 fromHull(vec3 p){
+ vec3 v=p-uVessel;
+ return v-uBodyAxis.xyz*clamp(dot(v,uBodyAxis.xyz),-uBodyAxis.w,uBodyAxis.w);
+}
 void main(){
  // Cull entire distant schools first. Include the full swept radius,
  // formation width, and dodge in the guard band around the fade.
@@ -88,9 +94,9 @@ void main(){
  vec2 offset=yaw*(radius*cs);
  vec2 travel=yaw*(radius*vec2(-cs.y,cs.x))*speed;
  vec3 centre=shoal.xyz+vec3(offset.x,dot(course.xy,offset)+formation.z+.122*sin(pulse*.76),offset.y);
- // The lamp is attached to the bow in the same local frame. Turn and
- // scatter sideways as the hull approaches, staying above the fitted bed.
- vec3 away=centre-(uLamp-1.72*uAim);
+ // Dodge sideways from the nearest point on the hull axis. Aiming the
+ // lamps downwards must not shift this envelope off the afterbody.
+ vec3 away=fromHull(centre);
  float dodge=1.-smoothstep(2.6,6.1,length(away));
  vec2 steer=away.xz*inversesqrt(.04+dot(away.xz,away.xz))*dodge;
  centre+=1.46*vec3(steer.x,dot(course.xy,steer),steer.y);
@@ -99,7 +105,7 @@ void main(){
  travel+=.51*(steer-heading*dot(heading,steer));
  float d=length(centre-uObserver);
  float visible=(1.-smoothstep(17.,21.5,d))*smoothstep(1.25,2.35,d)
-               *smoothstep(3.,3.72,length(centre-uLamp+1.72*uAim));
+               *smoothstep(uBodyRadius,uBodyRadius+.72,length(fromHull(centre)));
  if(visible<=0.){
   gl_Position=vec4(2.,2.,2.,1.);
   return;
@@ -163,14 +169,15 @@ void main(){
  paint=mix(paint,vec3(.007,.014,.021),(1.-smoothstep(.02-aa,.022+aa,r))*detail);
  paint+=.67*detail*(1.-smoothstep(.003,.01+aa,length(eye-vec2(.006,.007))));
  if(vPattern.x>.5)paint=mix(amber,back,.28*step(1.5,vPattern.x)+.42*deep);
- vec3 view=normalize(uObserver-vP);
+ vec3 sight=uObserver-vP;float d=max(.001,length(sight));
+ vec3 view=sight/d;
  float sheen=pow(max(0.,dot(n,normalize(view+uRefract))),16.);
  paint+=vec3(.28,.38,.41)*sheen;
  vec3 color=waterLighting(vP,vP.xz+uPatch,n,paint,1.09);
  gl_FragColor=vec4(color,1.);
  #include <tonemapping_fragment>
  #include <colorspace_fragment>
- gl_FragColor.rgb=waterTransmission(gl_FragColor.rgb,vP,length(uObserver-vP));
+ gl_FragColor.rgb=waterTransmission(gl_FragColor.rgb,-view,d);
 }`;
 
 // One shoal per six-cell square. Rebuild the same four by four squares
@@ -180,8 +187,10 @@ const lanes=[[.49,0,.04],[.18,.62,.28],[.11,-.54,-.03],[-.16,.11,-.412],
              [-.36,.57,.014],[-.443,-.51,.29]];
 const stride=16,capacity=16*lanes.length;
 export class ShoalDisplay{
- constructor(parent,uniforms,step){
+ constructor(parent,uniforms,step,nativeDepth=false){
   this.parent=parent;this.uniforms=uniforms;this.step=step;
+  this.nativeDepth=nativeDepth;
+  this.frame=new ViewFrustum();
   this.mesh=null;this.count=0;
  }
  init(){
@@ -193,6 +202,11 @@ export class ShoalDisplay{
   const m=new T.ShaderMaterial({uniforms:this.uniforms,vertexShader:swimVS,fragmentShader:swimFS,side:T.DoubleSide});
   const mesh=this.mesh=new T.Mesh(g,m);
   mesh.name=m.name='Reef / shoals';mesh.frustumCulled=false;
+  // A dive can start on sand and enter the first inhabited patch much
+  // later, after the other submerged materials switched depth convention.
+  if(this.nativeDepth)localWaterDepth(mesh);
+  this.rows=new Float32Array(data.array.length);
+  this.sweep=new Float32Array(capacity);
   this.parent.add(mesh);
  }
  rebuild(geometry,gx,gz,seed,low){
@@ -232,24 +246,56 @@ export class ShoalDisplay{
    for(let i=0;i<count;i++){
     const [lag,lane,rise]=lanes[i],key=hash+31+7*i;
     const size=(deep?.35:.33)+.18*random(key);
-    this.buffer.array.set([X,Y,Z,phase,dx,dz,Math.cos(yaw),Math.sin(yaw),
+    this.rows.set([X,Y,Z,phase,dx,dz,Math.cos(yaw),Math.sin(yaw),
      lag+.056*random(key+1),lane+.097*random(key+2),rise+.12*random(key+3),size,
-     deep,random(key+4),tau*random(key+5),speed],stride*this.count++);
+     deep,random(key+4),tau*random(key+5),speed],stride*this.count);
+    // Bound the complete orbit, lane width, breathing and bow dodge.
+    // The animal follows a tilted plane even while evading the lights.
+    const horizontal=3.06+this.rows[stride*this.count+9]+.069+1.46;
+    this.sweep[this.count++]=Math.hypot(horizontal,horizontal*Math.hypot(dx,dz)+.122)+.005;
    }
   }
   if(this.mesh){
    this.mesh.geometry.instanceCount=this.count;
    this.mesh.visible=this.count>0;
    if(this.count){
+    this.buffer.array.set(this.rows.subarray(0,stride*this.count));
     this.buffer.clearUpdateRanges();this.buffer.addUpdateRange(0,stride*this.count);
     this.buffer.needsUpdate=true;
    }
   }
   return this.count;
  }
+ show(view,orientation){
+  if(!this.count)return 0;
+  const g=this.mesh.geometry,eye=this.uniforms.uObserver?.value;
+  const planes=eye&&this.frame.set(view,orientation)?this.frame.planes:null;
+  const src=this.rows,dst=this.buffer.array;
+  let drawn=0,changed=false;
+  fish:for(let i=0;i<this.count;i++){
+   const k=i*stride;
+   if(planes){
+    const x=src[k]-eye.x,y=src[k+1]+src[k+10]-eye.y,z=src[k+2]-eye.z;
+    const sweep=this.sweep[i];
+    if(x*x+y*y+z*z>(21.5+sweep)**2)continue;
+    // Include the extended tail, fins and roll after the centre fade.
+    const guard=sweep+.82*src[k+11];
+    for(const p of planes)if(x*p.x+y*p.y+z*p.z< -guard)continue fish;
+   }
+   const j=stride*drawn++;
+   for(let t=0;t<stride;t++)if(dst[j+t]!==src[k+t]){
+    dst[j+t]=src[k+t];changed=true;
+   }
+  }
+  if(drawn&&(changed||drawn>g.instanceCount)){
+   this.buffer.clearUpdateRanges();this.buffer.addUpdateRange(0,stride*drawn);this.buffer.needsUpdate=true;
+  }
+  this.mesh.visible=drawn>0;g.instanceCount=drawn;
+  return drawn;
+ }
  dispose(){
   if(!this.mesh)return;
   this.mesh.removeFromParent();this.mesh.geometry.dispose();this.mesh.material.dispose();
-  this.mesh=this.buffer=null;this.count=0;
+  this.mesh=this.buffer=this.rows=this.sweep=null;this.count=0;
  }
 }

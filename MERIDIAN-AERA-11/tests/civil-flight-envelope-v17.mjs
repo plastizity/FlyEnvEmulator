@@ -5,7 +5,8 @@ import {Flight,FLIGHT_RADIUS as R} from '../flight.js';
 import {PROFILES,KNOT,availableThrust,densityAt,soundSpeedAt,dragCoefficient,liftCoefficient} from '../profiles.js';
 import {Vector3,Quaternion} from '../vendor/three.module.min.js';
 const up=new Vector3(1,0,0),bodyX=new Vector3(1,0,0),flat=()=>0,MU=3.986004418e14;
-const anchors={trainer:[4200,7000],turboprop:[6000,9500],business:[11000,15300],airliner:[10800,14500],concorde:[16700,20200]};
+const anchors={trainer:[4200,7000],turboprop:[6000,9500],business:[11000,15300],airliner:[10800,14500],concorde:[16700,20200],
+ bush:[2800,9500],sailplane:[7000,18000],aerobat:[4500,14000]};
 const near=(v,w,e,n)=>assert.ok(Math.abs(v-w)<e,n+': '+v+' vs '+w);
 const run=(f,sec,c,dt=.25)=>{for(let n=0;n<Math.ceil(sec/dt);n++)f.step(Math.min(dt,sec-n*dt),c,flat);return f;};
 const round=(x,d=2)=>+x.toFixed(d);

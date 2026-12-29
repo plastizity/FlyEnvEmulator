@@ -1,3 +1,4 @@
+import {fitFlightPanel} from './flight-deck.js';
 // MERIDIAN V14 | B-2 exterior study and retained B-21 game asset.
 import * as T from './vendor/three.module.min.js';
 const pi=Math.PI,tau=2*pi,clamp=(x,a,b)=>Math.max(a,Math.min(b,x)),mix=(a,b,t)=>a+(b-a)*t;
@@ -262,10 +263,7 @@ function lunette(){
  return plane;
 }
 function deck(){
- const h=sculpt('Nocturne / recreational panorama deck'),metal=new T.MeshStandardMaterial({name:'Recreational dash',roughness:.71,metalness:.04,vertexColors:true,side:T.DoubleSide}),
-  lcd=new T.MeshBasicMaterial({name:'Civil instrument screen',vertexColors:true,side:T.DoubleSide});
- const face=(x,y,w,k,z,m,c)=>h.quad(m,[x-w/2,y-k/2,z],[x+w/2,y-k/2,z],[x+w/2,y+k/2,z],[x-w/2,y+k/2,z],c);
- const bar=(x1,y1,x2,y2,w,col,z=-.993)=>{const dx=x2-x1,dy=y2-y1,L=Math.hypot(dx,dy)||1,nx=-dy*w/(2*L),ny=dx*w/(2*L);h.quad(lcd,[x1+nx,y1+ny,z],[x2+nx,y2+ny,z],[x2-nx,y2-ny,z],[x1-nx,y1-ny,z],col);};
+ const h=sculpt('Nocturne / recreational panorama deck'),metal=new T.MeshStandardMaterial({name:'Recreational dash',roughness:.71,metalness:.04,vertexColors:true,side:T.DoubleSide});
  const pts=[[-1.26,-.57,-1.16],[-.81,-.412,-1.078],[-.37,-.348,-1.039],[.40,-.348,-1.039],[.85,-.421,-1.078],[1.26,-.57,-1.16]];
  for(let j=1;j<pts.length;j++){const p=pts[j-1],q=pts[j];h.quad(metal,p,q,[q[0]*.94,q[1]+.015,q[2]-.58],[p[0]*.94,p[1]+.015,p[2]-.58],'#394247');h.quad(metal,p,q,[q[0],-.89,q[2]],[p[0],-.89,p[2]],'#293338');}
  for(const s of [-1,1])h.quad(metal,[s*1.065,-.57,-1.185],[s*1.12,-.57,-1.185],[s*.735,.79,-1.54],[s*.708,.79,-1.54],'#535e61');
@@ -274,39 +272,17 @@ function deck(){
  const lipY=x=>-.351-.22*Math.pow(Math.abs(x)/1.24,2.2),lipZ=x=>-1.04-.13*(x/1.24)**2;
  h.patch(metal,49,12,(u,v)=>{const x=mix(-1.235,1.235,u),a=mix(-1.15,2.95,v);return [x,lipY(x)+.033*Math.sin(a),lipZ(x)+.036*Math.cos(a)];},(u,v)=>v<.16?'#2b3537':v>.77?'#3f4848':'#4d5553',true);
  for(const side of [-1,1])h.patch(metal,12,3,(u,v)=>{const x=side*mix(.59,1.14,u);return [x,lipY(x)-.025-.14*v,lipZ(x)-.009+.008*v];},'#293235',side<0);
- const my=-.477;
- for(const x of [-.245,.067,.355]){
-  face(x,my,.276,.185,-1.020,metal,'#1e282d');face(x,my+.002,.261,.172,-1.016,metal,'#616964');face(x,my,.250,.159,-1.013,metal,'#303c40');face(x,my,.238,.147,-1.008,lcd,'#1a2e36');
- }
- face(-.245,my+.035,.223,.071,-1.005,lcd,'#477286');face(-.245,my-.034,.223,.067,-1.005,lcd,'#806a52');
- for(let j=-2;j<=2;j++)bar(-.27,my+j*.021,-.22,my+j*.021,.002,'#d0d8c7');
- bar(-.29,my,-.254,my,.0036,'#eac78e');bar(-.237,my,-.202,my,.0036,'#eac78e');
- for(let n=0;n<3;n++){const r=.027+n*.023;for(let j=0;j<16;j++){const aa=(18+j*9)*pi/180,bb=aa+pi*.05;bar(.067+r*Math.cos(aa),my-.03+r*Math.sin(aa),.067+r*Math.cos(bb),my-.03+r*Math.sin(bb),.0016,'#74a297');}}
- bar(.039,my-.049,.068,my-.003,.0026,'#97c6ab');bar(.068,my-.003,.12,my+.036,.0026,'#97c6ab');
- for(let j=0;j<7;j++){const x=.333+j*.014;bar(x,my-.038,x,my-.017+j*.006,.006,'#81b4a4');}
- const g=h.finish();
- const pointer=new T.Mesh(new T.BufferGeometry().setAttribute('position',new T.Float32BufferAttribute([-.002,-.004,0,.002,-.004,0,0,.039,0],3)),new T.MeshBasicMaterial({name:'Display throttle needle',color:'#edc58d',side:T.DoubleSide}));
- pointer.name='Civil throttle indicator';pointer.position.set(.287,my-.005,-.986);g.add(pointer);
- g.userData.syncInstruments=f=>pointer.rotation.z=2.25-4.5*clamp(Number(f?.throttle)||0,0,1);
- return g;
+ return fitFlightPanel(h.finish(),'b2');
 }
 
 // A second, independently laid out salon keeps Lunette's first-person view
 // as identifiable as the outer sculpture. Generic decorative travel gauges.
 function pearlSalon(){
  const h=sculpt('Lunette / panoramic porcelain salon'),paint=standard('Lunette cream cockpit trim',.72,.04);
- const lit=new T.MeshBasicMaterial({name:'Lunette travel display',side:T.DoubleSide,vertexColors:true});
  const y=x=>-.407-.18*Math.abs(x/1.24)**2.1,z=x=>-1.10-.15*(x/1.24)**2;
  h.patch(paint,55,11,(u,v)=>{const x=mix(-1.25,1.25,u),a=mix(-1.4,3.13,v);return [x,y(x)+.04*Math.sin(a),z(x)+.043*Math.cos(a)];},'#7d827b',true);
  h.patch(paint,48,5,(u,v)=>{const x=mix(-1.25,1.25,u);return [x,y(x)-.02-.46*v,z(x)-.012+.04*v];},'#384143',true);
- for(const x of [-.32,0,.32]){
-   h.patch(paint,36,4,(u,v)=>{const a=mix(.005,tau-.005,u),r=mix(.093,.11,v);return [x+r*Math.cos(a),-.567+r*Math.sin(a),-1.05];},'#aaa596',true);
-   for(let j=0;j<12;j++){const a=mix(.3,2.85,j/11),cx=x+.075*Math.cos(a),cy=-.567+.075*Math.sin(a);
-    h.quad(lit,[cx-.002,cy-.004,-1.041],[cx+.002,cy-.004,-1.041],[cx+.002,cy+.004,-1.041],[cx-.002,cy+.004,-1.041],'#c3c4ad');}
- }
- const g=h.finish(),ng=new T.BufferGeometry().setAttribute('position',new T.Float32BufferAttribute([-.003,0,0,.003,0,0,0,.069,0],3)),
- needle=new T.Mesh(ng,new T.MeshBasicMaterial({name:'Lunette travel dial',side:T.DoubleSide,color:0xd4ae7e}));needle.position.set(0,-.567,-1.021);g.add(needle);
- g.userData.syncInstruments=f=>needle.rotation.z=2.1-4.2*clamp(Number(f?.throttle)||0,0,1);return g;
+ return fitFlightPanel(h.finish(),'b21');
 }
 export function buildFlyingWing(id='b2'){
  if(id!=='b2'&&id!=='b21')throw new RangeError('Unknown exhibition piece: '+id);

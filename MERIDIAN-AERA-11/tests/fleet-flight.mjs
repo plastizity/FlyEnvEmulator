@@ -23,7 +23,7 @@ function levelState(p,h,v,ab=0){
 // Nothing here imposes a target speed on Flight.step: the predicted level
 // equilibrium is checked against a separate, actual, 120-second trajectory.
 const t0=performance.now();
-assert.deepEqual(Object.keys(PROFILES).filter(id=>!PROFILES[id].skinOnly),[...ids,'concorde']); // V17 civil supersonic: dedicated trajectory coverage in civil-flight-envelope-v17.mjs
+assert.deepEqual(Object.keys(PROFILES).filter(id=>!PROFILES[id].skinOnly),[...ids,'concorde','bush','sailplane','aerobat']); // Further civil trajectories in civil-flight-envelope-v17.mjs
 for(const p of Object.values(PROFILES).filter(p=>p.skinOnly)){const base=PROFILES[p.baseProfile];for(const k of ['mass','wingArea','staticN','cruiseKts','pitchRate','rollRate','yawRate','cd0','clAlpha','abFactor'])assert.equal(p[k],base[k]);}assert.equal(new Flight().profile.id,'business');
 assert.throws(()=>new Flight('unknown'),RangeError);
 for(const id of ids){

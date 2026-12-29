@@ -1,9 +1,9 @@
-// Clip the existing row-major seabed grid. The normals, reef and fish still
-// use every sample in the patch, independent of the current camera.
+// Clip either row-major grid from below the waves. The normals, reef and
+// fish still use every seabed sample, independent of the current camera.
 import {Box3,DynamicDrawUsage,Vector3} from './vendor/three.module.min.js';
 import {ViewFrustum} from './view-frustum.js';
 
-const tileSize=6,travel=1.5,turn=.045;
+const tileSize=3,travel=1.5,turn=.045;
 export class BedVisibility{
  constructor(geometry){
   this.geometry=geometry;
@@ -25,12 +25,15 @@ export class BedVisibility{
      box:new Box3(),centre:new Vector3(),visible:true});
    }
   }
-  const v=new Vector3();
   for(const t of this.tiles){
-   t.box.makeEmpty();
+   // Both grids increase monotonically in X and Z. Only the heights
+   // can have extrema inside a tile.
+   const a=t.z*n+t.x,b=t.endZ*n+t.endX;
+   let lo=p.getY(a),hi=lo;
    for(let z=t.z;z<=t.endZ;z++)for(let x=t.x;x<=t.endX;x++){
-    t.box.expandByPoint(v.fromBufferAttribute(p,z*n+x));
+    const y=p.getY(z*n+x);lo=Math.min(lo,y);hi=Math.max(hi,y);
    }
+   t.box.min.set(p.getX(a),lo,p.getZ(a));t.box.max.set(p.getX(b),hi,p.getZ(b));
    t.box.getCenter(t.centre);
    t.radius=t.centre.distanceTo(t.box.max);
   }
@@ -49,18 +52,21 @@ export class BedVisibility{
   }
   return this.drawn;
  }
- show(view,orientation,eye){
+ show(view,orientation,eye,displacement=0){
   if(!this.full||!eye||!this.frame.set(view,orientation))return this.restore();
   const planes=this.frame.planes;
-  if(this.fresh&&this.eye.distanceToSquared(eye)<travel**2&&
+  if(this.fresh&&displacement<=this.bound&&this.eye.distanceToSquared(eye)<travel**2&&
     planes.every((p,i)=>p.distanceToSquared(this.planes[i])<turn**2))return this.drawn;
+  // The wave ceiling moves along local Y. Quantize the sum of its
+  // amplitudes upwards so small changes need no new index upload.
+  this.bound=Math.ceil(displacement*2)/2;
   this.fresh=true;this.eye.copy(eye);
   for(let i=0;i<4;i++)this.planes[i].copy(planes[i]);
   let changed=false;
   for(const t of this.tiles){
    // A unit plane normal can move by 'turn' before the next test. Bound
    // its dot-product error at every point, including the farthest corner.
-   const guard=travel+turn*(eye.distanceTo(t.centre)+t.radius)+.01;
+   const guard=travel+turn*(eye.distanceTo(t.centre)+t.radius)+this.bound+.01;
    const visible=this.frame.intersects(t.box,-eye.x,-eye.y,-eye.z,guard);
    if(t.visible!==visible){t.visible=visible;changed=true;}
   }

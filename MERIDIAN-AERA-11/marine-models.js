@@ -3,6 +3,9 @@
    Only the active model is built. Opaque batched components and one ordinary
    alpha surface for the civil observation dome; no asset or texture fetch. */
 import * as T from './vendor/three.module.min.js';
+import {COASTAL_STYLES,buildCoastalVessel,coastalWindows,coastalControls} from './coastal-vessels.js';
+import {UNDERWATER_PROFILES} from './dive-profiles.js';
+import {buildUnderwaterModel,augmentSubHelm} from './dive-craft.js';
 const PI=Math.PI,TAU=2*PI, V=a=>new T.Vector3(...a),UP=new T.Vector3(0,1,0),I=new T.Quaternion(),O=[0,0,0],ONE=[1,1,1];
 const cream='#e8e2d1',ivory='#eceae2',teak='#9c7759',plank='#ad8d6d',steel='#b2b9b7',ink='#28343a',glass='#3e5057',orange='#c76e48',deep='#23333b';
 const lim=(a,l,h)=>Math.max(l,Math.min(a,h)),lerp=(a,b,f)=>a+(b-a)*f;
@@ -16,7 +19,53 @@ function cleanBatch(b){const {p,n,c}=b,src=b.i,used=new Uint8Array(p.length/3),i
   const X=uy*vz-uz*vy,Y=uz*vx-ux*vz,Z=ux*vy-uy*vx;if(X===0&&Y===0&&Z===0)continue;indices.push(a,d,e);used[a]=used[d]=used[e]=1;
   for(const j2 of [j,k,l])if(n[j2]===0&&n[j2+1]===0&&n[j2+2]===0){const h=Math.hypot(X,Y,Z);n[j2]=X/h;n[j2+1]=Y/h;n[j2+2]=Z/h;}}
  const map=new Uint32Array(used.length);let k=0;for(let i=0;i<used.length;i++)if(used[i]){map[i]=k;for(const a of [p,n,c])for(let j=0;j<3;j++)a[3*k+j]=a[3*i+j];k++;}
- p.length=n.length=c.length=k*3;for(let i=0;i<indices.length;i++)indices[i]=map[indices[i]];b.i=indices;}
+ p.length=n.length=c.length=k*3;for(let i=0;i<indices.length;i++)indices[i]=map[indices[i]];b.i=indices;
+ // Preserve just the moving spans after cleaning welded seams and caps.
+ if(b.controls)for(const span of b.controls){
+  let {start,end}=span;
+  while(start<end&&!used[start])start++;
+  while(end>start&&!used[end-1])end--;
+  span.offset=3*map[start];span.size=3*(map[end-1]-map[start]+1);
+ }
+}
+
+// Wheel axes use XY, throttles YZ and the tiller ZX. Work from the
+// rest pose each time, so the controls do not accumulate rotation error.
+// All static geometry remains in the same buffers and material batches.
+function mechanicalControls(groups){
+ for(const group of groups){
+  const {position,normal}=group;
+  position.setUsage(T.DynamicDrawUsage);normal.setUsage(T.DynamicDrawUsage);
+  for(const span of group.controls){
+   const {offset,size}=span;
+   span.pos=position.array.slice(offset,offset+size);
+   span.norm=normal.array.slice(offset,offset+size);
+  }
+ }
+ let lastTurn=0,lastPower=0;
+ return state=>{
+  const yaw=state?.rates?.y/state?.profile?.turn,lever=state?.throttle??state?.enginePower;
+  const turn=Number.isFinite(yaw)?Math.round(lim(yaw,-1,1)*512)/512:0;
+  const power=Number.isFinite(lever)?.84-Math.round(lim(lever,0,1)*256)/256:0;
+  if(turn===lastTurn&&power===lastPower)return;
+  for(const {position,normal,controls} of groups){
+   let dirty=false;
+   for(const {axis,u,v,gain,offset,size,pos,norm} of controls){
+    if(axis===1?power===lastPower:turn===lastTurn)continue;
+    if(!dirty){position.clearUpdateRanges();normal.clearUpdateRanges();dirty=true;}
+    const angle=(axis===1?power:turn)*gain,c=Math.cos(angle),s=Math.sin(angle),next=(axis+1)%3;
+    for(let i=0;i<size;i+=3){
+     const a=i+axis,b=i+next,x=pos[a]-u,y=pos[b]-v;
+     position.array[offset+a]=u+x*c-y*s;position.array[offset+b]=v+x*s+y*c;
+     normal.array[offset+a]=norm[a]*c-norm[b]*s;normal.array[offset+b]=norm[a]*s+norm[b]*c;
+    }
+    position.addUpdateRange(offset,size);normal.addUpdateRange(offset,size);
+   }
+   if(dirty){position.needsUpdate=true;normal.needsUpdate=true;}
+  }
+  lastTurn=turn;lastPower=power;
+ };
+}
 function painter(){
  const mats={h:new T.MeshStandardMaterial({name:'Marine enamel • timber and fabric',vertexColors:true,roughness:.51,metalness:.035,side:T.DoubleSide}),g:new T.MeshStandardMaterial({name:'Ocean-tinted glazing',vertexColors:true,roughness:.21,metalness:.09,side:T.DoubleSide}),m:new T.MeshStandardMaterial({name:'Brushed marine fittings',vertexColors:true,roughness:.29,metalness:.38,side:T.DoubleSide}),l:new T.MeshBasicMaterial({name:'Instrument and navigation lenses',vertexColors:true,side:T.DoubleSide})};
  const bins={},M=new T.Matrix4(),v=new T.Vector3(),s=new T.Vector3(),color=new T.Color();
@@ -32,8 +81,30 @@ function painter(){
  const rod=(c,a,b,r,l='m',n=8,rad2=r)=>{const x=V(a),d=V(b).sub(x),len=d.length();if(len<1e-7)return;const q=new T.Quaternion().setFromUnitVectors(UP,d.clone().divideScalar(len));add(l,c,new T.CylinderGeometry(rad2,r,len,n),x.addScaledVector(d,.5).toArray(),ONE,q);};
  const line=(c,points,r,l='m',n=8)=>{for(let j=1;j<points.length;j++)rod(c,points[j-1],points[j],r,l,n);};
  const tor=(c,p,r,thick,rot=I,l='m',n=32)=>add(l,c,new T.TorusGeometry(r,thick,7,n),p,ONE,rot);
- const end=name=>{const g=new T.Group();g.name=name;for(const [key,b] of Object.entries(bins)){cleanBatch(b);let f=new T.BufferGeometry();for(const [n,a] of [['position',b.p],['normal',b.n],['color',b.c]])f.setAttribute(n,new T.Float32BufferAttribute(a,3));f.setIndex(b.i);f.computeBoundingSphere();const m=new T.Mesh(f,mats[key]);m.name=mats[key].name;g.add(m);}for(const k in mats)if(!bins[k])mats[k].dispose();return g;};
- return {add,box,ell,quad,rod,line,tor,end};
+ const hinge=(kind,u,v,gain,build)=>{
+  const axis={wheel:0,lever:1,tiller:2}[kind],at={};
+  for(const k in bins)at[k]=bins[k].p.length/3;
+  build();
+  for(const k in bins){
+   const b=bins[k],start=at[k]??0,end=b.p.length/3;
+   if(end>start)(b.controls??=[]).push({start,end,axis,u,v,gain});
+  }
+ };
+ const end=name=>{
+  const g=new T.Group(),groups=[];g.name=name;
+  for(const [key,b] of Object.entries(bins)){
+   cleanBatch(b);
+   const f=new T.BufferGeometry();
+   for(const [n,a] of [['position',b.p],['normal',b.n],['color',b.c]])f.setAttribute(n,new T.Float32BufferAttribute(a,3));
+   if(b.controls)groups.push({position:f.attributes.position,normal:f.attributes.normal,controls:b.controls});
+   f.setIndex(b.i);f.computeBoundingSphere();
+   const m=new T.Mesh(f,mats[key]);m.name=mats[key].name;g.add(m);
+  }
+  for(const k in mats)if(!bins[k])mats[k].dispose();
+  if(groups.length)g.userData.syncControls=mechanicalControls(groups);
+  return g;
+ };
+ return {add,box,ell,quad,rod,line,tor,hinge,end};
 }
 // Station: distance longitudinally, sheer halfwidth, sheer height, keel height.
 // Keel progressively rises toward the stem. Separate chine strakes catch light.
@@ -84,9 +155,23 @@ function gtPoint(r,t,side,pad=0){
  const shoulder=bandWidth(t,gtT,gtW)-.27*entry**1.9*(Math.sin(PI*t)**1.05)*ramp(.01,.28,t)+.022*tail*Math.sin(PI*t);
  const z=r[0]+.83*entry**2.6*(1-t)-.21*tail*(1-t);
  return [side*(r[1]*shoulder+pad),lerp(r[3],r[2],t),z];}
-function stitchShell(p,rows,contour){const vs=[],colors=[],ix=[],N=rows.length;let n=0;
+function stitchShell(p,rows,contour,mirrorCaps=false){const vs=[],colors=[],ix=[],N=rows.length;let n=0;
  for(let j=0;j<N;j++){const coords=contour(rows[j]);n=coords.length;for(let k=0;k<n;k++){const a=j*n+k,b=j*n+(k+1)%n;vs.push(...coords[k][0]);colors.push(coords[k][1]);if(j+1<N)ix.push(a,b,a+n,a+n,b,b+n);}}
- for(const [j,front] of [[0,true],[N-1,false]]){let x=0,y=0,z=0;for(let k=0;k<n;k++){const k3=(j*n+k)*3;x+=vs[k3];y+=vs[k3+1];z+=vs[k3+2];}const c=vs.length/3;vs.push(x/n,y/n,z/n);colors.push(colors[j*n+1]);for(let k=0;k<n;k++){const a=j*n+k,b=j*n+(k+1)%n;if(front)ix.push(c,b,a);else ix.push(c,a,b);}}
+ for(const [j,front] of [[0,true],[N-1,false]]){
+  if(mirrorCaps){
+   // Opposing port and starboard strakes meet across the transom.
+   // The conventional centre fan would pull every stripe into a star.
+   const base=j*n,last=base+n-1;
+   const triangle=(a,b,c)=>front?ix.push(a,c,b):ix.push(a,b,c);
+   triangle(last,base,last-1);
+   for(let a=base,d=last-1;a<d;a++,d--){
+    const b=a+1,c=d-1;
+    if(b!==c)triangle(a,b,c);
+    triangle(a,c,d);
+   }
+   continue;
+  }
+  let x=0,y=0,z=0;for(let k=0;k<n;k++){const k3=(j*n+k)*3;x+=vs[k3];y+=vs[k3+1];z+=vs[k3+2];}const c=vs.length/3;vs.push(x/n,y/n,z/n);colors.push(colors[j*n+1]);for(let k=0;k<n;k++){const a=j*n+k,b=j*n+(k+1)%n;if(front)ix.push(c,b,a);else ix.push(c,a,b);}}
  p.add('h',colors,meshGeo(vs,ix));}
 // Keep an open walk-through between the two consoles. The inlay and the
 // closed hull use the same rim at every station.
@@ -737,6 +822,7 @@ function subPropulsors(plane){
 // Eye-space trim for the four other surface hulls. Z limits fall on
 // complete source rings in earthrace.js, lun.js and faceted-ships.js.
 const bridgeStyle={
+ ...COASTAL_STYLES,
  earthrace:{name:'Earthrace • wraparound helm',top:-.344,sill:-1.41,
   panel:'#273640',pad:'#35424a',edge:'#9cb1b9',light:'#74d6ee',
   speedX:0,courseX:.194,powerX:-.191,maxSpeed:24.7,
@@ -750,7 +836,7 @@ const bridgeStyle={
   deckZ:-18,deckY:4.15,drop:0},
  lun:{name:'Lun • flight deck',top:-.345,sill:-1.32,
   panel:'#397678',pad:'#2e454b',edge:'#91b0aa',light:'#ffca85',
-  speedX:-.143,courseX:.052,powerX:.244,maxSpeed:50.42,
+  speedX:-.143,courseX:.052,powerX:.244,maxSpeed:50.42,screen:'#352c24',
   deckZ:-18.61,deckY:1.42,drop:.34}
 };
 function bridgeForedeck(p,id,style,plane,mount,strip){
@@ -769,21 +855,27 @@ function bridgeForedeck(p,id,style,plane,mount,strip){
   const {position:v,normal:n,color:c}=part.geometry.attributes;
   const remap=new Uint32Array(v.count),idx=part.geometry.index.array;
   const pts=[],normals=[],colors=[],ix=[];
+  // Keep faces crossing the sill, including long fenders whose two
+  // ends can lie on opposite sides. Only discard wholly hidden faces.
+  const behind=style.coast?new Uint8Array(v.count):null;
   for(let i=0;i<v.count;i++){
    const z=v.getZ(i),y=v.getY(i);
-   if(z>style.deckZ+.0001||y<style.deckY)continue;
+   if(z>style.deckZ+.0001)continue;
+   if(behind)behind[i]=y<style.deckY||sy-y>(sz-z)*(.338-mount.sightPitch);
+   else if(y<style.deckY)continue;
    const x=v.getX(i);
    remap[i]=1+colors.length;
    pts.push(x,y,z);
    normals.push(n.getX(i),n.getY(i),n.getZ(i));
    colors.push(new T.Color().fromBufferAttribute(c,i));
-   if(part===plane.children[0]&&x>=0&&n.getY(i)>.48){
+   if(!style.coast&&part===plane.children[0]&&x>=0&&n.getY(i)>.48){
     if(!station.has(z))station.set(z,[]);
     station.get(z).push([x,y,z]);
    }
   }
   if(!colors.length)continue;
   for(let i=0;i<idx.length;i+=3){
+   if(behind&&behind[idx[i]]&&behind[idx[i+1]]&&behind[idx[i+2]])continue;
    const a=remap[idx[i]],b=remap[idx[i+1]],d=remap[idx[i+2]];
    if(a&&b&&d)ix.push(a-1,b-1,d-1);
   }
@@ -794,6 +886,7 @@ function bridgeForedeck(p,id,style,plane,mount,strip){
   g.setIndex(ix);
   p.add(part.material.metalness>.25?'m':'h',colors,g,inset,ONE,orient);
  }
+ if(style.coast)return;
  // Use the positive half of each upper ring to fit both sides.
  const rows=[...station.values()].map(row=>row.sort((a,b)=>a[0]-b[0]))
   .sort((a,b)=>a[0][2]-b[0][2]);
@@ -841,6 +934,7 @@ function bridgeForedeck(p,id,style,plane,mount,strip){
  }
 }
 function bridgeWindows(p,id,style,strip,curve){
+ if(style.coast)return coastalWindows(p,id,style,strip,curve);
  const race=id==='earthrace',shadow=id==='seashadow',lun=id==='lun';
  const roof=(x,dy=0,dz=0)=>{
   const u=Math.abs(x);
@@ -888,6 +982,16 @@ function bridgeWindows(p,id,style,strip,curve){
   }
  }
 }
+function headingAndPower(s,{gy,fr,face,word}){
+ const x=s.courseX,y=gy+.003,u=s.powerX;
+ face(x,y,.149,.119,'#0c161b',fr+.006);
+ face(x,y,.138,.107,s.screen??'#142931',fr+.01);
+ word('HDG',x-.027,y+.047,.020,s.light);
+ for(const side of [-1,1])face(x+side*.046,y+.036,.024,.003,s.edge,fr+.012);
+ face(u,gy,.128,.116,'#0b191d',fr+.008);
+ word('PWR',u-.052,gy+.045,.019,s.light);
+ for(let i=0;i<5;i++)face(u-.051+i*.025,gy-.04,.002,.009,'#a0b8b5',fr+.013);
+}
 function bridgeStation(p,id,s,{gy,fr,plate,face,word}){
  const race=id==='earthrace',shadow=id==='seashadow',lun=id==='lun';
  const center=shadow?-.039:lun?.054:0,width=shadow?.604:.584;
@@ -898,15 +1002,7 @@ function bridgeStation(p,id,s,{gy,fr,plate,face,word}){
   const x=center+sign*(width/2-.021);
   p.rod('#919b95',[x,gy+t*.065,fr],[x,gy+t*.065,fr+.008],.006,'m',6);
  }
- const x=s.courseX,y=gy+.003;
- face(x,y,.149,.119,'#0c161b',fr+.006);
- face(x,y,.138,.107,lun?'#352c24':'#142931',fr+.01);
- word('HDG',x-.027,y+.047,.020,s.light);
- for(const side of [-1,1])face(x+side*.046,y+.036,.024,.003,s.edge,fr+.012);
- const u=s.powerX;
- face(u,gy,.128,.116,'#0b191d',fr+.008);
- word('PWR',u-.052,gy+.045,.019,s.light);
- for(let i=0;i<5;i++)face(u-.051+i*.025,gy-.04,.002,.009,'#a0b8b5',fr+.013);
+ headingAndPower(s,{gy,fr,face,word});
  // Mechanical controls are part of the same opaque castings. Grips
  // have raised end buttons, inset gates and contrasting graduations.
  const levers=(x,count,step,col)=>{
@@ -915,9 +1011,11 @@ function bridgeStation(p,id,s,{gy,fr,plate,face,word}){
   for(let i=0;i<count;i++){
    const xx=x+(i-(count-1)/2)*step;
    face(xx,y,.019,.108,'#162428',z+.006);
-   p.rod(steel,[xx,y-.027,z],[xx,y+.05,z+.058],.008,'m',7);
-   p.rod(col,[xx-.38*step,y+.052,z+.06],[xx+.38*step,y+.052,z+.06],.018,'h',9);
-   p.rod('#b5c3b8',[xx-.15*step,y+.055,z+.06],[xx+.15*step,y+.055,z+.06],.0195,'m',9);
+   p.hinge('lever',y-.027,z,1.01,()=>{
+    p.rod(steel,[xx,y-.027,z],[xx,y+.05,z+.058],.008,'m',7);
+    p.rod(col,[xx-.38*step,y+.052,z+.06],[xx+.38*step,y+.052,z+.06],.018,'h',9);
+    p.rod('#b5c3b8',[xx-.15*step,y+.055,z+.06],[xx+.15*step,y+.055,z+.06],.0195,'m',9);
+   });
   }
   for(let i=-2;i<=2;i++)face(x+count*step/2+.009,y+i*.022,.012,.004,'#cbc89e',z+.009);
  };
@@ -930,14 +1028,17 @@ function bridgeStation(p,id,s,{gy,fr,plate,face,word}){
    face(xx,gy+.04,.018,.007,j===0?'#f3ae69':lit,-.931);
   }
  };
+ if(s.coast)return coastalControls(p,id,s,{gy,fr,plate,face,levers,switches,bent});
  if(race){
   // Compact D-shaped steering rim with an index stripe.
   const x=-.436,y=gy-.025,z=-.861;
   const at=a=>[x+.147*Math.sin(a),y+.12*Math.max(-.74,Math.cos(a)),z];
   const rim=Array.from({length:33},(_,j)=>at(j*TAU/32));
-  bent(p,'#18282e',rim,.016,'h',7,.011);
-  p.rod('#77becd',at(-.077),at(.077),.017,'m',8);
-  for(const a of [-1.24,1.24,PI])p.rod(s.edge,[x,y,z-.019],at(a),.019,'m',7,.01);
+  p.hinge('wheel',x,y,1.14,()=>{
+   bent(p,'#18282e',rim,.016,'h',7,.011);
+   p.rod('#77becd',at(-.077),at(.077),.017,'m',8);
+   for(const a of [-1.24,1.24,PI])p.rod(s.edge,[x,y,z-.019],at(a),.019,'m',7,.01);
+  });
   p.rod('#26343b',[x,y,-1.04],[x,y,z],.05,'h',12,.039);
   p.rod(s.edge,[x,y,z],[x,y,z+.012],.032,'m',12,.024);
   p.rod('#224248',[x,y,z+.012],[x,y,z+.015],.017,'h',10);
@@ -947,12 +1048,14 @@ function bridgeStation(p,id,s,{gy,fr,plate,face,word}){
   // Control column and symmetric horns below the pilot's speed dial.
   const x=-.476,y=gy-.066,z=-.855;
   p.rod('#395156',[x,y-.13,z-.059],[x,y,z],.037,'m',9);
-  for(const k of [-1,1]){
-   const pt=(u,v)=>[x+k*u,y+v,z-.02*u];
-   bent(p,'#25343a',[pt(0,0),pt(.115,.026),pt(.146,.126)],.021,'h',8,.04);
-   p.rod('#62817e',pt(.138,.099),pt(.148,.137),.028,'h',8);
-   p.rod('#be7348',pt(.146,.137),pt(.146,.147),.014,'m',7);
-  }
+  p.hinge('wheel',x,y,.51,()=>{
+   for(const k of [-1,1]){
+    const pt=(u,v)=>[x+k*u,y+v,z-.02*u];
+    bent(p,'#25343a',[pt(0,0),pt(.115,.026),pt(.146,.126)],.021,'h',8,.04);
+    p.rod('#62817e',pt(.138,.099),pt(.148,.137),.028,'h',8);
+    p.rod('#be7348',pt(.146,.137),pt(.146,.147),.014,'m',7);
+   }
+  });
   p.rod(s.edge,[x,y,z-.014],[x,y,z+.025],.037,'m',10,.03);
   levers(.553,4,.054,'#363f43');
   switches(-.809,3,s.light);
@@ -974,6 +1077,19 @@ function bridgeStation(p,id,s,{gy,fr,plate,face,word}){
     p.quad('#354147',[x,gy+.1,fr-.022],[x-sign*.025,gy+.101,fr+.051],[x-sign*.025,gy+.039,fr+.051],[x,gy-.065,fr-.022]);
    }
   }
+  // A small steering controller on the opposite hand to the drive.
+  const sx=-hand*.774,sy=gy+.052,sz=-.912;
+  p.rod('#1c2c34',[sx,sy,-1.053],[sx,sy,sz],.102,'h',14,.088);
+  p.rod(s.edge,[sx,sy,sz],[sx,sy,sz+.009],.088,'m',14);
+  p.rod('#16252d',[sx,sy,sz+.01],[sx,sy,sz+.016],.078,'h',14);
+  for(let i=-4;i<=4;i++){
+   const a=i*.319;
+   face(sx+.064*Math.sin(a),sy+.064*Math.cos(a),.006,.012,i===0?s.light:'#ced3c4',sz+.019);
+  }
+  p.hinge('wheel',sx,sy,1.23,()=>{
+   p.rod(s.edge,[sx,sy,sz+.02],[sx,sy+.054,sz+.059],.015,'m',8);
+   p.rod('#cf8a42',[sx-.019,sy+.054,sz+.059],[sx+.019,sy+.054,sz+.059],.014,'h',9);
+  });
   levers(hand*.488,shadow?1:2,.073,shadow?'#a77a4a':'#253947');
   switches(-hand*.486,shadow?6:4,s.light);
   for(const sign of [-1,1]){
@@ -983,8 +1099,10 @@ function bridgeStation(p,id,s,{gy,fr,plate,face,word}){
   }
  }
 }
-function helm(id,plane,mount){const p=painter(),sub=id==='sub',motor=id==='speedboat',brass='#aa916b';
- const bridge=bridgeStyle[id];
+function helm(id,plane,mount,sub=false){const p=painter(),motor=id==='speedboat',brass='#aa916b';
+ const bridge=bridgeStyle[id],wing=id==='foil';
+ const display=bridge??(motor?{courseX:.175,powerX:-.005,light:'#ffcb80',edge:'#bd9a6e'}:
+  {courseX:.174,powerX:-.035,light:'#9ee9e2',edge:'#a6b3a6'});
  const forward=-1.04,fr=-.982;const top=bridge?.top??(motor?-.338:sub?-.37:-.33);
  // Keep central glass genuinely unobstructed: no opaque tint over the scene.
  const face=(x,y,w,h,c,z=fr)=>p.quad(c,[x-w/2,y-h/2,z],[x+w/2,y-h/2,z],[x+w/2,y+h/2,z],[x-w/2,y+h/2,z],'l');
@@ -1227,7 +1345,8 @@ function helm(id,plane,mount){const p=painter(),sub=id==='sub',motor=id==='speed
  }
  // A tiny vector alphabet for etched instrument legends. The glyphs are
  // batched faces, not a texture or a font download.
- const strokes={W:[[[0,0],[.12,1],[.36,.53],[.61,1],[.72,0]]],K:[[[0,0],[0,1]],[[.66,0],[0,.54],[.68,1]]],T:[[[0,0],[.72,0]],[[.36,0],[.36,1]]],
+ const strokes={F:[[[.7,0],[0,0],[0,1]],[[0,.48],[.51,.48]]],I:[[[.36,0],[.36,1]],[[.07,0],[.65,0]],[[.07,1],[.65,1]]],
+  M:[[[0,1],[0,0],[.35,.51],[.7,0],[.7,1]]],W:[[[0,0],[.12,1],[.36,.53],[.61,1],[.72,0]]],K:[[[0,0],[0,1]],[[.66,0],[0,.54],[.68,1]]],T:[[[0,0],[.72,0]],[[.36,0],[.36,1]]],
   C:[[[.71,.12],[.52,0],[.18,0],[0,.22],[0,.78],[.17,1],[.55,1],[.71,.86]]],
   H:[[[0,0],[0,1]],[[.70,0],[.70,1]],[[0,.50],[.70,.50]]],
   A:[[[0,1],[.34,0],[.70,1]],[[.14,.64],[.54,.64]]],
@@ -1242,26 +1361,16 @@ function helm(id,plane,mount){const p=painter(),sub=id==='sub',motor=id==='speed
        sub?'#76938b':motor?'#bd9a6e':'#a6b3a6',sub?'#26403f':'#263c42');
  dial(gx,gy,.064);
  word('KT',gx-.015,gy-.013,.018,'#e5d0a3');
- if(motor){
-  dial(.168,gy,.058);word('LOG',.146,gy-.014,.016,'#cccfbd');
-  tick([.168,gy],[.188,gy+.027],.0035,'#eecb92',fr+.025);
-  // Recessed switch bank with a narrow pilot light over each rocker.
-  for(let j=-1;j<=1;j++){
-   const x=j*.044;
-   face(x,gy,.035,.088,'#0c181c',fr+.009);
-   p.box('#6c7a70',[x,gy-.012,fr+.017],[.026,.049,.015],'m');
-   face(x,gy+.027,.023,.009,j<0?'#e8a861':'#8bcab8',fr+.020);
-   face(x,gy-.023,.019,.004,'#a7b6a7',fr+.026);
-  }
- }else if(!bridge){
-  const ux=sub?.016:.095,uy=gy+.004;
+ if(!bridge&&!sub)headingAndPower(display,{gy,fr,face,word});
+ if(sub){
+  const ux=.016,uy=gy+.004;
   face(ux,uy,.269,.121,'#0b1a1d',fr+.009);
-  face(ux,uy,.254,.108,sub?'#163537':'#173b43',fr+.012);
-  word(sub?'DEPTH':'CHART',ux-.114,uy+.042,.018,'#e2c68d');
+  face(ux,uy,.254,.108,'#163537',fr+.012);
+  word('DEPTH',ux-.114,uy+.042,.018,'#e2c68d');
   // Etched contours and faint graticule stay below the lettering.
   for(let k=-3;k<=3;k++)face(ux+k*.034,uy-.012,.0014,.069,'#326064',fr+.014);
   for(let k=-1;k<=1;k++)face(ux,uy-.012+k*.027,.234,.0014,'#326064',fr+.014);
-  for(let k=0;k<3;k++){const pts=[];for(let j=0;j<9;j++){const a=j/8,yy=sub?-.024+.010*k+.015*Math.sin(a*5.7+k*.4):-.023+.010*k+.014*Math.sin(a*7.5+k*.3);pts.push([ux-.111+.221*a,uy+yy]);}
+  for(let k=0;k<3;k++){const pts=[];for(let j=0;j<9;j++){const a=j/8,yy=-.024+.010*k+.015*Math.sin(a*5.7+k*.4);pts.push([ux-.111+.221*a,uy+yy]);}
    for(let j=1;j<pts.length;j++)tick(pts[j-1],pts[j],.0022,k===1?'#c9b880':'#78aaa6',fr+.018);}
   for(const side of [-1,1]){const ax=ux+side*.147;face(ax,uy+.01,.008,.028,'#c7b27f',fr+.016);face(ax,uy-.027,.008,.013,'#88a7a0',fr+.016);}
  }
@@ -1271,12 +1380,15 @@ function helm(id,plane,mount){const p=painter(),sub=id==='sub',motor=id==='speed
   // Tapered spokes meet the metal hub behind the leather steering rim.
   const wc=motor?-.427:.446,wy=-.478,wz=-.858,rr=motor?.136:.146;
   bezel(p,motor?'#835338':'#634435',[wc,wy,wz],rr,rr,.017,'h',32);
-  for(let j=0;j<3;j++){
-   const a=.14+j*TAU/3;
-   const spoke=(r,w,d)=>[wc+Math.cos(a)*r-Math.sin(a)*w,wy+Math.sin(a)*r+Math.cos(a)*w,wz+d];
-   p.quad(['#6d7978','#c4ccbd','#899698','#526669'],spoke(.017,-.023,-.021),spoke(rr,-.011,0),spoke(rr,.011,0),spoke(.017,.023,-.021),'m');
-   p.quad('#344044',spoke(.038,-.005,-.014),spoke(rr*.77,-.003,-.002),spoke(rr*.77,.003,-.002),spoke(.038,.005,-.014),'h');
-  }
+  p.hinge('wheel',wc,wy,motor?1.53:1.22,()=>{
+   p.rod('#e9b772',[wc-.014,wy+rr,wz],[wc+.014,wy+rr,wz],.018,'m',7);
+   for(let j=0;j<3;j++){
+    const a=.14+j*TAU/3;
+    const spoke=(r,w,d)=>[wc+Math.cos(a)*r-Math.sin(a)*w,wy+Math.sin(a)*r+Math.cos(a)*w,wz+d];
+    p.quad(['#6d7978','#c4ccbd','#899698','#526669'],spoke(.017,-.023,-.021),spoke(rr,-.011,0),spoke(rr,.011,0),spoke(.017,.023,-.021),'m');
+    p.quad('#344044',spoke(.038,-.005,-.014),spoke(rr*.77,-.003,-.002),spoke(rr*.77,.003,-.002),spoke(.038,.005,-.014),'h');
+   }
+  });
   p.rod('#37454a',[wc,wy,forward],[wc,wy,wz-.043],.048,'h',10,.033);
   p.rod('#bfbda7',[wc,wy,wz-.045],[wc,wy,wz+.008],.04,'m',14,.033);
   p.rod('#1f3035',[wc,wy,wz+.006],[wc,wy,wz+.014],.025,'h',14);
@@ -1289,88 +1401,134 @@ function helm(id,plane,mount){const p=painter(),sub=id==='sub',motor=id==='speed
    const xx=x+side*.041;
    face(xx,y,.027,.101,'#132326',z+.005);
    for(let j=-2;j<=2;j++)face(xx+.026,y+j*.022,.010,.003,'#c2bca8',z+.008);
-   p.rod('#bdc8ba',[xx,y-.021,z],[xx,y+.058,z+.079],.009,'m',7);
-   cushion(p,motor?'#975d40':'#aa754d',[xx,y+.063,z+.081],[.027,.021,.037],.67,10);
-   p.rod('#c2b9a1',[xx,y+.063,z+.111],[xx,y+.063,z+.12],.012,'m',8,.009);
+   p.hinge('lever',y-.021,z,.864,()=>{
+    p.rod('#bdc8ba',[xx,y-.021,z],[xx,y+.058,z+.079],.009,'m',7);
+    cushion(p,motor?'#975d40':'#aa754d',[xx,y+.063,z+.081],[.027,.021,.037],.67,10);
+    p.rod('#c2b9a1',[xx,y+.063,z+.111],[xx,y+.063,z+.12],.012,'m',8,.009);
+   });
   }
  }
- // Last lens vertices are the dynamic bars. Nothing else in the
- // static shell or instrument cluster needs a buffer update in use.
- if(bridge)for(let i=0;i<10;i++){
-  const x=bridge.powerX-.05+i*.011;
-  const h=.023+.0046*i;
-  face(x,gy-.029+h/2,.0078,h,'#26454a',fr+.016);
- }
- if(sub||bridge){
-  const x=sub?.24:bridge.courseX-.005,y=sub?gy+.007:gy-.011;
-  if(sub){
-   face(x+.021,y,.139,.091,'#142c31',fr+.012);
-   const m=x+.061;
-   for(const [a,b,c,d] of [[0,0,0,1],[0,1,.4,.46],[.4,.46,.8,1],[.8,1,.8,0]])
-    tick([m+.021*a,y-.026+.021*b],[m+.021*c,y-.026+.021*d],.0026,'#d8c793',fr+.022);
-  }
+ if(sub)augmentSubHelm(p);
+ // The raised pilot display uses the same lens batch as the heading.
+ // Order the changing colours together, at the end of this buffer.
+ const digits=(x,y,count=3)=>{
   const bars=[[0,1,.79,1],[.8,.95,.8,.05],[.8,-.05,.8,-.95],
    [0,-1,.79,-1],[0,-.95,0,-.05],[0,-.05,0,.95],[0,0,.79,0]];
-  for(let i=0;i<3;i++)for(const [a,b,c,d] of bars){
+  for(let i=0;i<count;i++)for(const [a,b,c,d] of bars){
    const dx=x-.036+i*.031;
    tick([dx+.024*a,y+.026*b],[dx+.024*c,y+.026*d],.0047,'#26454a',fr+.021);
   }
+ };
+ if(sub){
+  const x=.24,y=gy+.007;
+  face(x+.021,y,.139,.091,'#142c31',fr+.012);
+  word('M',x+.061,y-.005,.021,'#d8c793');
+  digits(x,y);
+ }else{
+  const y=top+.029,x=id==='zumwalt'?-.263:0;
+  plate(x,y,.438,.077,fr,display.edge,'#122023');
+  p.box('#233035',[x,y+.047,fr-.002],[.451,.011,.073]);
+  face(x,y,.421,.071,'#101f23',fr+.008);
+  face(x-.065,y,.002,.056,'#5b7776',fr+.014);
+  word('KT',x-.124,y+.012,.021,display.light);
+  word(wing?'LIFT':'DEPTH',x-.047,y+.012,.021,display.light);
+  word(wing?'CM':'M',x+(wing?.156:.166),y+.01,.019,'#bec7b6');
+  digits(x-.154,y,2);
+  digits(x+.097,y);
+  for(let i=0;i<10;i++){
+   const x=display.powerX-.05+i*.011,h=.023+.0046*i;
+   face(x,gy-.029+h/2,.0078,h,'#26454a',fr+.016);
+  }
+  digits(display.courseX-.005,gy-.011);
  }
  const obj=p.end(bridge?.name??(sub?'Research bubble observation seat':motor?'Open runabout helm':'Wheelhouse helm'));
  // A conservative interior of the opaque coaming in camera slopes.
  // The curved edge is inset from every segment, even at wide aspect.
  obj.userData.panelCover=[1.20,.88,-top/1.04+.009,.069];
  obj.userData.marineHelm=true;
- const needle=new T.Mesh(meshGeo([-.0022,-.008,0,.0022,-.008,0,.001,.049,0,-.001,.049,0],[0,1,2,0,2,3]),new T.MeshBasicMaterial({name:'Marine instrument needle',color:'#f6bb81',side:T.DoubleSide}));needle.name='Live marine speed';needle.position.set(gx,gy,fr+.026);obj.add(needle);obj.userData.syncInstruments=state=>{let val=Number(state?.indicatedSpeed??state?.speed??0);if(!Number.isFinite(val))val=0;needle.rotation.z=needleStart-needleSweep*lim(Math.abs(val)/(state?.profile?.maxSpeedKts*1852/3600||bridge?.maxSpeed||(motor?25:sub?3.65:9.3)),0,1);};
- if(sub||bridge){
-  const colors=obj.getObjectByName('Instrument and navigation lenses').geometry.attributes.color;
-  const masks=[63,6,91,79,102,109,125,7,127,111],start=colors.count-21*4;
-  const on=new T.Color(bridge?.light??'#a7edda'),off=new T.Color('#26454a'),speed=obj.userData.syncInstruments;
-  const bar=(i,c)=>{for(let k=0;k<4;k++)colors.setXYZ(i+k,c.r,c.g,c.b);};
-  let previous=-1,power=-1;
-  obj.userData.syncInstruments=state=>{
-   speed(state);
-   const reading=sub?(Number.isFinite(state?.depth)?lim(Math.round(state.depth),0,999):0):
-    Number.isFinite(state?.heading)?(Math.round(state.heading)%360+360)%360:-2;
-   const lever=state?.enginePower??state?.throttle;
-   const level=sub?-1:Number.isFinite(lever)?lim(Math.round(lever*10),0,10):0;
-   if(reading===previous&&level===power)return;
-   colors.clearUpdateRanges();
-   if(level!==power){
-    for(let j=0;j<10;j++)bar(start-40+j*4,j<level?on:off);
-    power=level;
-    colors.addUpdateRange((start-40)*3,40*3);
-   }
-   if(reading!==previous){
-    previous=reading;
-    for(let digit=0,place=100;digit<3;digit++,place/=10){
-     const mask=reading<0?64:sub&&place>1&&reading<place?0:masks[Math.floor(reading/place)%10];
-     for(let j=0;j<7;j++)bar(start+(digit*7+j)*4,mask&(1<<j)?on:off);
-    }
-    colors.addUpdateRange(start*3,21*4*3);
-   }
-   colors.needsUpdate=true;
-  };
- }
+ const needle=new T.Mesh(meshGeo([-.0022,-.008,0,.0022,-.008,0,.001,.049,0,-.001,.049,0],[0,1,2,0,2,3]),
+  new T.MeshBasicMaterial({name:'Marine instrument needle',color:'#f6bb81',side:T.DoubleSide}));
+ needle.name='Live marine speed';needle.position.set(gx,gy,fr+.026);obj.add(needle);
+ const colors=obj.getObjectByName('Instrument and navigation lenses').geometry.attributes.color;
+ const masks=[63,6,91,79,102,109,125,7,127,111],digitSize=7*4;
+ const courseBase=colors.count-3*digitSize,powerBase=courseBase-40;
+ const depthBase=powerBase-3*digitSize,speedBase=depthBase-2*digitSize;
+ const on=new T.Color(sub?'#a7edda':display.light),off=new T.Color('#26454a');
+ const bar=(i,c)=>{for(let k=0;k<4;k++)colors.setXYZ(i+k,c.r,c.g,c.b);};
+ const numerals=(offset,value,pad,count=3)=>{
+  for(let digit=0,place=count===2?10:100;digit<count;digit++,place/=10){
+   const mask=value<0?64:!pad&&place>1&&value<place?0:masks[Math.floor(value/place)%10];
+   for(let j=0;j<7;j++)bar(offset+(digit*7+j)*4,mask&(1<<j)?on:off);
+  }
+  colors.addUpdateRange(offset*3,count*digitSize*3);
+ };
+ let previous=-1,power=-1,pilot=-1,knots=-1;
+ obj.userData.syncInstruments=state=>{
+  obj.userData.syncControls?.(state);
+  // The hand and the numeric repeater share the same speed sample.
+  // A partial compass update leaves both at their last measured speed.
+  let speed=knots;
+  const indicated=state?.indicatedSpeed??state?.speed;
+  if(indicated!==undefined){
+   const valid=Number.isFinite(indicated),mps=valid?Math.abs(indicated):0;
+   const full=state?.profile?.maxSpeedKts*1852/3600||bridge?.maxSpeed||(motor?25:sub?3.65:9.3);
+   needle.rotation.z=needleStart-needleSweep*lim(mps/full,0,1);
+   if(!sub)speed=valid?lim(Math.round(mps*3600/1852),0,99):-2;
+  }
+  const reading=sub?(Number.isFinite(state?.depth)?lim(Math.round(state.depth),0,999):0):
+   Number.isFinite(state?.heading)?(Math.round(state.heading)%360+360)%360:-2;
+  const lever=state?.enginePower??state?.throttle;
+  const level=sub?-1:Number.isFinite(lever)?lim(Math.round(lever*10),0,10):0;
+  const auxiliary=wing?state?.glideHeight*100:state?.waterDepth;
+  const value=sub?-1:Number.isFinite(auxiliary)&&auxiliary<=999?lim(Math.round(auxiliary),0,999):-2;
+  if(reading===previous&&level===power&&value===pilot&&speed===knots)return;
+  colors.clearUpdateRanges();
+  if(speed!==knots){
+   knots=speed;
+   numerals(speedBase,speed,false,2);
+  }
+  if(value!==pilot){
+   pilot=value;
+   numerals(depthBase,value,false);
+  }
+  if(level!==power){
+   for(let j=0;j<10;j++)bar(powerBase+j*4,j<level?on:off);
+   power=level;
+   colors.addUpdateRange(powerBase*3,40*3);
+  }
+  if(reading!==previous){
+   previous=reading;
+   numerals(courseBase,reading,!sub);
+  }
+  colors.needsUpdate=true;
+ };
  return obj;}
 import {lun} from './lun.js';
 import {earthrace} from './earthrace.js';
 import {facetedShip} from './faceted-ships.js';
 const surfaceFactories={lun,earthrace,seashadow:facetedShip,zumwalt:facetedShip};
+const originalCraft={
+ speedboat:{build:speedboat,name:'Caletta • open runabout',beam:1.39},
+ yacht:{build:yacht,name:'Capella • coastal motoryacht',beam:2.30},
+ sub:{build:research,name:'Nerita • coastal research pod',beam:1.20,kind:'submersible'}
+};
 export function buildMarineModel(id){
- if(Object.hasOwn(surfaceFactories,id)){
-  const {plane,camera}=surfaceFactories[id](id);
-  camera.sightPitch=-.058;
+ if(Object.hasOwn(UNDERWATER_PROFILES,id))return buildUnderwaterModel(id,{painter,bent,cushion});
+ const coastal=Object.hasOwn(COASTAL_STYLES,id);
+ if(coastal||Object.hasOwn(surfaceFactories,id)){
+  const {plane,camera}=coastal?buildCoastalVessel(id,{painter,bent,cushion,fairStations,stAt,stitchShell}):surfaceFactories[id](id);
+  camera.sightPitch??=-.058;
   const cockpit=helm(id,plane,camera);
   const box=new T.Box3().setFromObject(plane,true),w=box.max.x;
   const tip=[w,0,0],airflowAnchors={tip,innerTip:[w*.8,0,0],overWing:[w*.6,0,0],nose:[0,0,box.min.z]};
-  Object.assign(plane.userData,{aircraftId:id,vehicleId:id,noAircraftAirflow:true,airflowAnchors:{wingtipLeft:[-w,0,0],wingtipRight:tip}});
+  Object.assign(plane.userData,{aircraftId:id,vehicleId:id,noAircraftAirflow:true,airflowAnchors:{wingtipLeft:[box.min.x,0,0],wingtipRight:tip}});
   return {plane,cockpit,camera,airflowAnchors,update(state,dt,mode){if(mode===1)cockpit.userData.syncInstruments(state);}};
  }
- if(id!=='speedboat'&&id!=='yacht'&&id!=='sub')throw new RangeError('Unknown marine craft: '+id);
- const pp=painter(),maker=id==='speedboat'?speedboat:id==='yacht'?yacht:research;const camera=maker(pp),plane=pp.end(id==='speedboat'?'Caletta • open runabout':id==='yacht'?'Capella • coastal motoryacht':'Nerita • coastal research pod'),cockpit=helm(id);
- const drive=id==='sub'?subPropulsors(plane):null;
- if(id==='sub'){const pane=plane.getObjectByName('Ocean-tinted glazing'),m=pane.material;
+ if(!Object.hasOwn(originalCraft,id))throw new RangeError('Unknown marine craft: '+id);
+ const {build,name,beam:w,kind}=originalCraft[id],sub=kind==='submersible';
+ const pp=painter(),camera=build(pp),plane=pp.end(name),cockpit=helm(id,plane,camera,sub);
+ const drive=sub?subPropulsors(plane):null;
+ if(sub){const pane=plane.getObjectByName('Ocean-tinted glazing'),m=pane.material;
   pane.name=m.name='Observation acrylic • single surface';m.transparent=true;m.opacity=.27;m.side=T.FrontSide;m.depthTest=true;m.depthWrite=false;m.forceSinglePass=true;m.roughness=.17;m.metalness=.045;
   // Cheap view-angle Fresnel for tinted acrylic. The centre stays optically
   // light; the rim remains visible. Ordinary alpha queue after opaque seats.
@@ -1379,7 +1537,7 @@ export function buildMarineModel(id){
   m.customProgramCacheKey=()=>'meridian-civil-visitor-pane-v1';pane.userData.decorativeAcrylic=true;}
  plane.userData.aircraftId=id;plane.userData.vehicleId=id;plane.userData.noAircraftAirflow=true;
  // Placeholders support shared camera/FX interfaces. Marine wake/bubbles are separate effects.
- const w=id==='yacht'?2.30:id==='speedboat'?1.39:1.20;const airflowAnchors={tip:[w,.04,1.0],innerTip:[.85*w,.03,.95],overWing:[.72*w,.06,.1],nose:[.21*w,.20,-1.0]};
+ const airflowAnchors={tip:[w,.04,1.0],innerTip:[.85*w,.03,.95],overWing:[.72*w,.06,.1],nose:[.21*w,.20,-1.0]};
  plane.userData.airflowAnchors={wingtipLeft:[-w,.04,1.0],wingtipRight:airflowAnchors.tip.slice()};
  return {plane,cockpit,camera,airflowAnchors,update(state,dt,mode){if(mode===1)cockpit.userData.syncInstruments(state);
    else drive?.(state,dt);}};

@@ -1,0 +1,92 @@
+{
+  "air": {
+    "bush": {
+      "startKmh": 122.968,
+      "bankDeg": 14.889,
+      "releaseRateDegS": 0.866,
+      "pitchDeltaDeg": 18.985,
+      "yawDeltaDeg": 8.032,
+      "gainKmh": 13.872,
+      "glideLossM": 52.161
+    },
+    "sailplane": {
+      "startKmh": 119.61,
+      "bankDeg": 4.654,
+      "releaseRateDegS": 1.836,
+      "pitchDeltaDeg": 6.246,
+      "yawDeltaDeg": 1.779,
+      "gainKmh": 13.138,
+      "glideLossM": 4.132
+    },
+    "aerobat": {
+      "startKmh": 245.868,
+      "bankDeg": 103.77,
+      "releaseRateDegS": 0.067,
+      "pitchDeltaDeg": 41.044,
+      "yawDeltaDeg": 11.334,
+      "gainKmh": 12.083,
+      "glideLossM": 10.434
+    }
+  },
+  "surface": {
+    "tug": {
+      "startKmh": 13.89,
+      "turnDeg": 29.965,
+      "releaseDeg": 6.613,
+      "gainKmh": 5.245,
+      "brakePercent": 22.764,
+      "coastPercent": 67.548,
+      "liftM": 0
+    },
+    "foil": {
+      "startKmh": 48.152,
+      "turnDeg": 14.053,
+      "releaseDeg": 4.587,
+      "gainKmh": 23.119,
+      "brakePercent": 23.931,
+      "coastPercent": 79.206,
+      "liftM": 0.918
+    },
+    "outrigger": {
+      "startKmh": 14.816,
+      "turnDeg": 35.542,
+      "releaseDeg": 4.099,
+      "gainKmh": 23.832,
+      "brakePercent": 7.427,
+      "coastPercent": 22.158,
+      "liftM": 0
+    }
+  },
+  "dive": {
+    "reefpod": {
+      "startKmh": 5.186,
+      "turnDeg": 51.351,
+      "releaseDeg": 5.793,
+      "gainKmh": 4.933,
+      "brakePercent": 4.505,
+      "coastPercent": 19.805,
+      "diveM": 4.582,
+      "diveAfterReleaseM": 0.368
+    },
+    "bathyscaphe": {
+      "startKmh": 3.889,
+      "turnDeg": 8.729,
+      "releaseDeg": 4.018,
+      "gainKmh": 1.161,
+      "brakePercent": 28.365,
+      "coastPercent": 83.888,
+      "diveM": 6.128,
+      "diveAfterReleaseM": 2.375
+    },
+    "mantis": {
+      "startKmh": 14.075,
+      "turnDeg": 17.469,
+      "releaseDeg": 5.265,
+      "gainKmh": 11.504,
+      "brakePercent": 24.171,
+      "coastPercent": 78.655,
+      "diveM": 6.299,
+      "diveAfterReleaseM": 1.126
+    }
+  }
+}

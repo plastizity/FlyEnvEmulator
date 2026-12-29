@@ -784,3 +784,13 @@ html[data-vv-layout="landscape"] #fh-shell[data-touch-device="true"] .fh-touch b
 }
 @keyframes fh-cinema-fade{0%,72%{opacity:1}100%{opacity:0}}
 @media(max-width:860px){#fh-shell .fh-actions [data-do="cinema"]{display:none}}
+/* Hangar sections stay usable in a narrow portrait dialog. */
+#fh-shell .fh-filters{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:4px;margin-top:8px}
+#fh-shell .fh-filters button{display:flex;align-items:center;justify-content:center;gap:5px;min-height:32px;padding:4px 2px;font:inherit;font-size:12px;border:1px solid #385065;border-radius:6px;color:#d4e2ef;background:#102436}
+#fh-shell .fh-filters button small{font:11px ui-monospace,monospace;color:#9bb7c9}
+#fh-shell .fh-filters button:hover{background:#1b374c}
+#fh-shell .fh-filters button[aria-pressed="true"]{color:#b0fff2;border-color:#60c6bf;background:#1c434b}
+#fh-shell .fh-filters button[aria-pressed="true"] small{color:#91d4ce}
+#fh-shell .fh-filters button:focus-visible{outline:2px solid #fff;outline-offset:0}
+#fh-shell .fh-hangar-split .fh-fleet-tabs button[hidden],#fh-shell .fh-fleet-info .fh-envelope>span[hidden]{display:none}
+@media(any-pointer:coarse){#fh-shell .fh-filters button{min-height:40px}}

@@ -352,7 +352,7 @@ function boot(renderPipeline,renderAudit) {
       hud.liftAll();clearStick();
       // Show the observation dome from ahead. Surface craft start just
       // high enough to see the deck and both arms of the wake.
-      const sub=aircraftId==='sub';
+      const sub=MARINE_PROFILES[aircraftId]?.kind==='submersible';
       const azimuth=flight.marine?(sub?2.15:1.08):flight.profile.length>flight.profile.span?1.11:.82;
       const elevation=flight.marine?(sub ? .205 : .245):.155;
       orbit.cinema={returnMode:mode,align:true,azimuth,elevation,zoom:.5,
@@ -369,6 +369,7 @@ function boot(renderPipeline,renderAudit) {
     if(started)return;
     started=true;paused=false;
     if(bootParams.get('cinema')==='1')cinema(true);
+    else if(bootParams.get('view')==='cockpit')switchMode(1);
     if(cruiser.active)cruiser.setPlaying(true);clearStick();observePointer(event);refreshDevice();
     autoEnable(event);
     if(isMobile()&&event?.isTrusted===true)requestMobilePresentation();
@@ -394,7 +395,7 @@ function boot(renderPipeline,renderAudit) {
       if(front)seaSpawn=front.unit;
       else seaSpawn??=findOceanSpawn(coastDir);
       vessel??=new MarineState(aircraftId,undefined,seaSpawn);vessel.setProfile(aircraftId);
-      const dive=aircraftId==='sub'&&!openDive?(reefDive??=findReefDive(seaSpawn)):null;
+      const dive=MARINE_PROFILES[aircraftId]?.kind==='submersible'&&!openDive?(reefDive??=findReefDive(seaSpawn)):null;
       vessel.reset((dive?.unit??seaSpawn).clone(),dive?.heading??front?.heading??COAST_SPAWN.heading,MARINE_PROFILES[aircraftId].spawnAltitude);
       vessel.setOceanEnvironment(weather,weatherEnabled,worldSeconds);
       flight=vessel;
@@ -518,7 +519,7 @@ function boot(renderPipeline,renderAudit) {
     const az=layout==='azerty';
     if(flight.marine){
       const right=down('ArrowRight','KeyD'),left=down('ArrowLeft',az?'KeyQ':'KeyA');const steer=right||left?Number(right)-Number(left):stick.active?stick.roll:0;
-      return {roll:steer,yaw:0,pitch:aircraftId==='sub'?(Number(down('ArrowUp','KeyW','KeyZ'))-Number(down('ArrowDown','KeyS'))):0,
+      return {roll:steer,yaw:0,pitch:MARINE_PROFILES[aircraftId]?.kind==='submersible'?(Number(down('ArrowUp','KeyW','KeyZ'))-Number(down('ArrowDown','KeyS'))):0,
         throttleUp:down('ShiftLeft','ShiftRight'),throttleDown:down('ControlLeft','ControlRight'),brake:down('KeyB')};
     }
     const up=down('ArrowUp','KeyW','KeyZ'),downward=down('ArrowDown','KeyS'),right=down('ArrowRight','KeyD'),left=down('ArrowLeft',az?'KeyQ':'KeyA');
@@ -712,7 +713,7 @@ function boot(renderPipeline,renderAudit) {
               // Pick the lit side once. A turn during a take must never
               // switch sides, and the deck roll is independent of heading.
               const bow=new THREE.Vector3(0,0,-1).applyQuaternion(flight.q).projectOnPlane(origin).normalize();
-              if(aircraftId!=='sub'&&sunDir.dot(bow)>.25)az=Math.PI-az;
+              if(flight.profile?.kind!=='submersible'&&sunDir.dot(bow)>.25)az=Math.PI-az;
               if(sunDir.dot(bow.cross(origin))<0)az=-az;
             }else if(sunDir.dot(new THREE.Vector3(1,0,0).applyQuaternion(flight.q))>.5)az=-az;
             shot.target.azimuth+=az-shot.azimuth;shot.azimuth=az;

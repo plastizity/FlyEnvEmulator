@@ -38,7 +38,7 @@ function reset(id,reef=false){
  const start=reef?unit:berth;
  s.setProfile(id).reset(start,reef?heading:COAST_SPAWN.heading);
  assert.equal(s.time,0);assert.equal(s.blockedBy,null);assert.equal(s.seaEnvironment,null);
- assert.equal(s.depth,id==='sub'?12:0);
+ assert.equal(s.depth,s.profile.kind==='submersible'?12:0);
  assert.equal(s.glideHeight,0);assert(!s.atFloor&&!s.crashed);
  assert(q.copy(s.pos).normalize().distanceTo(start)<1e-12);
  s.setOceanEnvironment(null,false,519);
@@ -108,10 +108,10 @@ for(const id of Object.keys(MARINE_PROFILES)){
  run(3,{throttleUp:true,roll:.4,pitch:-1});
  assert(s.horizontalSpeed>speed&&!s.blockedBy&&s.heading>COAST_SPAWN.heading);
  assert(s.pos.distanceTo(pos)>speed*2);
- if(id==='sub')assert(s.depth>14&&s.submerged);
+ if(s.profile.kind==='submersible')assert(s.depth>(id==='sub'?14:12)&&s.submerged);
  else assert.equal(s.depth,0);
  run(4,{brake:true,yaw:-1});
- assert(s.horizontalSpeed<.01*speed);
+ assert(s.horizontalSpeed<.01*speed,`${id} braking ${s.horizontalSpeed}/${speed}`);
 }
 
 reset('sub',true);

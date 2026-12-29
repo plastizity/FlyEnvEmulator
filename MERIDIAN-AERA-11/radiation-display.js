@@ -1,7 +1,8 @@
-// Radiation resource owner: the former sky/solar/light path with native shader and arithmetic retained.
+// Radiation resource owner. Cache the optical column, never the visible sky.
 // SolarCycle owns world clock and direction; this owner only publishes actual representation.
 // Global cloud texture and terrain/cloud receiver materials are borrowed, never disposed here.
 import * as T from './vendor/three.module.min.js';
+import {DayColumns,columnGLSL} from './day-columns.js';
 import {GroundLight} from './ground-light.js';
 import {isCurrentSolarPacket} from './solar-state.js';
 import {LIGHT_PLANET_RADIUS_M,writeSolarTransmission,PLANET_LIGHT_GLSL,NATURAL_SKY_GLSL,lunarDirectionAtTime,stellarFrameAtTime} from './natural-light.js';
@@ -54,6 +55,7 @@ ${LOW_CLOUD_FIELD_GLSL}
 ${CLOUD_SHELL_PROJECT_GLSL}
 ${cloudHumidityGLSL}
 ${NATURAL_SKY_GLSL}
+${columnGLSL}
 // One (Standard) or two (High) representative atmospheric scattering distances.
 // Uses the visible cap's triplanar density and the same sun direction as the
 // surface shadows. Not a radial texture/fixed screen overlay or full raymarch.
@@ -77,7 +79,9 @@ void main(){
   float opt=0., aeroOpt=0., sunHeight=dot(U,uSun);
   float mu=clamp(dot(D,uSun),-1.,1.),toward=max(0.,mu);
   vec3 rayScatter=vec3(0.),mistScatter=vec3(0.),viewT=vec3(1.);
-  if(da>0.){
+  if(uUseColumns&&b>=0.){
+    readDayColumns(dot(U,D),mu,viewT,opt,aeroOpt,rayScatter,mistScatter);
+  }else if(da>0.){
     float k=sqrt(da), lo=max(0.,-b-k),hi=-b+k;
     if(b<0. && ds>=0.) hi=min(hi,max(0.,c/max(-b+sqrt(ds),1.e-7)));
     float len=max(0.,hi-lo);
@@ -132,11 +136,13 @@ void main(){
   color+=twilight*airglow*(vec3(.092,.053,.070)*forward+vec3(.025,.024,.075));
   // The antisolar rose arch lies above the Earth's blue shadow only just before
   // sunrise/after sunset. Work in angular sky/solar elevation, never screen Y.
-  float sunDep=asin(clamp(-dot(U,uSun),-1.,1.)),el=asin(clamp(dot(U,D),-1.,1.));
+  float sunDep=asin(clamp(-dot(U,uSun),-1.,1.));
   float anti=smoothstep(.25,1.,-mu)*smoothstep(-.017,.018,sunDep)
            *(1.-smoothstep(.11,.205,sunDep))*exp(-max(0.,uAlt)*190.);
-  float arch=exp(-pow((el-.045-1.13*sunDep)/.076,2.));
-  color+=anti*arch*(1.-exp(-opt*.24))*vec3(.163,.048,.063);
+  if(anti>0.){
+    float el=asin(clamp(dot(U,D),-1.,1.)),offset=(el-.045-1.13*sunDep)/.076;
+    color+=anti*exp(-offset*offset)*(1.-exp(-opt*.24))*vec3(.163,.048,.063);
+  }
   float heightM=max(0.,uAlt*6371000.);
   float solarElev=dot(U,uSun), observerLimb=meridianHorizonCos(heightM);
   float rayMu=dot(D,U), rayAA=clamp(fwidth(rayMu)*.5,.00008,.002);
@@ -174,13 +180,16 @@ void main(){
   float starVis=starContrast*starContrast*exp(-opt*.135)*unblocked/(1.+190.*skyLum);
   vec3 siderealRay=vec3(dot(D.xz,uStarSpin),D.y,dot(D.zx,vec2(uStarSpin.x,-uStarSpin.y)));
   float starPixel=.5*(length(dFdx(siderealRay))+length(dFdy(siderealRay)));
-  float band=pow(max(0.,1.-abs(dot(siderealRay,normalize(vec3(.21,.82,-.53))))),20.);
-  float galLon=atan(siderealRay.z,siderealRay.x);
-  float starCloud=.44+.56*pow(.5+.5*sin(4.*galLon+.74*sin(7.*galLon)),1.4);
-  float dustLane=smoothstep(.009,.092,abs(dot(siderealRay,normalize(vec3(.21,.82,-.53)))+.035*sin(3.*galLon)));
-  vec3 points=starVis>.008?mStarField(siderealRay,starPixel):vec3(0.);
-  vec3 starLight=starVis*(vec3(.0009,.0015,.0031)+vec3(.0085,.010,.014)*band*starCloud*mix(.24,1.,dustLane)+points*1.16);
-  color+=starLight;
+  vec3 starLight=vec3(0.);
+  if(starVis>0.){
+    float band=pow(max(0.,1.-abs(dot(siderealRay,normalize(vec3(.21,.82,-.53))))),20.);
+    float galLon=atan(siderealRay.z,siderealRay.x);
+    float starCloud=.44+.56*pow(.5+.5*sin(4.*galLon+.74*sin(7.*galLon)),1.4);
+    float dustLane=smoothstep(.009,.092,abs(dot(siderealRay,normalize(vec3(.21,.82,-.53)))+.035*sin(3.*galLon)));
+    vec3 points=starVis>.008?mStarField(siderealRay,starPixel):vec3(0.);
+    starLight=starVis*(vec3(.0009,.0015,.0031)+vec3(.0085,.010,.014)*band*starCloud*mix(.24,1.,dustLane)+points*1.16);
+    color+=starLight;
+  }
   // One small analytic moon on the existing sky pass. The sun lights a sphere
   // (crescent direction is not painted on the screen); the same air attenuates
   // moonlight and the solar disc. No texture, shadow map, mesh or draw call.
@@ -288,6 +297,7 @@ void main(){
 `;
 export class RadiationDisplay{
   #scene;#radius;#solarDirection;#displaySun;#solarPacket=null;
+  #columns=null;
   #surface=null;#probe=new GroundLight();#point=new T.Vector3();
   #ambient;#daylight;#sky=null;#stars=null;#cloudTile=null;#shadow=null;#terrain=null;#descriptor=null;#disposed=false;
   constructor(scene,sunDirection,radius=LIGHT_PLANET_RADIUS_M){
@@ -300,7 +310,9 @@ export class RadiationDisplay{
     catch(error){try{this.dispose();}catch{}throw error;}
     this.Lighting=Object.freeze({update:(ef,look,solar,immersion)=>this.#lighting(ef,look,solar,immersion)});
     this.Shadows=Object.freeze({update:(ef,eye)=>{this.#requireReceivers();
-      this.#sky.material.uniforms.uSkySamples.value=[8,6,4][ef.renderRequest?.workPlan?.graphics?.detail??0];
+      const u=this.#sky.material.uniforms;
+      const count=u.uSkySamples.value=[8,6,4][ef.renderRequest?.workPlan?.graphics?.detail??0];
+      u.uUseColumns.value=this.visible&&this.#columns.update(u.uAlt.value,u.uRadial.value.dot(this.#displaySun),count);
       return this.#shadow.update({enabled:ef.environmentEnabled,quality:ef.renderRequest?.workPlan?.graphics?.detail===2&&ef.renderRequest.workPlan.graphics.mode==='auto'?'adaptive':ef.quality==='standard'?'medium':ef.quality,cameraWorld:eye});}});
   }
   get displaySun(){return this.#displaySun;} get solarDirection(){return this.#solarDirection;}
@@ -314,15 +326,16 @@ export class RadiationDisplay{
   #live(){if(this.#disposed)throw Error('Radiation display retired');}
   #requireSky(){
     this.#live();if(!this.#sky)throw Error('Radiation sky is unattached');
-    const u=this.#sky.material.uniforms;if(u.uOptCloud?.value!==this.#cloudTile||u.uStars?.value!==this.#stars||u.uSun?.value!==this.#displaySun)
+    const u=this.#sky.material.uniforms;if(u.uOptCloud?.value!==this.#cloudTile||u.uStars?.value!==this.#stars||u.uDayColumns?.value!==this.#columns?.texture||u.uSun?.value!==this.#displaySun)
       throw Error('Radiation sky resource binding changed');
   }
   #requireReceivers(){this.#requireSky();if(!this.#terrain||!this.#shadow||!this.#descriptor?.isCurrent()||!this.#shadow.isCurrent())throw Error('Radiation receivers are unavailable or stale');}
   attachSky(cloudTile){
     this.#live();if(this.#sky||!cloudTile?.isTexture)throw Error('Radiation sky requires a single borrowed global cloud tile');
-    let stars=null,geometry=null,material=null,mesh=null;
+    let columns=null,stars=null,geometry=null,material=null,mesh=null;
     try{stars=starsTexture();
-      const su={uSkySamples:{value:8},uRadial:{value:A(1,0,0)},uSun:{value:this.#displaySun},uMoon:{value:A(0,0,0)},uStarSpin:{value:new T.Vector2(1,0)},uAuroraPhase:{value:0},uAlt:{value:0},uWeatherHaze:{value:0},
+      columns=new DayColumns();
+      const su={uDayColumns:{value:columns.texture},uUseColumns:{value:false},uSkySamples:{value:8},uRadial:{value:A(1,0,0)},uSun:{value:this.#displaySun},uMoon:{value:A(0,0,0)},uStarSpin:{value:new T.Vector2(1,0)},uAuroraPhase:{value:0},uAlt:{value:0},uWeatherHaze:{value:0},
         uWeatherOptics:{value:new T.Vector4(0,0,0,0)},uOptCloud:{value:cloudTile},
         wxAxis:{value:[A(0,0,0),A(0,0,0),A(0,0,0),A(0,0,0)]},wxPhase:{value:new T.Vector4()},wxHome:{value:A(0,0,0)},wxFwd:{value:A(0,0,0)},wxRight:{value:A(0,0,0)},wxCells:{value:[new T.Vector4(),new T.Vector4(),new T.Vector4()]},wxDrift:{value:new T.Vector2()},
         uCloudRegimePhase:{value:new T.Vector4()},uOptCloudTime:{value:0},uOptHumidity:{value:0},uOptShaftGain:{value:0},
@@ -333,10 +346,10 @@ export class RadiationDisplay{
       geometry=new T.PlaneGeometry(2,2);material=new T.ShaderMaterial({uniforms:su,vertexShader:quadVertex,fragmentShader:skyFragment,depthWrite:false,depthTest:true,depthFunc:T.EqualDepth});mesh=new T.Mesh(geometry,material);
       mesh.frustumCulled=false;mesh.renderOrder=100000;mesh.name='Analytic atmosphere and stars';this.#scene.add(mesh);
 
-      this.#stars=stars;this.#cloudTile=cloudTile;this.#sky=mesh;return mesh;
+      this.#columns=columns;this.#stars=stars;this.#cloudTile=cloudTile;this.#sky=mesh;return mesh;
     }catch(error){
       // Detach and dispose only the resources successfully acquired here. The tile is borrowed.
-      for(const retire of [()=>mesh?.removeFromParent(),()=>geometry?.dispose(),()=>material?.dispose(),()=>stars?.dispose()])try{retire();}catch{}
+      for(const retire of [()=>columns?.dispose(),()=>mesh?.removeFromParent(),()=>geometry?.dispose(),()=>material?.dispose(),()=>stars?.dispose()])try{retire();}catch{}
       throw error;
     }
   }
@@ -419,12 +432,12 @@ export class RadiationDisplay{
 
   }
   dispose(){
-    if(this.#disposed)return;this.#disposed=true;const shadow=this.#shadow,sky=this.#sky,stars=this.#stars;
+    if(this.#disposed)return;this.#disposed=true;const shadow=this.#shadow,sky=this.#sky,stars=this.#stars,columns=this.#columns;this.#columns=null;
     this.#surface=null;this.#shadow=null;this.#terrain=null;this.#descriptor=null;this.#sky=null;this.#stars=null;this.#cloudTile=null;this.#solarPacket=null;
     // Called before weather and global tile retirement; shadow only releases its bindings.
     // All cleanups are attempted once, even when an external dispose callback throws.
     let fault=null;
-    for(const retire of [()=>shadow?.dispose(),()=>sky?.removeFromParent(),()=>sky?.geometry?.dispose(),()=>sky?.material?.dispose(),()=>stars?.dispose(),
+    for(const retire of [()=>columns?.dispose(),()=>shadow?.dispose(),()=>sky?.removeFromParent(),()=>sky?.geometry?.dispose(),()=>sky?.material?.dispose(),()=>stars?.dispose(),
       ()=>this.#ambient?.removeFromParent(),()=>this.#daylight?.removeFromParent(),()=>this.#daylight?.target?.removeFromParent(),()=>this.#ambient?.dispose?.(),()=>this.#daylight?.dispose?.()]){
       try{retire();}catch(error){fault??=error;}
     }

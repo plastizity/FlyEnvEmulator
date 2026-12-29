@@ -67,17 +67,32 @@ const skinBase={j20:'business',f35:'business',b2:'airliner',b21:'airliner',swan:
 const ids=['trainer','turboprop','business','airliner','fighter','j20','f35','b2','b21','swan','sr71','xb70','yf23','su47','concorde'];
 // Snapshot the published roster order and accessibility group sizes for both dialogs.
 const original=[...ids,'speedboat','yacht','sub','lun','seashadow','zumwalt','earthrace'];
-const roster=[...ids,'hot-air-balloon','lz-127',...original.slice(ids.length),'hypersonic-cruiser'];
+const roster=[...ids,'hot-air-balloon','lz-127',...original.slice(ids.length),'hypersonic-cruiser',
+ 'bush','sailplane','aerobat','tug','foil','outrigger','reefpod','bathyscaphe','mantis'];
 for(const panel of [intro,help]){
  assert.deepEqual(panel.querySelectorAll('[data-aircraft]').map(b=>b.dataset.aircraft),roster);
- assert.equal(panel.querySelector('.fh-fleet-tabs').attrs['aria-label'],'选择载具，共 25 款');
+ assert.equal(panel.querySelector('.fh-fleet-tabs').attrs['aria-label'],'选择载具，共 34 款');
+}
+for(const [key,count] of [['air',21],['surface',9],['dive',4],['all',34]]){
+ click(intro,'[data-fleet="'+key+'"]');
+ assert.equal(intro.querySelectorAll('[data-aircraft]').filter(b=>!b.hidden).length,count);
+ assert.equal(intro.querySelector('.fh-static-exhibit-card').hidden,key!=='all');
+ assert.equal(intro.querySelector('[data-fleet="'+key+'"]').attrs['aria-pressed'],'true');
+ assert.equal(ui.activeAircraft,'business','filtering must not restart the flight');
+}
+for(const id of roster.slice(25)){
+ pick(intro,id);
+ const sub=MARINE_PROFILES[id]?.kind==='submersible';
+ assert.equal(info('start-label'),sub?'开始潜航':MARINE_PROFILES[id]?'出航':'起飞');
+ assert.equal(intro.querySelector('.fh-extra-label').textContent,sub?'潜深上限':MARINE_PROFILES[id]?'船宽':'机长');
+ assert.match(intro.querySelector('.fh-control-value').textContent,/^\d+\.\d+ (m|°)\/s$/);
 }
 const snap=JSON.parse(readFileSync(new URL('./hangar-roster-v15.json',import.meta.url))).cards;
 assert.deepEqual(snap.map(row=>row.id),original);
 for(const row of snap){
  pick(intro,row.id);const b=intro.querySelector('[data-aircraft="'+row.id+'"]');
  assert.equal(b.dataset.domain,row.domain);assert.equal(row.index,String(original.indexOf(row.id)+1).padStart(2,'0')+' / 22');
- assert.equal(intro.querySelector('.fh-index').textContent,String(roster.indexOf(row.id)+1).padStart(2,'0')+' / 25');
+ assert.equal(intro.querySelector('.fh-index').textContent,String(roster.indexOf(row.id)+1).padStart(2,'0')+' / 34');
  assert.equal(intro.querySelector('.fh-plane-name').textContent,row.displayName);
  // V15 snapshot stays immutable; Concorde was promoted to a civil profile in V17.
  if(row.id==='concorde')assert.equal(row.template,'airliner');
@@ -86,9 +101,9 @@ for(const row of snap){
 for(const id of ids){
   const p=PROFILES[id]||PROFILES[skinBase[id]],type=p?.id||id;
   assert.ok(p,'missing profile metadata: '+id);
-  assert.equal(intro.querySelectorAll('[data-aircraft]').length,25);pick(intro,id);
+  assert.equal(intro.querySelectorAll('[data-aircraft]').length,34);pick(intro,id);
   if(type===id)assert.equal(intro.querySelector('.fh-plane-name').textContent,p.name);
-  assert.equal(intro.querySelector('.fh-index').textContent.slice(-2),'25');
+  assert.equal(intro.querySelector('.fh-index').textContent.slice(-2),'34');
   assert.equal(intro.querySelector('.fh-ref-cruise').textContent,(p.cruiseKts*1.852).toFixed(0));
   if(skinBase[id]){
     assert.equal(intro.querySelector('.fh-engine-name').textContent,'外观版 · 无武装');
@@ -244,4 +259,4 @@ assert.deepEqual(paints,{att:1,tape:1,mapCanvas:1});
 for(let i=0;i<30;i++){f.q.setFromAxisAngle(fresh,.21*i);f.pos.y+=270;wall+=60;ui.update(f,state);}
 assert(paints.att>2&&paints.tape>2&&paints.mapCanvas>2);
 Object.defineProperty(globalThis,'performance',{configurable:true,value:nativeClock});
-ui.destroy();console.log('PASS: signed AoA, same-side threshold, separation, EAS vs TAS, authority/load, state-driven stall/degradation alerts and hidden-invalid/civil-only gating; 25 vehicle cards, scoped viewport scrolling, live O-panel LOD/triangle diagnostics, mobile controls and per-vessel telemetry with aircraft HUD restoration, incl. 10 cosmetic civilian-template variants, no real military data; keyboard guide, preview/cancel/confirm/reset, weather on/off, TAS/Mach/kN telemetry, afterburner states, previous controls.');
+ui.destroy();console.log('PASS: signed AoA, same-side threshold, separation, EAS vs TAS, authority/load, state-driven stall/degradation alerts and hidden-invalid/civil-only gating; 34 vehicle cards, scoped viewport scrolling, live O-panel LOD/triangle diagnostics, mobile controls and per-vessel telemetry with aircraft HUD restoration, incl. 9 cosmetic civilian-template variants, no real military data; keyboard guide, preview/cancel/confirm/reset, weather on/off, TAS/Mach/kN telemetry, afterburner states, previous controls.');

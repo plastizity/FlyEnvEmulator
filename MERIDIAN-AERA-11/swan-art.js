@@ -1,3 +1,4 @@
+import {fitFlightPanel} from './flight-deck.js';
 /* MERIDIAN / 白天鹅. Aube / independent pearl-white moving sculpture.
    The two articulated "feathers" are visual animation only. No airframe
    mechanisms, aircraft performance data, stores, targeting or weapons. */
@@ -135,7 +136,7 @@ function wing(m,s){
 // An independent soft, mid-century observation salon. The tiny animated
 // horizon is shared only as an interface, not as an airliner cabin mesh.
 function observationRoom(){
- const B=batch(),M=standard('Aube saddle-leather trim',.69,.055),M2=new T.MeshBasicMaterial({name:'Aube travel map glow',side:T.DoubleSide,vertexColors:true});
+ const B=batch(),M=standard('Aube saddle-leather trim',.69,.055);
  const floor=x=>-.372-.30*Math.abs(x/1.33)**2.3,front=x=>-1.13-.24*Math.abs(x/1.3)**2;
  const canvas=(u,v)=>{const x=mix(-1.32,1.32,u);return [x,floor(x)-.017-.59*v,front(x)+.11*Math.sin(.9*pi*v)];};
  B.grid(54,9,canvas,M,(u,v)=>v<.28?'#514f45':'#3e433e',true);
@@ -143,13 +144,7 @@ function observationRoom(){
  for(const s of [-1,1]){
   B.grid(5,26,(u,v)=>[s*(mix(.71,1.13,1-v)+.043*u),mix(-.65,.64,v),-1.26-.33*v],M,'#737b72',s<0);
  }
- // Cream index and soft ink face, entirely ornamental and below the horizon.
- const z=-1.019,y=-.544;B.grid(24,9,(u,v)=>[mix(-.35,.35,u),y+mix(-.081,.081,v),z],M2,'#20353a',true);
- for(let j=0;j<13;j++){const x=mix(-.29,.29,j/12);B.grid(1,1,(u,v)=>[x+(u-.5)*.003,y+.044+v*(j%3?.009:.019),z+.004],M2,'#c3c8ae',true);}
- const g=B.done('Aube / observation lounge'),needle=new T.Mesh(new T.BufferGeometry().setAttribute('position',
- new T.Float32BufferAttribute([-.075,0,0, .062,-.004,0,.078,.006,0],3)),
- new T.MeshBasicMaterial({side:T.DoubleSide,name:'Aube horizon pointer',color:'#d4bf94'}));needle.position.set(0,y,-1.008);g.add(needle);
- return {g,needle,rest:y};
+ return fitFlightPanel(B.done('Aube / observation lounge'),'swan');
 }
 // Closed decorative shells only. The pair of small rear reliefs remains
 // visible in grey clay without a painted shadow or functional interiors.
@@ -233,8 +228,8 @@ export function buildSwanModel(){
  }
  const plane=b.done('图-160（白天鹅）'),L=wing(M.body,-1),R=wing(M.body,1);plane.add(L,R);
  plane.userData.variant=plane.userData.aircraftId='swan';
- const d=observationRoom(),cockpit=d.g;
- const axes=new T.Vector3(0,0,1),finite=(x,v=0)=>Number.isFinite(x)?x:v;let elapsed=0,pose=0;
+ const cockpit=observationRoom();
+ const finite=(x,v=0)=>Number.isFinite(x)?x:v;let elapsed=0,pose=0;
  const update=(flight={},dt=0,mode=0)=>{
    const h=clamp(finite(dt),0,.25);elapsed=(elapsed+h)%16;
    // A showroom breath, with an optional explicit display override; never
@@ -242,10 +237,8 @@ export function buildSwanModel(){
    const desired=Number.isFinite(flight?.displayWingPose)?clamp(flight.displayWingPose,0,1):.5-.5*Math.cos(tau*elapsed/16);
    pose+=(desired-pose)*-Math.expm1(-2.75*h);
    L.rotation.y=.45*pose;R.rotation.y=-.45*pose;
-   if(mode===1){d.needle.quaternion.setFromAxisAngle(axes,-finite(flight?.bank)*pi/180);
-     d.needle.position.y=d.rest-clamp(finite(flight?.pitchAngle),-16,16)*.0015;}
+   if(mode===1)cockpit.userData.syncInstruments(flight);
  };
- cockpit.userData.syncInstruments=f=>update(f,0,1);
  // Fixed shoulder wisps avoid detached free-air trails when the cosmetic
  // outer wings change pose. All four anchors remain on the static silhouette.
  const airflowAnchors={tip:hullAt(1,5.28,.06,.008),innerTip:hullAt(1,6.32,.11,.008),overWing:hullAt(1,1.18,.50,.008),nose:hullAt(1,-8.42,.64,.008)};

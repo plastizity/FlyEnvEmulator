@@ -10,16 +10,29 @@ const reefVS=`
 #include <common>
 #include <logdepthbuf_pars_vertex>
 attribute vec3 anchor,ground;
+attribute float apron;
 attribute vec4 growth,pigment,sky,bedHorizon;
 uniform float uTime;
 uniform vec2 uPatch;
 uniform vec3 uObserver,uRefract;
+uniform sampler2D uBedHeight;
+uniform vec2 uBedGrid;
 varying vec3 vP,vN,vPaint;
-varying vec2 vBed;
-varying float vRange,vAO,vTissue,vSunAccess;
+varying float vAO,vTissue,vSunAccess;
 #ifdef MASSIVE
 varying vec2 vDome;
 #endif
+// The bed uses two planes per cell. Bilinear filtering would bridge
+// the cut across their diagonal and let a skirt float above a groove.
+float bedHeight(vec2 xz){
+ vec2 p=xz*uBedGrid.x+uBedGrid.y,v=fract(p);
+ ivec2 ij=ivec2(floor(p)),dir=ivec2(1,0);
+ if(v.x+v.y>1.){ij+=ivec2(1);dir=-dir;v=1.-v;}
+ float a=texelFetch(uBedHeight,ij,0).r;
+ float b=texelFetch(uBedHeight,ij+dir,0).r;
+ float c=texelFetch(uBedHeight,ij+dir.yx,0).r;
+ return a+(b-a)*v.x+(c-a)*v.y;
+}
 void main(){
  vec3 up=normalize(mix(vec3(0,1,0),ground,.65));
  vec3 az=vec3(cos(growth.y),0.,sin(growth.y));
@@ -43,7 +56,9 @@ void main(){
  float d=length(anchor-uObserver);
  float fade=1.-smoothstep(.68*growth.w,growth.w,d);
  vP=anchor+basis*local*growth.x*fade;
- vBed=vP.xz+uPatch;
+ // Only open lower rims can sink. Follow the actual tapered footprint
+ // at every fade distance and leave the crown and anchor undisturbed.
+ if(apron>.5)vP.y=min(vP.y,bedHeight(vP.xz)-.075*growth.x*fade);
  vN=basis*n;
  // Four sky quadrants baked on the actual crown. Blend in colony space,
  // so an overhanging shelf shelters its stem as the sunlight turns.
@@ -70,7 +85,6 @@ void main(){
  #endif
  vPaint=pigment.rgb*hue;
  vec4 mv=modelViewMatrix*vec4(vP,1.);
- vRange=length(mv.xyz);
  gl_Position=projectionMatrix*mv;
  #include <logdepthbuf_vertex>
 }`;
@@ -78,8 +92,7 @@ const reefFS=`
 #include <common>
 #include <logdepthbuf_pars_fragment>
 varying vec3 vP,vN,vPaint;
-varying vec2 vBed;
-varying float vRange,vAO,vTissue,vSunAccess;
+varying float vAO,vTissue,vSunAccess;
 #ifdef MASSIVE
 varying vec2 vDome;
 #endif
@@ -88,6 +101,7 @@ uniform sampler2D uRubble,uRelief;
 void main(){
  #include <logdepthbuf_fragment>
  if(belowPanel()){gl_FragColor=vec4(0.,0.,0.,1.);return;}
+ vec2 vBed=vP.xz+uPatch;
  vec3 n=normalize(vN);
  if(!gl_FrontFacing)n=-n;
  vec3 paint=vPaint;
@@ -125,7 +139,8 @@ void main(){
  gl_FragColor=vec4(waterLighting(vP,vBed,n,paint,vAO,vSunAccess),1.);
  #include <tonemapping_fragment>
  #include <colorspace_fragment>
- gl_FragColor.rgb=waterTransmission(gl_FragColor.rgb,vP,vRange);
+ vec3 sight=vP-uObserver;float d=max(.001,length(sight));
+ gl_FragColor.rgb=waterTransmission(gl_FragColor.rgb,sight/d,d);
 }`;
 
 // Stable integer mixing keeps neighboring cells distinct, even across
@@ -207,9 +222,10 @@ function coralMap(){
 // One indexed colony per growth habit. Shared ribs keep the silhouettes
 // light enough to draw a whole grove without swapping meshes as it passes.
 function colony(kind){
- const g=new T.InstancedBufferGeometry(),p=[],index=[],color=[],uv=[];
+ const g=new T.InstancedBufferGeometry(),p=[],index=[],color=[],uv=[],apron=[];
  const rock=[.254,.169,.088];
- function add(x,y,z,c,l=1,tissue=1,u=x,v=z){
+ function add(x,y,z,c,l=1,tissue=1,root=false,u=x,v=z){
+  apron.push(root?1:0);
   if(kind==='brain')uv.push(u,v);
   p.push(x,y,z);color.push(c[0]*l,c[1]*l,c[2]*l,tissue);
  }
@@ -236,7 +252,7 @@ function colony(kind){
     const flutes=.12*Math.cos(3*a+phase)+.103*Math.sin(5*a-phase)+.19*(random(i+phase)-.5);
     const q=w*r*(.87+flutes+.08*(random(i+37*j+phase)-.5));
     const bench=y+.24*Math.sin(a+phase)+flutes*.8+.36*(random(i+71*j+phase)-.5);
-    add(x+.09*w*y+q*Math.cos(a),h*bench,z+.83*q*Math.sin(a),rock,l*(1.+flutes),0);
+    add(x+.09*w*y+q*Math.cos(a),h*bench,z+.83*q*Math.sin(a),rock,l*(1.+flutes),0,j===0);
    }
    if(j)join(base+(j-1)*n,n);
   }
@@ -266,7 +282,7 @@ function colony(kind){
    for(let i=0;i<n;i++){
     const a=tau*i/n,fold=.09*Math.sin(5*a+phase)+.083*Math.cos(3*a-phase);
     const radius=r*w*(1+fold);
-    add(x+radius*Math.cos(a),h*(y+fold*.68),z+radius*.86*Math.sin(a),c,l+fold,1,
+    add(x+radius*Math.cos(a),h*(y+fold*.68),z+radius*.86*Math.sin(a),c,l+fold,1,j===0,
         x+w*f*Math.cos(a),z+w*f*Math.sin(a));
    }
    if(j)join(start+(j-1)*n,n);
@@ -344,7 +360,7 @@ function colony(kind){
     for(let k=0;k<n;k++){
      const t=tau*k/n,d=.17+.32*y,wrinkle=.092*Math.cos(3*t+a);
      add(d*Math.cos(a)+r*(1+wrinkle)*Math.cos(t),y+r*(wrinkle+.2*Math.sin(t-a)),
-         d*Math.sin(a)+r*(1+wrinkle)*Math.sin(t),c,l,s);
+         d*Math.sin(a)+r*(1+wrinkle)*Math.sin(t),c,l,s,j===0);
     }
     if(j)join(base+(j-1)*n,n);
    }
@@ -363,7 +379,7 @@ function colony(kind){
    for(let j=0;j<2;j++){
     const k=p.length/3,t=j/2,d=r+.31*t*t,w=.038*(1-.91*t);
     for(const sign of [-1,1]){
-     add(d*Math.cos(a)+sign*w*Math.sin(a),h*t-.13,d*Math.sin(a)-sign*w*Math.cos(a),c,.56+t);
+     add(d*Math.cos(a)+sign*w*Math.sin(a),h*t-.13,d*Math.sin(a)-sign*w*Math.cos(a),c,.56+t,1,j===0);
     }
     if(j)index.push(k-2,k-1,k,k,k-1,k+1);
    }
@@ -373,6 +389,7 @@ function colony(kind){
   }
  }
  g.setAttribute('position',new T.Float32BufferAttribute(p,3));
+ g.setAttribute('apron',new T.Uint8BufferAttribute(apron,1));
  if(uv.length)g.setAttribute('uv',new T.Float32BufferAttribute(uv,2));
  g.setAttribute('pigment',new T.Float32BufferAttribute(color,4));
  g.setIndex(index);g.computeVertexNormals();
@@ -493,6 +510,7 @@ export class ReefDisplay{
   this.frame=new ViewFrustum();this.planes=this.frame.planes.map(p=>p.clone());
   this.eye=new T.Vector3();this.fresh=false;
   this.rubble={value:null};this.relief={value:null};
+  this.heights={value:null};this.metric={value:new T.Vector2()};
   this.shadow=new T.DataTexture(new Uint8Array(shadowSize**2),shadowSize,shadowSize,T.RedFormat);
   this.shadow.magFilter=this.shadow.minFilter=T.LinearFilter;
   this.shadow.name='Reef / local contact occlusion';
@@ -528,14 +546,16 @@ export class ReefDisplay{
    g.setAttribute('growth',new T.InterleavedBufferAttribute(buffer,4,6));
    const horizon=new Uint8Array(limit*4);
    g.setAttribute('bedHorizon',new T.InstancedBufferAttribute(new Uint8Array(limit*4),4,true).setUsage(T.DynamicDrawUsage));
-   const m=new T.ShaderMaterial({uniforms:{...this.uniforms,uRubble:this.rubble,uRelief:this.relief},side:T.DoubleSide,vertexShader:reefVS,fragmentShader:reefFS,
+   const m=new T.ShaderMaterial({uniforms:{...this.uniforms,uRubble:this.rubble,uRelief:this.relief,
+     uBedHeight:this.heights,uBedGrid:this.metric},side:T.DoubleSide,vertexShader:reefVS,fragmentShader:reefFS,
     defines:kind==='brain'?{MASSIVE:1,CORAL:1}:kind==='grass'?{FRONDS:1}:kind==='rock'?{ROCK:1}:{CORAL:1}});
    const mesh=new T.Mesh(g,m);mesh.name=m.name='Seabed / '+kind;
    mesh.frustumCulled=false;mesh.visible=false;this.parent.add(mesh);
    // Maximum vertex distance over both endpoints of the affine
    // deformation, including the grass sway envelope.
    const extent=kind==='rock'?1.42:1.24;
-   this.batches[kind]={mesh,buffer,horizon,...exposure(g,kind),rows:new Float32Array(limit*10),radius,extent,count:0};
+   this.batches[kind]={mesh,buffer,horizon,...exposure(g,kind),rows:new Float32Array(limit*10),
+    drop:new Float32Array(limit),radius,extent,count:0};
   }
  }
  // Only reuse projected shadows when the source samples (including
@@ -609,6 +629,17 @@ export class ReefDisplay{
   const n=Math.round(Math.sqrt(pos.count)),mid=((n-1)>>1)*(n+1);
   const A=new T.Vector3(),B=A.clone(),C=A.clone(),N=A.clone();
   const step=this.step,range=low ? .81 : 1;
+  // One shared R32F copy on a grid snap, with exactly the rounded heights
+  // used to render the seabed. No additional bathymetry queries.
+  if(this.heights.value?.image.width!==n){
+   this.heights.value?.dispose();
+   this.heights.value=new T.DataTexture(new Float32Array(pos.count),n,n,T.RedFormat,T.FloatType);
+   this.heights.value.name='Reef / triangular bed support';
+   this.metric.value.set(1/step,(n-1)*.5);
+  }
+  const heights=this.heights.value.image.data;
+  for(let i=0;i<pos.count;i++)heights[i]=pos.getY(i);
+  this.heights.value.needsUpdate=true;
   this.moveContact(pos,field,n,mid,gx,gz,seed,low);
   for(const batch of Object.values(this.batches))batch.count=0;
   for(const {x,z,d,cell} of this.offsets){
@@ -671,9 +702,16 @@ export class ReefDisplay{
     size=Math.min(size,clearance/(height+1.15*Math.sqrt(drop)));
     if(cell)this.sizes[cell]=size;
    }
+   const slot=batch.count++;
+   // A skirt may extend downward beyond the undeformed bounding sphere.
+   // Bound the lowest triangle in its entire footprint, including fades.
+   const reachCells=(size*batch.extent+.005)/step,s=flip?1-u:u,t=flip?1-v:v;
+   let bottom=A.y;
+   for(let j=Math.floor(t-reachCells);j<=Math.ceil(t+reachCells);j++)
+    for(let k=Math.floor(s-reachCells);k<=Math.ceil(s+reachCells);k++)bottom=Math.min(bottom,heights[i+j*n+k]);
+   batch.drop[slot]=A.y-bottom+.075*size+.005;
    // Same triangle as the anchor. The four normalized bytes remain
    // separate from the Float32 rows, including in the compact GPU prefix.
-   const slot=batch.count++;
    for(let t=0;t<4;t++)batch.horizon[4*slot+t]=bank?
     Math.round(bank[4*a+t]*(1-u-v)+bank[4*b+t]*u+bank[4*c+t]*v):0;
    const j=slot*10,dst=batch.rows;
@@ -705,7 +743,7 @@ export class ReefDisplay{
   this.eye.copy(eye);this.fresh=true;this.clipped=clip;
   if(clip)for(let i=0;i<4;i++)this.planes[i].copy(planes[i]);
   let drawn=0;
-  for(const {mesh,rows,buffer,horizon,count,extent} of Object.values(this.batches)){
+  for(const {mesh,rows,buffer,horizon,count,extent,drop} of Object.values(this.batches)){
    const dst=buffer.array,slopes=mesh.geometry.attributes.bedHorizon;
    let n=0,changed=false,slopesChanged=false;
    for(let k=0;k<count*10;k+=10){
@@ -720,7 +758,7 @@ export class ReefDisplay{
      let outside=false;
      for(let i=0;i<4;i++){
       const p=planes[i];
-      if(p.x*x+p.y*y+p.z*z< -guard){outside=true;break;}
+      if(p.x*x+p.y*y+p.z*z< -guard+Math.min(0,p.y-turn)*drop[k/10]){outside=true;break;}
      }
      if(outside)continue;
     }
@@ -750,6 +788,7 @@ export class ReefDisplay{
   }
   this.rubble.value?.dispose();this.rubble.value=null;
   this.relief.value?.dispose();this.relief.value=null;
+  this.heights.value?.dispose();this.heights.value=null;
   this.shadow.dispose();this.offsets.length=0;this.batches={};this.patch=this.sizes=null;this.seed=undefined;
  }
 }

@@ -66,7 +66,7 @@ for(const id of ['business','turboprop','airliner','concorde']){
   assert(sim.vehiclePresentation.plane.children.some(c=>c.castShadow)||sim.vehiclePresentation.plane.getObjectByProperty('receiveShadow',true));
 }
 trigger('KeyR');frame();assert(!sim.cinema);
-// All seven marine profiles share the K command, menu and tap-to-exit.
+// All marine profiles share the K command, menu and tap-to-exit.
 // Exercise both signs of the lateral sunlight and the real raised decks.
 for(const [i,id] of Object.keys(MARINE_PROFILES).entries()){
   sim.changeAircraft(id);
@@ -85,10 +85,10 @@ for(const [i,id] of Object.keys(MARINE_PROFILES).entries()){
   const eye=camera.position.clone().add(sim.origin),delta=eye.clone().sub(sea.pos);
   assert(delta.dot(right)*sim.radiation.daylight.position.dot(right)>=0,id+' wrong side');
   assert(sim.vehicleView.rig.view.up.dot(up)>.99999);
-  assert.equal(sim.marineDisplay.underwater,id==='sub');
+  assert.equal(sim.marineDisplay.underwater,sea.profile.kind==='submersible');
   const checkWater=()=>{
     const p=camera.position.clone().add(sim.origin),h=p.length()-6371000;
-    if(id==='sub'){
+    if(sea.profile.kind==='submersible'){
       assert(h<-.2&&sim.marineDisplay.underwater);
       assert(h+diveCameraDepth(p.normalize())>=1.59999);
     }else assert(h>=1.59999&&!sim.marineDisplay.underwater);
@@ -106,7 +106,7 @@ for(const [i,id] of Object.keys(MARINE_PROFILES).entries()){
   });
   const hold=camera.position.clone();frame();
   assert(hold.distanceTo(camera.position)<1e-6);
-  if(id==='sub'){
+  if(sea.profile.kind==='submersible'){
     canvas.dispatchEvent({type:'wheel',deltaY:1200,deltaMode:0,preventDefault(){}});
     for(const y of [415,0]){
       pointer('pointerdown',100,200);pointer('pointermove',100,y);pointer('pointerup',100,y);

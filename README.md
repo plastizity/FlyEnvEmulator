@@ -14,7 +14,7 @@
 
 **边界**　地貌和天气均为合成数据。河网只在部分区域细化，涨退水主要改变外观，碰撞使用静态地表。部分植被近看可见平面。帧率取决于场景和硬件。载具参数仅供体验，请勿用于训练或导航。
 
-**首发之后**　[当前分支的离线版](MERIDIAN-AERA-11.html)增加了红杉林、电影跟拍、珊瑚礁和鱼群。船艇可以从雨带边缘或风暴海域出发，风浪影响船身起伏，云影会改变海上反光和水下焦散。[源码与场景指南](MERIDIAN-AERA-11/README.md)提供起点链接。后续拟继续改善远景地貌、光照和低性能设备的帧时间稳定性。
+**首发之后**　[当前分支的离线版](MERIDIAN-AERA-11.html)共有 **34 款载具**，可按飞行、水面和水下筛选。新增的 9 款各有独立模型、驾驶台和操控设定。试试滑翔机收油、水翼渡船加速、微潜艇绕礁。沿岸可见红杉林与鱼群，风浪推动船身，云影改变水面反光和海床光斑。[场景指南](MERIDIAN-AERA-11/README.md)提供起点链接。后续计划改善远景地貌和低性能设备的帧时间稳定性。
 
 ## English
 
@@ -26,7 +26,9 @@ A lightweight, open-source browser simulator. Fly through clouds, follow the coa
 
 **Limits**　Geography and weather are synthetic. Detailed drainage is regional. Water-level changes are mostly visual and collisions use static terrain. Some vegetation uses flat cards. Performance varies by scene and device. Vehicle models are for recreation only. Do not use them for training or navigation.
 
-**Since release**　The [current build](MERIDIAN-AERA-11.html) adds redwood forests, cinematic tracking, reefs and fish. Start at the edge of a rain band or in a storm. Wind waves move the hull, and passing cloud shadows change both surface glints and light patterns on the seabed. Further work on distant terrain, lighting and steadier frame times on slower devices is planned.
+**Since release**　The [current build](MERIDIAN-AERA-11.html) offers **34 vehicles**, grouped by air, surface and underwater travel. Each of the nine additions has its own model, cockpit and handling. Cut power in the glider, bring the ferry up on its foils or steer a one-seat sub around a reef. Watch for redwoods and fish, wind-driven hull motion and cloud shadows on the water and seabed. Further work on distant terrain and steadier frame times on slower devices is planned.
+
+[九款载具与驾驶台对照 / Nine vehicles and cockpits](MERIDIAN-AERA-11/review-aera-11/fleet.html) · [操控实测 / Handling tests](MERIDIAN-AERA-11/docs/FLEET-11.md) · [任务表 / Work log](MERIDIAN-AERA-11/docs/NIGHT-11.md)
 
 [风浪与潜航对照 / Sailing and diving](MERIDIAN-AERA-11/review-aera-11/sailing.html) · [光影与性能实测 / Light and performance](MERIDIAN-AERA-11/docs/SAILING-11.md) · [画面参考 / Visual references](MERIDIAN-AERA-11/docs/OCEAN-11.md)
 

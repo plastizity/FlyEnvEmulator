@@ -17,6 +17,7 @@ export const soundSpeedAt = h => Math.sqrt(1.4*287.05*(288.15-.0065*clamp(h,-500
 const GAME_INPUT_FEEL=Object.freeze({
  trainer:[.78,.83,.78],turboprop:[.74,.72,.72],business:[.89,.90,.84],airliner:[.63,.61,.68],
  concorde:[.70,.67,.65],fighter:[.90,.92,.85],
+ bush:[.82,.78,.93],sailplane:[.70,.64,.69],aerobat:[.97,1,.94],
  j20:[.86,.84,.76],f35:[.81,.88,.83],b2:[.72,.70,.72],b21:[.68,.76,.74],
  swan:[.76,.79,.70],sr71:[.74,.68,.78],xb70:[.69,.73,.80],yf23:[.85,.80,.88],su47:[.79,.86,.82]
 });
@@ -101,7 +102,30 @@ export const PROFILES=Object.freeze({...BASE_PROFILES,
    refMetric:'英航：约 Mach 2、最高巡航高度约 60,000 ft、长 62.1 m、翼展 25.5 m。升力、阻力与推力曲线均为游戏近似。',
    staticN:405000,abFactor:1.15,lapse:.31,ramLoss:.065,flatRatio:1,
    cl0:.09,clAlpha:3.7,trimDeg:3.4,cd0:.0132,cdInd:.105,critMach:.92,wave:.0018,overspeedDrag:.58,
-   pitchRate:.33,rollRate:.65,yawRate:.18,response:1.65,spool:.72,clearance:3.50,touchdown:104,groundBrake:3.45})
+   pitchRate:.33,rollRate:.65,yawRate:.18,response:1.65,spool:.72,clearance:3.50,touchdown:104,groundBrake:3.45}),
+ // Original light aircraft. Fixed operating mass includes the electric
+ // sailplane's batteries. Power is a game control with no range simulation.
+ bush:profile({id:'bush',name:'岩鹨 · 短距丛林机',description:'高翼活塞 · 低速进场 · 强方向舵和短距制动',kind:'piston',
+   mass:802,wingArea:18.8,span:11.8,length:7.7,engineLabel:'1 × 152 hp 活塞',
+   cruiseKts:92,cruiseAltitude:1400,stallKts:38,maxMach:.22,maxG:3.6,flightAssist:.91,spawnAltitude:1300,throttleLabel:'功率',
+   ref:null,refMetric:'原创轻型飞机，参数为游戏设定',
+   shaftW:152*745.7,staticN:2560,eff:.76,lapse:1,flatRatio:1,
+   cl0:.29,clAlpha:5.92,trimDeg:4.15,cd0:.042,cdInd:.051,critMach:.19,wave:.08,
+   pitchRate:.78,rollRate:.90,yawRate:.53,response:3.55,spool:2.9,clearance:1.48,touchdown:32,groundBrake:4.9}),
+ sailplane:profile({id:'sailplane',name:'长弧 · 电动滑翔机',description:'自航电动 · 大展弦比 · 收功率折桨滑翔',kind:'electric',
+   mass:470,wingArea:14.4,span:18,length:7.8,engineLabel:'1 × 32 kW 电动',
+   cruiseKts:77,cruiseAltitude:1800,stallKts:37,maxMach:.24,maxG:2.8,flightAssist:.84,spawnAltitude:2450,throttleLabel:'功率',
+   ref:null,refMetric:'原创电动滑翔机，游戏中不模拟电量消耗',
+   shaftW:32000,staticN:950,eff:.86,lapse:.60,flatRatio:1,
+   cl0:.20,clAlpha:5.95,trimDeg:3.7,cd0:.0104,cdInd:.0178,critMach:.20,wave:.10,
+   pitchRate:.44,rollRate:.59,yawRate:.24,response:2.25,spool:5.8,clearance:.73,touchdown:33,groundBrake:2.0}),
+ aerobat:profile({id:'aerobat',name:'绯燕 · 特技双翼机',description:'活塞双翼 · 高滚转率 · 敏捷俯仰',kind:'piston',
+   mass:680,wingArea:11.9,span:6.7,length:5.8,engineLabel:'1 × 272 hp 活塞',
+   cruiseKts:132,cruiseAltitude:1700,stallKts:50,maxMach:.30,maxG:6.25,flightAssist:.80,spawnAltitude:1800,throttleLabel:'功率',
+   ref:null,refMetric:'原创双翼飞机，参数为游戏设定',
+   shaftW:272*745.7,staticN:3570,eff:.805,lapse:1,flatRatio:1,
+   cl0:.07,clAlpha:4.45,trimDeg:2.20,cd0:.039,cdInd:.080,critMach:.28,wave:.05,
+   pitchRate:1.48,rollRate:3.55,yawRate:.61,response:6,spool:3.8,clearance:1.27,touchdown:44,groundBrake:4.3})
 });
 
 // Game-only switch admission; no inferred real-world military capability.
@@ -117,7 +141,8 @@ export function resolveProfile(id='business') {
 }
 // The playground's separated-flow model is opt-in by exact civilian ID.
 // Art skins never inherit it through baseProfile. Not a measured aircraft polar.
-export const civilAeroID = id => id==='trainer'||id==='turboprop'||id==='business'||id==='airliner'||id==='concorde';
+export const civilAeroID = id => id==='trainer'||id==='turboprop'||id==='business'||id==='airliner'||id==='concorde'||
+  id==='bush'||id==='sailplane'||id==='aerobat';
 // Civil-only arcade handling: independent dimensionless input shaping and
 // effective rate-relaxation inertia, lever slew (fraction/s), and separated
 // flow response. These are authored game parameters, NOT measured moments
@@ -128,7 +153,10 @@ export const CIVIL_HANDLING=Object.freeze({
  turboprop:Object.freeze({curve:1.08,inertia:Object.freeze([.9,.90,.90]),lever:.19,stallWidthDeg:16,stallDrag:.34,recovery:1.05}),
  business:Object.freeze({curve:1.00,inertia:Object.freeze([1.03,1.00,1.05]),lever:.26,stallWidthDeg:17,stallDrag:.35,recovery:1.02}),
  airliner:Object.freeze({curve:1.20,inertia:Object.freeze([.77,.76,.72]),lever:.17,stallWidthDeg:18,stallDrag:.37,recovery:.96}),
- concorde:Object.freeze({curve:1.14,inertia:Object.freeze([.76,.78,.82]),lever:.21,stallWidthDeg:19,stallDrag:.33,recovery:.94})
+ concorde:Object.freeze({curve:1.14,inertia:Object.freeze([.76,.78,.82]),lever:.21,stallWidthDeg:19,stallDrag:.33,recovery:.94}),
+ bush:Object.freeze({curve:.93,inertia:Object.freeze([1.10,1.07,.96]),lever:.31,stallWidthDeg:16,stallDrag:.33,recovery:1.23}),
+ sailplane:Object.freeze({curve:1.19,inertia:Object.freeze([.97,.87,.73]),lever:.41,stallWidthDeg:15,stallDrag:.25,recovery:1.05}),
+ aerobat:Object.freeze({curve:.77,inertia:Object.freeze([1.14,1.22,1.29]),lever:.49,stallWidthDeg:12,stallDrag:.28,recovery:1.06})
 });
 export const civilHandling=id=>Object.hasOwn(CIVIL_HANDLING,id)?CIVIL_HANDLING[id]:null;
 export function flowSeparation(p,alpha) {

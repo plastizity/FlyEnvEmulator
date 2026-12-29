@@ -120,12 +120,12 @@ uniform vec3 uHullPaint;
 uniform vec4 uSeaSky,uSeaBreeze;
 uniform sampler2D uSeaDome;
 vec2 hullIntercept(vec3 q,vec3 mirror,vec3 sun,vec3 size){
- vec3 r=normalize(mirror/size),s=normalize(sun/size);
- vec3 v=q/size;
- float d=max(0.,-dot(r,v)),l=max(0.,-dot(s,v));
- vec3 x=v+d*r,y=v+l*s;
- // Soften ray tangencies over the distributed wave facets.
- return 1.-smoothstep(vec2(.64,.46),vec2(1.26,1.52),vec2(dot(x,x),dot(y,y)));
+ // Squared distances of two half-rays to the unit sphere. Subtract
+ // the squared projections without normalising the rays separately.
+ vec3 r=mirror/size,s=sun/size,v=q/size;
+ vec2 along=max(vec2(0.),-vec2(dot(r,v),dot(s,v)));
+ vec2 d2=dot(v,v)-along*along/max(vec2(1.e-8),vec2(dot(r,r),dot(s,s)));
+ return 1.-smoothstep(vec2(.64,.46),vec2(1.26,1.52),d2);
 }
 vec3 waterline(vec3 water,vec3 position,vec3 up,vec3 mirror,vec3 sun,
                 float fresnel,float day,float direct,float ripple){

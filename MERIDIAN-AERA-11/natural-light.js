@@ -277,7 +277,7 @@ float mGlowPath(float r,float b){
   return max(0.,outer-inner);
 }
 vec3 mAuroraAt(vec3 q,vec3 chord,float t){
-  float z=(length(q)-1.)*6371.,green=smoothstep(97.,109.,z)*exp(-max(0.,z-113.)/32.),red=exp(-pow((z-213.)/63.,2.));
+  float z=(length(q)-1.)*6371.,green=smoothstep(97.,109.,z)*exp(-max(0.,z-113.)/32.),dz=(z-213.)/63.,red=exp(-dz*dz);
   vec3 n=normalize(q);
   // Synthetic magnetic coordinates, deliberately not a contemporary geomagnetic model.
   const vec3 pole=vec3(.1200,.978366,-.1684);

@@ -151,7 +151,7 @@ export class VehicleCameraRig {
     } else if(shot){
       // Stabilised tracking. Allow the hull or airframe to pitch and bank
       // independently of the observer.
-      const marine=!!flight.marine,sub=marine&&flight.profile?.id==='sub';
+      const marine=!!flight.marine,sub=marine&&flight.profile?.kind==='submersible';
       if(change)this.chaseQ.copy(q);
       else if(elapsed>0)this.chaseQ.slerp(q,1-Math.exp(-elapsed/(marine ? .53 : .32)));
       const aft=this._north.set(0,0,1).applyQuaternion(this.chaseQ);
@@ -178,7 +178,9 @@ export class VehicleCameraRig {
       const az=shot.azimuth,el=shot.elevation;
       // Fit a similar fraction of the frame on phones and wide displays.
       const halfWidth=Math.tan(camera.fov*Math.PI/360)*Math.min(2.2,Math.max(.35,camera.aspect));
-      const fit=marine?Math.max(1.27+.27*span/size,.79/halfWidth):Math.max(1.49,.94/halfWidth);
+      // High wheelhouses and tall masts need extra headroom. A mount
+      // override preserves the original distance and aim of low hulls.
+      const fit=marine?Math.max(1.27+.27*span/size,.79/halfWidth,finite(mount.filmDistance,0)):Math.max(1.49,.94/halfWidth);
       const d=size*followDistanceScale(shot.zoom)*fit;
       let rise=d*Math.sin(el),reach=d*Math.cos(el);
       if(marine){
@@ -201,7 +203,7 @@ export class VehicleCameraRig {
         // At steep angles, swing out along the waterline to clear the dome.
         reach=Math.max(reach,Math.sqrt(Math.max(0,d*d-rise*rise)));
         look.copy(pos).addScaledVector(aft,-(sub ? .045 : .088)*length)
-          .addScaledVector(U,trim+(sub ? .004 : .079)*size);
+          .addScaledVector(U,trim+finite(mount.filmFocusY,(sub ? .004 : .079)*size));
         upLook.copy(U);
       }else{
         // Leave space ahead of the nose, independent of zoom or world origin.
@@ -236,7 +238,7 @@ export class VehicleCameraRig {
   _boundCamera(f,C){
     const R=this.R,radius=C.length();if(radius>R+12000)return;
     const U=this._dir.copy(C).multiplyScalar(1/radius);
-    const depth=f.marine&&f.profile?.id==='sub'?this.oceanDepth?.(U):0;
+    const depth=f.marine&&f.profile?.kind==='submersible'?this.oceanDepth?.(U):0;
     let height=0;
     if(depth>0)height=-depth;
     else if(typeof this.elevation==='function')height=Math.max(0,finite(this.elevation(U),0));

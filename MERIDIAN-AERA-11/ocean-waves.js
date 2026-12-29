@@ -43,6 +43,8 @@ export function sampleOceanWaves(unit,time,out,env=null){
 // the same second moments as a parabolic load across length and beam. Its
 // Fourier weights suppress short chop even on the longest display hulls.
 const support=(x,z)=>Math.exp(-.1*(x*x+z*z));
+// Common spray and hull contact station, forward of the waterline centre.
+export const BOW_STATION=.32;
 export function sampleHullWaves(unit,time,bow,starboard,length,beam,out,env=null,bowDistance=0){
  if(env?.isSeaEnvironment)return evalWorld(unit,time,out,env,bow,starboard,length,beam,bowDistance);
 
@@ -56,7 +58,7 @@ export function sampleHullWaves(unit,time,bow,starboard,length,beam,out,env=null
   }
  }
  out.height=h;out.hullHeight=f;out.foreSlope=df;out.sideSlope=ds;
- if(bowDistance){out.bowHeight=bh;out.bowForeSlope=bf;out.bowSideSlope=bs;out.bowVerticalVelocity=bt;}
+ if(bowDistance){out.bowHeight=bh;out.bowForeSlope=bf;out.bowSideSlope=bs;out.bowVerticalVelocity=out.bowParticleVerticalVelocity=bt;}
  return out;
 }
 
@@ -194,6 +196,7 @@ function evalWorld(u,t,out,env,bow,star,length,beam,bowDistance=0){
   // support. Reuse the exact frame and inverse used by the water mesh.
   evaluateOceanFrame(fr,bowDistance*bx,bowDistance*bz,e);
   out.bowHeight=e.height;out.bowVerticalVelocity=e.verticalVelocity;
+  out.bowParticleVerticalVelocity=e.particleVerticalVelocity;
   out.bowForeSlope=e.slopeX*bx+e.slopeZ*bz;out.bowSideSlope=e.slopeX*sx+e.slopeZ*sz;
  }
  return out;

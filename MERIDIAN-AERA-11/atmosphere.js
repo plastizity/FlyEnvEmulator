@@ -243,12 +243,15 @@ vec4 meridianIceField(vec3 n,vec3 q,vec3 viewRay,float distanceToEye,float ciMix
  return fibres;
 }
 #endif
-void main(){
+// Let empty and rear-facing fragments leave before the texture work.
+// A bare discard can still run that work in a derivative helper lane.
+// Keep the discard in main so neither colour nor depth is written.
+bool shadeOuterDeck(){
  #include <logdepthbuf_fragment>
  vec3 n=normalize(vN),ray=normalize(vRel);float dist=length(vRel);
  float inBank=smoothstep(vDeckBounds.x-90.,vDeckBounds.x+45.,uAerialEyeHeight)*
               (1.-smoothstep(vDeckBounds.y-45.,vDeckBounds.y+90.,uAerialEyeHeight));
- if(!gl_FrontFacing&&inBank<.001)discard;
+ if(!gl_FrontFacing&&inBank<.001)return false;
  vec3 column=n;
  #ifdef HIGH_DECK
  // A local shower can feed ice downstream. Break up the circular outline
@@ -266,13 +269,13 @@ void main(){
  // Clear air does not reserve a minimum cloud count or a minimum sheet alpha.
  // Compute this before the packed texture lookups and use the world column,
  // not the observer's weather, so distant moist banks can still be visible.
- if(presence<=0.)discard;
+ if(presence<=0.)return false;
  #ifdef HIGH_DECK
  // All tiers keep the upper-layer phase, genus weights and opacity law.
  // Sampling different wavelength bands is cheaper than marching the sheet.
  vec3 adv=meridianAdvect(n,uCloudBackHigh),ice=meridianDeckRegime(adv,humidity,2);
  presence*=meridianRegionalOpticalSupport(adv,humidity,2.);
- if(presence<.004)discard;
+ if(presence<.004)return false;
  vec3 pole=normalize(uCirrusWindAxis+vec3(.00001));
  vec3 swing=normalize(cross(pole,abs(pole.y)<.82?vec3(0.,1.,0.):vec3(1.,0.,0.)));
  vec3 p=vec3(dot(adv,swing),dot(adv,cross(pole,swing)),dot(adv,pole));
@@ -300,7 +303,7 @@ void main(){
  #else
  vec3 lowQ=meridianAdvect(n,uCloudBackLow),lowWave=meridianMacroWaves(lowQ,0.);
  float lowSupport=meridianMacroFactor(lowWave,humidity);
- if(lowSupport*presence<.003)discard;
+ if(lowSupport*presence<.003)return false;
  vec4 s=meridianLowFieldAdvected(uCloud,lowQ,lowWave);
  #endif
  float sun=dot(n,uSun),limb=meridianHorizonCos(vLightHeight),lit=smoothstep(-.12,.18,sun-limb);
@@ -356,7 +359,7 @@ void main(){
  float thickness=clamp(lowRelief.x+.22*(s.b-.5)+.23*(s.g-.5)+.49*(fineMass-.5),0.,1.);
  vec2 lowCell=vec2(smoothstep(.10,.88,thickness),lowRelief.y);
  float coverage=lowSupport*meridianDeckLowMask(body,lowReg,lowCell.x);
- if(coverage<=0.)discard;
+ if(coverage<=0.)return false;
  float core=smoothstep(.55,.69,body);
  float above=mix(smoothstep(-.09,.09,-dot(n,ray)),.5+.5*vDeckBounds.z,
                  (1.-inBank)*smoothstep(.035,.22,mu));
@@ -401,7 +404,7 @@ void main(){
  #endif
  alpha*=uDeckAlpha*smoothstep(8.,180.,dist)*meridianBankFade(uAerialEyeHeight,mu)*meridianDeckDistance(dist,uAerialEyeHeight,mu);
  if(!gl_FrontFacing)alpha*=inBank;
- if(alpha<.009)discard;
+ if(alpha<.009)return false;
  #ifdef HIGH_DECK
  vec2 optics=meridianDeckVolume(adv,meridianAdvect(ray,uCloudBackHigh),meridianAdvect(uSun,uCloudBackHigh),
     vLightHeight,vDeckBounds.y-vDeckBounds.x,dist,uDeckDetail,alpha,.14+.53*ice.y,2660.);
@@ -421,6 +424,10 @@ void main(){
  gl_FragColor=vec4(color,alpha);
  #include <tonemapping_fragment>
  #include <colorspace_fragment>
+ return true;
+}
+void main(){
+ if(!shadeOuterDeck())discard;
 }`;
 // Use the same program variants for preflight and the first actual draw.
 export function setDeckSides(low,middle,high,a){

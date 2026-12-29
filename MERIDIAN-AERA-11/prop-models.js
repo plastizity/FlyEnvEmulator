@@ -1,3 +1,4 @@
+import {fitFlightPanel} from './flight-deck.js';
 /* MERIDIAN / civil prop fleet. Everything is tessellated locally in real metres;
  * station axes: +X starboard, +Y upwards, -Z nose. Each stationary finish is
  * batched into one indexed mesh (including windows, livery, rivet-free seams).
@@ -522,10 +523,7 @@ function regional(f){
   airflowAnchors:{tip:[13.43,1.58,-.362],innerTip:[12.22,1.59,-.273],overWing:[6.26,1.540,-1.60],nose:[1.13,.57,-11.87]}};
 }
 function cabin(f,twin){
- const b=batch(),front=-.990,lens=-.974,white='#d3d8ca',dark='#22353b';
- const face=(x,y,ww,hh,col,z=lens)=>quad(b,f.lamps,col,[[x-ww/2,y-hh/2,z],[x+ww/2,y-hh/2,z],[x+ww/2,y+hh/2,z],[x-ww/2,y+hh/2,z]]);
- const stroke=(x,y,x2,y2,w,col,z=lens+.003)=>{const dx=x2-x,dy=y2-y,L=Math.hypot(dx,dy)||1,nx=-dy*w/(2*L),ny=dx*w/(2*L);quad(b,f.lamps,col,[[x+nx,y+ny,z],[x2+nx,y2+ny,z],[x2-nx,y2-ny,z],[x-nx,y-ny,z]]);};
- const disc=(x,y,r,col,z)=>{const p=[x,y,z],idx=[];for(let j=0;j<28;j++){const a=TAU*j/28;p.push(x+r*Math.cos(a),y+r*Math.sin(a),z);idx.push(0,1+j,1+(j+1)%28);}b.add(geom(p,idx),f.lamps,col);};
+ const b=batch();
  const top=twin?-.321:-.356,sl=twin?.059:.071;
  const c=[[-1.25,top-sl*2,-1.25],[-.81,top-sl*.91,-1.11],[-.42,top-.004,-1.057],[.45,top-.004,-1.057],[.91,top-sl*1.33,-1.11],[1.22,top-sl*2.6,-1.25]];
  for(let j=1;j<c.length;j++){
@@ -535,66 +533,15 @@ function cabin(f,twin){
  }
  const posts=twin?[[[-.99,-.56,-1.05],[-.865,.860,-1.48]],[[.847,-.51,-1.16],[.536,.820,-1.47]]]:[[[-.925,-.56,-1.08],[-.703,.82,-1.34]],[[.924,-.56,-1.08],[.715,.822,-1.34]]];
  for(const [a,d] of posts){tube(b,f.paint,twin?'#566566':'#b6b5a4',a,d,twin?.035:.027,twin?.032:.022);tube(b,f.metal,twin?'#84918b':'#888d84',[a[0]+.022,a[1],a[2]],[d[0]+.014,d[1],d[2]],.009,.007);}
- const dash=twin?-.456:-.435;
  // Soft glare-shield edge and a recessed row of guarded switches. The
  // analogue cabin has warm dark leather; the regional deck is cool graphite.
  for(let j=1;j<c.length;j++){
    const a=c[j-1],d=c[j];const shifted=q=>[q[0],q[1]-.013,q[2]+.005];
    tube(b,f.paint,twin?'#465451':'#74624f',shifted(a),shifted(d),.007,.007,6);
  }
- const sx=twin?-.51:.55;
- box(b,f.paint,twin?'#263332':'#343936',[sx,dash-.028,-1.012],[.158,.097,.047]);
- for(let j=0;j<4;j++){const xx=sx-.053+j*.035;
-   face(xx,dash-.008,.024,.021,j===3?'#ac8061':'#798882');
-   face(xx,dash-.047,.019,.034,'#465956',lens+.001);
-   stroke(xx,dash-.052,xx+.003,dash-.037,.005,'#c5c8b8',lens+.005);
- }
- const dial=(x,y,r,type)=>{
-  disc(x,y,r+.007,'#85918d',front+.007);disc(x,y,r+.003,'#242f31',front+.009);disc(x,y,r,'#1d2c31',lens);
-  for(let j=0;j<20;j++){const a=(35+j*290/19)*PI/180,dx=-Math.sin(a),dy=-Math.cos(a),inner=j%3===0?.74:.86;stroke(x+dx*r*inner,y+dy*r*inner,x+dx*r*.947,y+dy*r*.947,.0021,'#c7cdbf');}
-  if(type===1){face(x,y-.009,r*1.29,.003,'#d9ab76',lens+.005);stroke(x-r*.33,y+.005,x+r*.33,y+.005,.0036,'#cbd8cc',lens+.006);}
-  else if(type===0){for(let j=0;j<4;j++){const a=(.07+.091*j)*PI;stroke(x+r*.83*Math.cos(a),y+r*.83*Math.sin(a),x+r*.83*Math.cos(a+.05*PI),y+r*.83*Math.sin(a+.05*PI),.003,'#7dac88',lens+.006);}}
-  else{stroke(x-.021,y-.015,x+.014,y+.022,.003,'#e6d8a7',lens+.005);}
- };
- let dialAt;
- // A sculpted yoke sits below the gauges, not in the sight line. The
- // flattened wheel has properly radiused handles with a satin rubber finish.
- for(const cx of twin?[-.265,.293]:[-.148]){
-  const cy=-.695,zz=-.842;const pt=(x,y,d)=>[cx+x,cy+y,zz+d];
-  tube(b,f.paint,'#394240',pt(0,0,-.16),pt(0,0,.035),.034,.044,10);
-  path(b,f.paint,'#323a38',[[ -.128,.112,0],[-.132,.070,.02],[-.126,.006,.034],[-.085,-.018,.042],[.085,-.018,.042],[.126,.006,.034],[.132,.070,.02],[.128,.112,0]].map(q=>pt(...q)),.018,10);
-  box(b,f.metal,'#64706b',pt(0,.007,.044),[.128,.044,.033]);
- }
- if(!twin){
-   // Classic six-pack and restrained radio stack. Faces occupy only the lowest
-   // quarter of the useful forward field; no opaque glass plane over the sky.
-   for(const [x,y,t] of [[-.307,dash,0],[-.139,dash,1],[.029,dash,2],[-.307,dash-.109,2],[-.139,dash-.109,2],[.029,dash-.109,2]])dial(x,y,.051,t);
-   for(let i=0;i<2;i++){const x=.237,y=dash-.005-i*.081;box(b,f.paint,'#303b3c',[x,y,-1.014],[.267,.070,.046]);face(x,y,.205,.034,'#233b3e');
-    for(let j=0;j<5;j++){face(x-.069+j*.031,y,.015,.0036,i?'#81b6a9':'#e2ae6c',lens+.004);face(x-.075+j*.031,y+.008,.003,.013,i?'#81b6a9':'#e2ae6c',lens+.004);}}
-   dialAt=[-.307,dash,.039];
- }else{
-   // Wide glass flight deck: blue/brown split, attitude ladder, speed tape and
-   // map rings. Keep the central field clear even on narrow handheld displays.
-   const x=-.214,y=dash+.006,ww=.278,hh=.169;
-   for(const bx of [x,.144]){box(b,f.metal,'#5e706e',[bx,y,-1.015],[.321,.212,.047]);face(bx,y,ww+.006,hh+.010,'#21383f');}
-   face(x,y+.038,ww*.95,hh*.44,'#426d85',lens+.002);face(x,y-.038,ww*.95,hh*.44,'#78644b',lens+.002);
-   for(let j=-3;j<=3;j++)if(j!==0)stroke(x-.023,y+j*.015,x+.023,y+j*.015,.0014,white,lens+.005);
-   stroke(x-.041,y,x-.009,y,.0034,'#eed099',lens+.006);stroke(x+.009,y,x+.041,y,.0034,'#eed099',lens+.006);
-   for(let j=-4;j<=4;j++){stroke(x-.125,y+j*.015,x-.110,y+j*.015,.002,'#b4d5cd',lens+.005);stroke(x+.125,y+j*.015,x+.114,y+j*.015,.002,'#b4d5cd',lens+.005);}
-   const bx=.144;for(let rr=1;rr<4;rr++)for(let j=0;j<18;j++){const a=(20+j*140/18)*PI/180,e=a+140/18*PI/180,r=.033*rr;stroke(bx+r*Math.cos(a),y-.044+r*Math.sin(a),bx+r*Math.cos(e),y-.044+r*Math.sin(e),.0014,'#71968c',lens+.004);}
-   stroke(bx-.008,y-.052,bx+.023,y+.024,.003,'#8bc4aa',lens+.005);stroke(bx+.023,y+.024,bx+.083,y+.039,.003,'#8bc4aa',lens+.005);
-   dial(.424,dash,.059,2);dialAt=[.424,dash,.044];
- }
  const g=b.finish(twin?'Aster / glass flight deck':'L-11 / analogue flight deck');
  g.userData.panelCover=[.95,.68,.226,.281];
- const [xx,yy,rr]=dialAt;
- const pointer=new T.Mesh(geom([-.002,-.006,0, .002,-.006,0, .001,rr,0, -.001,rr,0],[0,1,2,0,2,3]),new T.MeshBasicMaterial({name:'Live needle',color:'#f6b671',side:T.DoubleSide}));
- pointer.name=twin?'Twin torque dial':'Indicated airspeed needle';pointer.position.set(xx,yy,lens+.012);g.add(pointer);
- g.userData.syncInstruments=flight=>{
-  const v=twin?clamp(Number(flight?.throttle)||0,0,1):clamp((Number(flight?.indicatedSpeed)||0)/95,0,1);
-  pointer.rotation.z=2.49-v*4.98;
- };
- return g;
+ return fitFlightPanel(g,twin?'turboprop':'trainer');
 }
 export function buildPropModel(id){
  if(id!=='trainer'&&id!=='turboprop')throw new RangeError('Unknown prop aircraft: '+id);

@@ -1,5 +1,5 @@
-// Compare the complete and culled reef and seabed in one paused simulation
-// sample. Exercise a real submersible, matching controls and WebGL shaders.
+// Compare a clipped dive and its full reef, seabed, shoals and wave ceiling
+// in one paused sample. Exercise the game controls and real WebGL shaders.
 const {chromium}=require('playwright'),assert=require('node:assert/strict');
 (async()=>{
  const browser=await chromium.launch(process.env.CHROMIUM_PATH?
@@ -68,13 +68,18 @@ const {chromium}=require('playwright'),assert=require('node:assert/strict');
    for(let i=0;i<3;i++){
     if(i){key('KeyC');await frame();await frame();}
     if(!m.underwater||s.mode!==i||!s.paused)throw Error('Missing stable underwater view');
-    const batch=m.reef;
+    const batch=m.reef,school=m.shoals;
     const clipped=batch.drawn,bedClipped=m.bottom.geometry.drawRange.count/3;
+    const ceilingClipped=m.surface.geometry.drawRange.count/3,fishClipped=school.mesh?.geometry.instanceCount??0;
     const a=render();
     const list=inspect();
     if(!list.length||list.some(o=>o.local!==early||o.boat&&!o.fog))
      throw Error('Submerged depth mismatch '+JSON.stringify(list));
     const full=batch.show(null,m.world.quaternion),bedFull=m.bedVisibility.restore();
+    const ceilingFull=m.ceilingVisibility.restore(),fishFull=school.show(null);
+    if(m.surface.geometry.drawRange.count!==3*ceilingFull||
+       (school.mesh?.geometry.instanceCount??0)!==fishFull||fishFull!==school.count)
+     throw Error('Incomplete reference geometry');
     const cover=s.terrain.material.uniforms.uPanelCover.value,mask=cover.clone();
     if((mask.x>0)!==(i===1))throw Error('Inconsistent sub console mask');
     cover.set(0,0,0,0);const b=render();cover.copy(mask);
@@ -82,7 +87,8 @@ const {chromium}=require('playwright'),assert=require('node:assert/strict');
     for(let j=0;j<b.pixels.length;j++){
      const d=Math.abs(a.pixels[j]-b.pixels[j]);if(d)diff++;max=Math.max(max,d);
     }
-    results.push({mode:i,clipped,full,bedClipped,bedFull,diff,max,submitted:a.tri,all:b.tri,error:gl.getError()});
+    results.push({mode:i,clipped,full,bedClipped,bedFull,ceilingClipped,ceilingFull,fishClipped,fishFull,
+     diff,max,submitted:a.tri,all:b.tri,error:gl.getError()});
     if(i===1)await checkPort(a.pixels);
    }
    s.setEnvironmentQuality('low');await frame();await frame();
@@ -112,10 +118,14 @@ const {chromium}=require('playwright'),assert=require('node:assert/strict');
   assert(result.lights.dayPixels>10000&&result.lights.left>500&&result.lights.right>500);
   assert(result.depth>14&&result.depth<32);
   assert(result.low<result.results[0].full&&result.low>0);
+  assert(result.results.some(r=>r.ceilingClipped<r.ceilingFull));
+  assert(result.results.some(r=>r.fishClipped<r.fishFull));
   for(const r of result.results){
    assert(r.clipped>0&&r.clipped<r.full);
    assert.equal(r.bedFull,18432);assert(r.bedClipped>0&&r.bedClipped<r.bedFull);
-   assert(r.all-r.submitted>=r.bedFull-r.bedClipped);
+   assert.equal(r.ceilingFull,4608);assert(r.ceilingClipped>=0&&r.ceilingClipped<=r.ceilingFull);
+   assert(r.fishClipped>=0&&r.fishClipped<=r.fishFull);
+   assert(r.all-r.submitted>=r.bedFull-r.bedClipped+r.ceilingFull-r.ceilingClipped+r.fishFull-r.fishClipped);
    assert.equal(r.error,0);assert(r.max<=1);
   }
  }finally{await browser.close();}

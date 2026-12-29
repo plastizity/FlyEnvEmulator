@@ -4,7 +4,7 @@
 import * as T from './vendor/three.module.min.js';
 import {buildSportDeck} from './jet-models.js';
 import {SLATE_EXHIBIT} from './slate-art-form.js';
-const TAU=2*Math.PI,PI=Math.PI,cl=(x,a,b)=>Math.max(a,Math.min(b,x)),finite=(n,def=0)=>Number.isFinite(n)?n:def;
+const TAU=2*Math.PI,PI=Math.PI,cl=(x,a,b)=>Math.max(a,Math.min(b,x));
 const mix=(x,y,s)=>x+(y-x)*s, colorCache=new Map();
 function col(hex){if(!colorCache.has(hex))colorCache.set(hex,new T.Color(hex));return colorCache.get(hex)}
 function mat(name,roughness,metalness){const m=new T.MeshStandardMaterial({vertexColors:true,roughness,metalness});m.name=name;return m}
@@ -506,7 +506,6 @@ function heronExhibition(L){
  const root=b.end();polishExhibitBuffers(root);root.userData.sculpture='Heron • independent axial ribbon original';return root;
 }
 
-const axis=new T.Vector3(0,0,1);
 /** Air-show visual adapters only. Both model IDs refer to decorative game appearances. */
 export function buildStealthFighterModel(id){
  if(id!=='j20'&&id!=='f35')throw new RangeError('Unknown show appearance: '+id);
@@ -520,7 +519,6 @@ export function buildStealthFighterModel(id){
   if(long&&mesh.material===L.paint)mesh.geometry.userData.preserveLODBoundaries=true;
  }
  plane.userData.variant=id;plane.userData.category='Decorative air-show miniature';
- const update=(flight={},dt=0,mode=0)=>{if(mode===1){deck.needle.quaternion.setFromAxisAngle(axis,-finite(flight.bank)*PI/180);deck.needle.position.y=deck.rest-cl(finite(flight.pitchAngle),-16,16)*.0015}};
- deck.g.userData.syncInstruments=flight=>update(flight,0,1);
+ const update=(flight,dt,mode)=>{if(mode===1)deck.g.userData.syncInstruments(flight);};
  return {plane,cockpit:deck.g,camera,airflowAnchors,update};
 }

@@ -128,7 +128,10 @@ vec3 field(vec3 n,float freq){
          a.y*texture2D(uCloud,n.zx*freq+drift+vec2(.76,.24)).rgb+
          a.z*texture2D(uCloud,n.xy*freq+drift+vec2(.34,.81)).rgb;
 }
-void main(){
+// Let empty and rear-facing fragments leave before the texture work.
+// A bare discard can still run that work in a derivative helper lane.
+// Keep the discard in main so neither colour nor depth is written.
+bool shadeMiddleDeck(){
   #include <logdepthbuf_fragment>
   vec3 n=normalize(vNormal),ray=normalize(vRelCamera);
   // From outside only outward-facing entry skins are opaque. Inside the bank
@@ -136,9 +139,9 @@ void main(){
   // Blending through the local base/top bounds is continuous in altitude.
   float inBank=smoothstep(vMidBounds.x-110.,vMidBounds.x+35.,uMidEyeHeight)*
      (1.-smoothstep(vMidBounds.y-35.,vMidBounds.y+110.,uMidEyeHeight));
-  if(!gl_FrontFacing&&inBank<.001)discard;
+  if(!gl_FrontFacing&&inBank<.001)return false;
   float mh=.5,midPresence=1.; /*WX_MID_GENUS*/
-  if(midPresence<.004)discard;
+  if(midPresence<.004)return false;
   // Three scales give a broad weather sheet, broken-up cloud bodies and fine
   // wisps. Erosion changes silhouette without a second shell or extra samples.
   vec3 f0=field(n,3.1);
@@ -164,7 +167,7 @@ void main(){
   // the middle LOWER skin where the two underside representations coincide.
   if(vMidShape.x<0.)alpha*=1.-.70*strata.z;
   alpha=clamp(alpha,0.,.993)*meridianBankFade(uMidEyeHeight,viewCos)*meridianDeckDistance(length(vRelCamera),uMidEyeHeight,viewCos);
-  if(alpha<.012)discard;
+  if(alpha<.012)return false;
   float sun=dot(n,uSun),cloudHeight=mix(vMidBounds.x,vMidBounds.y,.5+.5*vMidShape.x);
   float limb=meridianHorizonCos(cloudHeight);
   float directSun=meridianSolarVisibility(sun,cloudHeight);
@@ -206,6 +209,10 @@ void main(){
   gl_FragColor.rgb=meridianDeckVeil(gl_FragColor.rgb,length(vRelCamera),sun,uMidEyeHeight,dot(ray,uSun),lit,dot(ray,n));
   #include <tonemapping_fragment>
   #include <colorspace_fragment>
+  return true;
+}
+void main(){
+  if(!shadeMiddleDeck())discard;
 }
 `;
 

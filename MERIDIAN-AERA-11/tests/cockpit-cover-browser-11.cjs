@@ -5,8 +5,8 @@ const {chromium}=require('playwright');
 const assert=require('node:assert/strict');
 const base=process.argv[2]||'http://127.0.0.1:8767/';
 const cases=[
- {msaa:0,width:512,height:288,site:'coast',views:[['business',.5],['trainer',.2],['fighter',.9]]},
- {msaa:1,width:486,height:324,site:'alpine',views:[['airliner',.5],['business',.1],['turboprop',.8]]}
+ {msaa:0,width:512,height:288,site:'coast',views:[['business',.5],['trainer',.2],['fighter',.9],['bush',.5],['aerobat',.8]]},
+ {msaa:1,width:486,height:324,site:'alpine',views:[['airliner',.5],['business',.1],['turboprop',.8],['sailplane',.5]]}
 ];
 (async()=>{
  const browser=await chromium.launch(process.env.CHROMIUM_PATH?

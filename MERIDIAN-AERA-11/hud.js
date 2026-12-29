@@ -63,8 +63,22 @@ Object.assign(FLEET,{
   earthrace:['Earthrace','M24 1L28 19 40 26 41 11 44 31 39 38 36 30 27 25 24 42 21 25 12 30 9 38 4 31 7 11 8 26 20 19Z','M24 16v9']
 });
 FLEET[CRUISER_ID]=['Hypersonic Cruiser','M24 2L20 10 15 19 2 39 19 33 24 40 29 33 46 39 33 19 28 10Z','M24 17v9'];
+// Keep the original 25 stable indices, also on saved launch cards.
+Object.assign(FLEET,{
+  bush:['短距丛林机','M24 3q3 0 3 10v2h17v6l-17 1-1 11 7 2v3h-8l-1 3-1-3h-8v-3l7-2-1-11-17-1v-6h17v-2q0-10 3-10Z','M16 6h16M16 22l6 6m10-6-6 6'],
+  sailplane:['电动滑翔机','M24 2q2 0 2 15l21 4v2l-21-1-1 14 6 2v2H17v-2l6-2-1-14-21 1v-2l21-4Q22 2 24 2Z','M24 10v4'],
+  aerobat:['特技双翼机','M24 3q3 0 3 8h13l2 4-3 2H9l-3-2 2-4h13q0-8 3-8Zm-3 16h6v3h12l1 5H27l-1 6 6 3v3H16v-3l6-3-1-6H8l1-5h12Z','M17 5h14M13 17v5m22-5v5'],
+  tug:['港湾拖轮','M24 4Q38 5 38 16v19l-6 5H16l-6-5V16Q10 5 24 4Z','M14 16h20v8H14zM18 31h12M24 9v4'],
+  foil:['水翼渡船','M24 2q8 8 8 18v18H16V20Q16 10 24 2Z','M4 15h40M8 34h32M19 22h10'],
+  outrigger:['侧浮体轻艇','M29 2Q39 22 29 42Q19 22 29 2ZM11 10Q6 22 11 35Q16 22 11 10Z','M11 17l21-3M11 27l21 3'],
+  reefpod:['单人微潜艇','M24 6a15 15 0 1 1 0 30 15 15 0 1 1 0-30Zm-13 31h26v3H11Z','M6 19v7m36-7v7M15 16q9-10 18 0'],
+  bathyscaphe:['深潜作业舱','M13 10h22l3 21-5 5H15l-5-5ZM18 5h12v5H18Z','M15 37l-6 4m24-4 6 4M13 14H6v13l4 3m25-16h7v14M24 16a6 6 0 1 0 .1 0'],
+  mantis:['翼形观光艇','M24 3Q32 6 32 15L46 28v4l-16-4-4 8 5 4H17l5-4-4-8-16 4v-4L16 15Q16 6 24 3Z','M19 14q5-5 10 0M15 22l-6 5m24-5 6 5']
+});
 const FLEET_IDS=Object.keys(FLEET);
 const isMarine=id=>Object.hasOwn(MARINE_PROFILES,id);
+const isDive=id=>MARINE_PROFILES[id]?.kind==='submersible';
+const fleetGroup=id=>isDive(id)?'dive':isMarine(id)?'surface':'air';
 const aeroPhase=new Set(['normal','approach','stalled']);
 const finite01=v=>Number.isFinite(v)&&v>=0&&v<=1;
 const signedDecimal=(x,p=1)=>{
@@ -76,6 +90,15 @@ const isSkin=id=>Object.hasOwn(SKIN_BASE,id);
 const validId=id=>Object.hasOwn(FLEET,id);
 const quantity=(v,digits=0)=>Number.isFinite(v)?v.toFixed(digits):'–';
 const escapeHTML=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const filters=[['all','全部'],['air','飞行'],['surface','水面'],['dive','水下']];
+function filterHangar(h,group){
+  const list=h.querySelector('.fh-fleet-tabs');
+  h.dataset.group=group;
+  for(const b of h.querySelectorAll('[data-fleet]'))b.setAttribute('aria-pressed',String(b.dataset.fleet===group));
+  for(const b of list.querySelectorAll('[data-aircraft]'))b.hidden=group!=='all'&&fleetGroup(b.dataset.aircraft)!==group;
+  list.querySelector('.fh-static-exhibit-card').hidden=group!=='all';
+  list.scrollTop=0;
+}
 function hangar(where){
   const tabs=FLEET_IDS.map(id=>{
     const [label,path,line]=FLEET[id];
@@ -83,9 +106,13 @@ function hangar(where){
   }).join('');
   return `<section id="fh-hangar-${where}" class="fh-hangar" aria-label="海空载具库">
     <div class="fh-hangar-head"><b>选择载具 · 航空与航海</b><small>FLEET INDEX <i class="fh-index">03 / ${pad(FLEET_IDS.length)}</i></small></div>
+    <div class="fh-filters" role="group" aria-label="筛选载具">${filters.map(([key,label])=>{
+      const count=key==='all'?FLEET_IDS.length:FLEET_IDS.filter(id=>fleetGroup(id)===key).length;
+      return `<button type="button" data-fleet="${key}" aria-pressed="${key==='all'}">${label} <small>${count}</small></button>`;
+    }).join('')}</div>
     <div class="fh-hangar-split"><div class="fh-fleet-tabs" role="group" aria-label="选择载具，共 ${FLEET_IDS.length} 款">${tabs}<button type="button" data-static-exhibit class="fh-static-exhibit-card" title="RT-2PM 仅供静态查看，不可选择驾驶" aria-label="RT-2PM 静态展品，不可驾驶；仅查看外观"><svg aria-hidden="true" viewBox="0 0 48 44"><rect x="8" y="10" width="32" height="24" rx="3" fill="none" stroke="currentColor" stroke-width="3"/><path d="M14 29l8-9 6 5 5-7 3 11z" fill="currentColor"/></svg><span>RT-2PM <small>静态展品 · 不可驾驶</small></span></button></div>
     <div class="fh-fleet-info" aria-live="polite"><small class="fh-dossier-mark">VEHICLE FILE <i>／</i> 游戏参数</small><div class="fh-fleet-name"><strong class="fh-plane-name"></strong><span class="fh-engine-name"></span></div>
-      <p class="fh-plane-desc"></p><div class="fh-envelope"><span title="游戏机型的参考巡航真空速；实际取决于高度和油门"><i class="fh-cruise-caption">巡航</i> <b class="fh-ref-cruise"></b> <i class="fh-cruise-unit">km/h TAS</i></span><span title="固定模拟重量下的参考失速等效空速；不等于所有高度的真空速"><i class="fh-stall-caption">失速</i> <b class="fh-ref-stall"></b> <i class="fh-stall-unit">km/h EAS</i></span><span class="fh-size-field"><i class="fh-size-caption">翼展</i> <b class="fh-ref-span"></b> m</span><span class="fh-game-engine" hidden></span><span><i>喷流特效</i><b class="fh-jet-support">—</b></span><span class="fh-civil-param" hidden title="游戏波阻逐渐增加的马赫数"><i>阻力起始</i><b class="fh-drag-rise">—</b> M</span><span class="fh-civil-param" hidden title="超速额外阻力参考，不是硬限速"><i>超速参考</i><b class="fh-max-mach">—</b> M</span><span class="fh-civil-param" hidden title="正向拉杆负荷软限制，非结构极限"><i>载荷软参考</i><b class="fh-max-g">—</b> g</span><span class="fh-civil-param" hidden title="游戏控制辅助强度，非实机自动驾驶"><i>操控辅助</i><b class="fh-flight-assist">—</b></span></div></div></div>
+      <p class="fh-plane-desc"></p><div class="fh-envelope"><span title="游戏机型的参考巡航真空速；实际取决于高度和油门"><i class="fh-cruise-caption">巡航</i> <b class="fh-ref-cruise"></b> <i class="fh-cruise-unit">km/h TAS</i></span><span title="固定模拟重量下的参考失速等效空速；不等于所有高度的真空速"><i class="fh-stall-caption">失速</i> <b class="fh-ref-stall"></b> <i class="fh-stall-unit">km/h EAS</i></span><span class="fh-size-field"><i class="fh-size-caption">翼展</i> <b class="fh-ref-span"></b> m</span><span class="fh-game-engine" hidden></span><span class="fh-jet-field"><i>喷流特效</i><b class="fh-jet-support">—</b></span><span class="fh-extra-field" hidden><i class="fh-extra-label"></i><b class="fh-extra-value"></b></span><span class="fh-control-field" hidden><i class="fh-control-label"></i><b class="fh-control-value"></b></span><span class="fh-civil-param" hidden title="游戏波阻逐渐增加的马赫数"><i>阻力起始</i><b class="fh-drag-rise">—</b> M</span><span class="fh-civil-param" hidden title="超速额外阻力参考，不是硬限速"><i>超速参考</i><b class="fh-max-mach">—</b> M</span><span class="fh-civil-param" hidden title="正向拉杆负荷软限制，非结构极限"><i>载荷软参考</i><b class="fh-max-g">—</b> g</span><span class="fh-civil-param" hidden title="游戏控制辅助强度，非实机自动驾驶"><i>操控辅助</i><b class="fh-flight-assist">—</b></span></div></div></div>
     ${where==='help'?'<div class="fh-switch-row"><small class="fh-switch-note">将结束当前航段，从本次起点重新开始。</small><button type="button" data-do="switchAircraft" disabled>更换机型并重新起飞</button></div>':''}
     </section>`;
 }
@@ -181,7 +208,7 @@ function commandList(layout,id) {
     const keys=(a,b)=>'<kbd>'+a+'</kbd>'+ (b?' / <kbd>'+b+'</kbd>':'');
     const r=(k,v)=>'<li><b>'+k+'</b><span>'+v+'</span></li>';
     return [r('左 / 右转',keys('←','→')+' 或 '+keys(az?'Q':'A','D')),
-      ...(id==='sub'?[r('上浮 / 下潜',keys('↑','↓')+' 或 '+keys(az?'Z':'W','S'))]:[]),
+      ...(isDive(id)?[r('上浮 / 下潜',keys('↑','↓')+' 或 '+keys(az?'Z':'W','S'))]:[]),
       r('增减动力',keys('Shift','Ctrl')),r('减速','按住 '+keys('B')),
       r('视角 / 电影跟拍',keys('C','K')),r('环绕视角','拖动旋转'),r('镜头远近','电脑滚轮 / 手机滑块'),r('地图','点按小地图展开'),
       r('重新出航',keys('R')),r('时间倍率',keys('T')+' · 1 / 10 / 100×'),
@@ -593,6 +620,8 @@ export class HUD {
         return;
       }
       const site=e.target.closest('[data-terrainsite]');if(site){if(!this.started){const loc=window.location,href=urlForTerrainSite(loc?.href,site.dataset.terrainsite);const status=id('terrain-status');if(href&&href!==loc.href){status.textContent='正在载入地貌…';loc.assign(href);}else if(!href){status.textContent='请用浏览器打开下载的 HTML。';}}return;}
+      const filter=e.target.closest('[data-fleet]');
+      if(filter){filterHangar(filter.closest('.fh-hangar'),filter.dataset.fleet);return;}
       const slot=e.target.closest('[data-aircraft]');if(slot){this.pickAircraft(slot.dataset.aircraft);return;}const b=e.target.closest('[data-do]');if(b)this.action(b.dataset.do,e);});
     this.listen(this.joy,'pointerdown',e=>{if(!this.started||this.paused||this.help||this.crashed||this.stickPointer!==null||this.root.dataset.touchmode!=='stick'||(e.pointerType==='mouse'&&e.button!==0))return;
       e.preventDefault();this.stickPointer=e.pointerId;this.joy.setPointerCapture?.(e.pointerId);this.joy.classList.add('held');this.moveStick(e);});
@@ -724,7 +753,7 @@ export class HUD {
     this.root.querySelectorAll('.fh-layout').forEach(s=>s.value=this.layout);
     this.root.querySelectorAll('.fh-keylist').forEach(ul=>ul.innerHTML=commandList(this.layout,this.activeAircraft));
     if(isMarine(this.activeAircraft)){
-      const sub=this.activeAircraft==='sub',az=this.layout==='azerty';
+      const sub=isDive(this.activeAircraft),az=this.layout==='azerty';
       const steer='← → 或 '+(az?'Q':'A')+' / D 转向。';
       const dive=sub?'↑ / '+(az?'Z':'W')+' 上浮，↓ / S 下潜。':'';
       const keys=steer+dive+'Shift / Ctrl 调节动力，按住 B 减速。';
@@ -736,12 +765,12 @@ export class HUD {
   berthName(id){
     if(this.cb.seaRoute==='front')return '雨带前缘';
     if(this.cb.seaRoute==='storm')return '风暴海域';
-    return id==='sub'&&!this.openDive?'珊瑚礁':'开阔海域';
+    return isDive(id)&&!this.openDive?'珊瑚礁':'开阔海域';
   }
   showBerth(id,vessel){
     // Direct links select the vehicle before its first frame. Show the
     // requested site immediately, then read the resolved spawn once.
-    const sub=id==='sub',depth=vessel?.depth??-MARINE_PROFILES[id].spawnAltitude;
+    const sub=isDive(id),depth=vessel?.depth??-MARINE_PROFILES[id].spawnAltitude;
     // A failed reef search returns the open-water berth (over 45 m deep).
     if(sub&&vessel?.waterDepth>45)this.openDive=true;
     const name=this.berthName(id);
@@ -755,6 +784,18 @@ export class HUD {
     put('.fh-plane-name',skin?(PROFILES[id]?.name||cls):p.name||cls);put('.fh-engine-name',skin?'外观版 · 无武装':id==='concorde'?'民用超音速 · 游戏飞行动力':p.engineLabel||cls);
     put('.fh-plane-desc',skin?('采用'+(SKIN_BASE[id]==='business'?'公务机':'客机')+'的游戏飞行模型；以下不是实机性能。'+(id==='swan'?'翼形变化仅作外观动画。':'')):p.description||'');
     if(!sea&&Array.isArray(p.inputFeel)){const feel=p.inputFeel.map(x=>Math.round(x*100)+'%');const d=h.querySelector('.fh-plane-desc');d.textContent+=' 游戏输入灵敏度（俯仰/滚转/偏航）：'+feel.join(' / ')+'。';}
+    // The values are profile coefficients, not measured maximum manoeuvres.
+    const fixed=!skin&&Number.isFinite(p.rollRate),dive=isDive(id);
+    h.querySelector('.fh-jet-field').hidden=sea||fixed&&p.kind!=='jet';
+    h.querySelector('.fh-extra-field').hidden=h.querySelector('.fh-control-field').hidden=!sea&&!fixed;
+    if(sea||fixed){
+      put('.fh-extra-label',dive?'潜深上限':sea?'船宽':'机长');
+      put('.fh-extra-value',quantity(dive?p.maxDepth:sea?p.span:p.length,dive?0:1)+' m');
+      put('.fh-control-label',dive?'升降速率':sea?'转向基准':'滚转基准');
+      put('.fh-control-value',dive?quantity(p.climbRate,2)+' m/s':quantity((sea?p.turn:p.rollRate)*DEG,1)+' °/s');
+      h.querySelector('.fh-control-field').setAttribute('title',dive?'游戏纵向升降设定，受水面和海床限制':'游戏操控基准值，实际角速度随速度、姿态和惯性变化');
+    }
+    if(h.dataset.group&&h.dataset.group!=='all'&&h.dataset.group!==fleetGroup(id))filterHangar(h,'all');
     put('.fh-jet-support',JET_VISUAL_CARDS.has(id)?'已接入':(sea||p.kind!=='jet')?'不适用':'未接入');
     const rm=gameReheatMode(id);if(rm!=='off'){const d=h.querySelector('.fh-plane-desc');d.textContent+=rm==='show'?' G：独立尾焰展示，仅视觉。':' G：游戏加力（高油门时）。';}
     put('.fh-cruise-caption',skin?'游戏巡航':'巡航');put('.fh-cruise-unit',sea?'km/h':'km/h TAS');
@@ -797,7 +838,7 @@ export class HUD {
     }
     if(where==='help'){
       const go=h.querySelector('[data-do="switchAircraft"]');go.disabled=id===this.activeAircraft;
-      go.textContent=id==='sub'?'更换载具并开始潜航':sea?'更换载具并重新出航':'更换机型并重新起飞';
+      go.textContent=isDive(id)?'更换载具并开始潜航':sea?'更换载具并重新出航':'更换机型并重新起飞';
       put('.fh-switch-note',sea?'将结束当前航段，从'+this.berthName(id)+'出发。':'将结束当前航段，从本次起点重新开始。');
     }
   }
@@ -811,7 +852,7 @@ export class HUD {
     this.vehicleControls(id);
   }
   vehicleControls(id){
-    const sea=isMarine(id),sub=id==='sub',d=this.root,scenic=id===CRUISER_ID;
+    const sea=isMarine(id),sub=isDive(id),d=this.root,scenic=id===CRUISER_ID;
     this.mapOverlay?.close({resume:false,focus:false});this.liftAll();d.dataset.domain=sea?'sea':'air';d.dataset.touchmode=sea?'keys':this.stickMode;this.touchAB.hidden=gameReheatMode(id)==='off';d.dataset.canab=String(!this.touchAB.hidden);this.preAirflow.hidden=sea||isAerostat(id)||scenic;this.cb.onTouchLayout?.();
     d.dataset.fixedWing=String(!sea&&!scenic&&!isAerostat(id));
     // No previous hull readings on an intervening aircraft/sub frame.
@@ -1000,7 +1041,7 @@ export class HUD {
     if(!Object.is(this.lastHeading,t.heading)){paintHeading(this.tape,t.heading);this.lastHeading=t.heading;}
     if(this.lastPitch!==t.pitch||this.lastRoll!==t.roll){paintAttitude(this.att,t.pitch,t.roll);this.lastPitch=t.pitch;this.lastRoll=t.roll;}
     this.set('heading',Number.isFinite(t.heading)?hdg3(t.heading)+'°':'–––°');this.set('heading-cardinal',compassPoint(t.heading));
-    const sea=isMarine(this.activeAircraft),sub=this.activeAircraft==='sub',scenic=this.activeAircraft===CRUISER_ID&&flight.scenic===true;
+    const sea=isMarine(this.activeAircraft),sub=isDive(this.activeAircraft),scenic=this.activeAircraft===CRUISER_ID&&flight.scenic===true;
     const aero=this.showAero(flight,boost||descend);
     // Speed is displayed in km/h; internal instruments and solver units stay unchanged.
     this.set('speed-unit',scenic?'游戏 km/h':aero?'km/h TAS':'km/h');

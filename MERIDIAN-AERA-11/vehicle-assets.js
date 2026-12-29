@@ -1,3 +1,5 @@
+import {buildSportAircraft} from './sport-aircraft.js';
+import {fitFlightPanel,buildSportCockpit} from './flight-deck.js';
 // Existing procedural vehicle asset factory only. Opaque appearance resources; no scene, camera or LOD owner.
 import * as T from './vendor/three.module.min.js';
 import { buildPropModel } from './prop-models.js';
@@ -320,11 +322,7 @@ function buildPlane(){
 }
 function buildCockpit(){
   const b=builder(),shell=paintMaterial('Embossed cockpit charcoal',.88,.04),trim=paintMaterial('Machined bezels',.51,.25);
-  const display=new T.MeshBasicMaterial({vertexColors:true,side:T.DoubleSide});display.name='Flight deck instruments';
   const box=(x,y,z,w,h,d,mat,color)=>b.add(new T.BoxGeometry(w,h,d),mat,A(x,y,z),undefined,undefined,color);
-  const face=(x,y,w,h,col,z=-1.062)=>poly(b,[[x-w/2,y-h/2,z],[x+w/2,y-h/2,z],[x+w/2,y+h/2,z],[x-w/2,y+h/2,z]],display,col);
-  const line=(x,y,x2,y2,w,col,z)=>{const d=Math.hypot(x2-x,y2-y)||1,nx=-(y2-y)*w/(2*d),ny=(x2-x)*w/(2*d);
-    poly(b,[[x+nx,y+ny,z],[x2+nx,y2+ny,z],[x2-nx,y2-ny,z],[x-nx,y-ny,z]],display,col);};
   // A single upholstered glare shield, not five unconnected facets. The
   // softened double curvature is legible in daylight without a woven bitmap.
   const edge=x=>-.399-.19*(Math.abs(x)/1.09)**2.12;
@@ -369,60 +367,9 @@ function buildCockpit(){
     segment(b,A(k*.919,.705,-1.57),A(k*.47,.97,-1.25),.036,.027,shell,'#485453');
     segment(b,A(k*1.03,-.58,-1.02),A(k*.80,-.56,.02),.054,.041,shell,'#344344');
   }
-  const pfd={x:-.192,y:-.513,w:.248,h:.155},hsi={x:.093,y:-.52,r:.063},eng={x:.294,y:-.522,r:.045};
-  for(const [cx,cy,w,h] of [[pfd.x,pfd.y,pfd.w+.020,pfd.h+.016],[hsi.x,hsi.y,.167,.154],[eng.x,eng.y,.164,.154]]){
-    box(cx,cy,-1.041,w+.020,h+.020,.043,trim,'#6e7a79');
-    box(cx,cy,-1.015,w,h,.020,shell,'#233034');
-  }
-  face(pfd.x,pfd.y,pfd.w,pfd.h,'#417995',-1.001);
-  face(hsi.x,hsi.y,.157,.140,'#10232b',-1.001);
-  face(eng.x,eng.y,.155,.14,'#13252c',-1.001);
-  // Fixed bezel legends, not simulated numeric readouts. Drawn once, with
-  // coarse strokes and high contrast; no live text textures or extra batches.
-  const legends={A:['111','101','111','101','101'],T:['111','010','010','010','010'],
-    H:['101','101','111','101','101'],D:['110','101','101','101','110'],G:['111','100','101','101','111'],
-    P:['111','101','111','100','100'],W:['10001','10001','10101','10101','01010'],R:['110','101','110','101','101']};
-  const legend=(text,cx,cy)=>{const unit=.0032,sz=(text.length-1)+[...text].reduce((n,c)=>n+legends[c][0].length,0);let col=0;
-    for(const ch of text){const g=legends[ch];for(let y=0;y<5;y++)for(let i=0;i<g[y].length;){
-      if(g[y][i]==='0'){i++;continue;}let j=i+1;while(j<g[y].length&&g[y][j]==='1')j++;
-      face(cx+unit*(col+(i+j)/2-sz/2),cy+unit*(2-y),(j-i)*unit,unit,'#c4cec8',-.997);i=j;}col+=g[0].length+1;}};
-  for(const [x,y,t] of [[pfd.x,-.421,'ATT'],[hsi.x,-.423,'HDG'],[eng.x,-.423,'PWR']]){
-    box(x,y,-1.019,.074,.034,.021,shell,'#202d32');legend(t,x,y);}
-  for(const side of [-1,1]){const x=.59*side,y=-.54;
-    box(x,y,-1.044,.215,.100,.039,trim,'#465453');box(x,y,-1.014,.195,.079,.017,shell,'#19282b');
-    for(let i=0;i<8;i++)face(x-.078+.0225*i,y,.006,.061,'#536366',-.998);}
-  const dial=(x,y,r,col)=>{for(let n=0;n<12;n++){const a=n*Math.PI/6,rr=(n%3===0?.74:.86)*r,c=Math.cos(a),s=Math.sin(a);
-    line(x+rr*s,y+rr*c,x+r*s,y+r*c,.0027,col,-.996);}};
-  dial(hsi.x,hsi.y,hsi.r,'#a4c9c4');dial(eng.x-.007,eng.y,eng.r,'#c1cac3');
-  // Unlike the moving compass pointer, these witness marks are fixed.
-  for(const [cx,cy,r] of [[hsi.x,hsi.y,hsi.r],[eng.x-.007,eng.y,eng.r]]){
-    poly(b,[[cx-.005,cy+r+.002,-.994],[cx+.005,cy+r+.002,-.994],[cx,cy+r-.006,-.994]],display,'#e4c48c');}
-  for(let j=0;j<9;j++){const a=(-105+j*24)*Math.PI/180,d=a+15*Math.PI/180,r=eng.r*.85;
-    line(eng.x-.007+r*Math.sin(a),eng.y+r*Math.cos(a),eng.x-.007+r*Math.sin(d),eng.y+r*Math.cos(d),.0027,j<7?'#6aa29b':'#d3a365',-.995);}
-  for(let k=0;k<4;k++)face(eng.x+.052,eng.y-.037+k*.022,.020,.006,k<3?'#6b9d85':'#bd9c6d',-.994);
-  for(let k=-2;k<=2;k++){const y=pfd.y+k*.022;line(pfd.x+pfd.w*.34,y,pfd.x+pfd.w*.46,y,.002,'#c7d3c7',-.991);
-    line(pfd.x-pfd.w*.46,y,pfd.x-pfd.w*.40,y,.002,'#c7d3c7',-.991);}
-  line(pfd.x-.044,pfd.y,pfd.x-.013,pfd.y,.004,'#f5ce82',-.990);line(pfd.x+.013,pfd.y,pfd.x+.044,pfd.y,.004,'#f5ce82',-.990);
-  line(pfd.x-.013,pfd.y,pfd.x,pfd.y-.009,.003,'#f5ce82',-.990);line(pfd.x,pfd.y-.009,pfd.x+.013,pfd.y,.003,'#f5ce82',-.990);
-  // Selector knobs surrounding the screens are shallow cylinders (no draw per knob).
-  const axial=new T.Quaternion().setFromUnitVectors(Y,Z);
-  for(const [cx,cy] of [[-.35,-.464],[-.35,-.535],[.408,-.485],[.408,-.548]]){
-    b.add(new T.CylinderGeometry(.014,.018,.018,12),trim,A(cx,cy,-1.029),axial,undefined,'#879291');
-    b.add(new T.CylinderGeometry(.013,.014,.017,12),shell,A(cx,cy,-1.014),axial,undefined,'#394749');}
-  // Tactile non-functional cabin controls belong to the interior model
-  // itself. They stay low and outboard, clear of the live primary instruments
-  // and horizon; all grip stitching/bezels share the existing three materials.
+  // Guarded switches behind each movable wheel.
   for(const side of [-1,1]){
-    const x=side<0?-.57:.596, y=-.557;
-    b.add(new T.SphereGeometry(1,14,9),shell,A(x,y-.035,-.917),undefined,A(.055,.049,.125),'#263339');
-    wire([[x-.145,y+.059,-.917],[x-.124,y-.006,-.901],[x-.067,y-.039,-.894],
-          [x,y-.048,-.901],[x+.069,y-.033,-.9],[x+.12,y+.004,-.912],[x+.144,y+.060,-.919]],
-          .0125,trim,'#58656a');
-    for(const h of [-1,1]){
-      const pts=[[x+h*.138,y+.061,-.916],[x+h*.145,y+.102,-.928],[x+h*.139,y+.118,-.934]];
-      wire(pts,.0155,shell,'#273238');
-      b.add(new T.SphereGeometry(1,10,7),shell,A(...pts[2]),undefined,A(.018,.014,.021),'#344047');
-    }
+    const x=side<0?-.57:.596;
     const cx=x+side*.13,cy=-.489;
     box(cx,cy,-1.032,.154,.062,.027,trim,'#404e51');box(cx,cy,-1.012,.144,.051,.015,shell,'#253135');
     for(let k=0;k<4;k++)box(cx+(k-1.5)*.030,cy,-.999,.017,.021,.009,shell,k===2?'#9d8c70':'#737f7c');
@@ -431,54 +378,28 @@ function buildCockpit(){
   // Inscribed silhouette in camera slopes (right / forward, down / forward).
   // Half-width, lower edge, top intercept and quadratic drop across the shield.
   g.userData.panelCover=[.98,.805,.222,.39];
-  // A single persistent buffer paints a clipped attitude display, magnetic
-  // compass and thrust needle. No canvas textures, per-frame meshes or uploads
-  // when in either exterior view. Bank/pitch are presentation only.
-  const cap=36,pos=new Float32Array(cap*3),color=new Float32Array(cap*3),nor=new Float32Array(cap*3);
-  for(let i=0;i<cap;i++)nor[i*3+2]=1;
-  const geo=new T.BufferGeometry();geo.setAttribute('position',new T.BufferAttribute(pos,3).setUsage(T.DynamicDrawUsage));
-  geo.setAttribute('normal',new T.BufferAttribute(nor,3));geo.setAttribute('color',new T.BufferAttribute(color,3).setUsage(T.DynamicDrawUsage));
-  geo.setIndex(Array.from({length:cap},(_,i)=>i));const m=new T.Mesh(geo,display);m.frustumCulled=false;m.name='Live attitude, compass and thrust';g.add(m);
-  const colors=['#805e47','#e8e0c8','#80e0d3','#f0bd76'].map(c=>new T.Color(c));
-  const xs=[-pfd.w/2,pfd.w/2,pfd.w/2,-pfd.w/2],ys=[-pfd.h/2,-pfd.h/2,pfd.h/2,pfd.h/2];
-  const xx=new Float32Array(8),yy=new Float32Array(8),bx=new Float32Array(2),by=new Float32Array(2);
-  let n=0;const vert=(x,y,z,k)=>{const c=colors[k],i=3*n++;pos[i]=x;pos[i+1]=y;pos[i+2]=z;color[i]=c.r;color[i+1]=c.g;color[i+2]=c.b;};
-  const strip=(x0,y0,x1,y1,w,z,k)=>{const l=Math.hypot(x1-x0,y1-y0)||1,px=-(y1-y0)*w/(2*l),py=(x1-x0)*w/(2*l);
-    vert(x0+px,y0+py,z,k);vert(x0-px,y0-py,z,k);vert(x1-px,y1-py,z,k);vert(x0+px,y0+py,z,k);vert(x1-px,y1-py,z,k);vert(x1+px,y1+py,z,k);};
-  const deckState={bank:NaN,pitch:NaN,heading:NaN,power:NaN};
-  const sync=(flight={})=>{const bank=Number.isFinite(flight.bank)?flight.bank:0,pitch=clamp(Number(flight.pitchAngle)||0,-90,90),heading=Number(flight.heading)||0,throttle=clamp(Number(flight.throttle)||0,0,1);
-    if(bank===deckState.bank&&pitch===deckState.pitch&&heading===deckState.heading&&throttle===deckState.power)return;
-    deckState.bank=bank;deckState.pitch=pitch;deckState.heading=heading;deckState.power=throttle;n=0;
-    const cb=Math.cos(bank*rad),sb=Math.sin(bank*rad),offset=-pitch*.0040;
-    let k=0,ni=0;for(let j=0;j<4;j++){const i=(j+3)%4,da=-sb*xs[i]+cb*ys[i]-offset,db=-sb*xs[j]+cb*ys[j]-offset;
-      if((da<0)!==(db<0)){const a=da/(da-db),x=xs[i]+a*(xs[j]-xs[i]),y=ys[i]+a*(ys[j]-ys[i]);xx[k]=x;yy[k++]=y;if(ni<2){bx[ni]=x;by[ni++]=y;}}
-      if(db<=0){xx[k]=xs[j];yy[k++]=ys[j];}}
-    for(let i=1;i+1<k;i++)for(const j of [0,i,i+1])vert(pfd.x+xx[j],pfd.y+yy[j],-.999,0);
-    if(ni===2)strip(pfd.x+bx[0],pfd.y+by[0],pfd.x+bx[1],pfd.y+by[1],.0027,-.997,1);
-    const h=heading*rad;strip(hsi.x-.024*Math.sin(h),hsi.y-.024*Math.cos(h),hsi.x+.047*Math.sin(h),hsi.y+.047*Math.cos(h),.0036,-.993,2);
-    const a=(-130+260*throttle)*rad;strip(eng.x-.007,eng.y,eng.x-.007+.034*Math.sin(a),eng.y+.034*Math.cos(a),.004,-.992,3);
-    geo.setDrawRange(0,n);geo.attributes.position.needsUpdate=true;geo.attributes.color.needsUpdate=true;
-  };
-  g.userData.syncInstruments=sync;sync();return g;
+  return fitFlightPanel(g,'business');
 }
 // Exterior generators share the existing two cockpit and instrument implementations.
 const additionalAirframes={sr71:highPair,xb70:highPair,yf23:deltaPair,su47:deltaPair,concorde};
 function additionalModel(id){
   const shape=additionalAirframes[id](id);
   const deck=(id==='xb70'||id==='concorde')?buildCivilDeck():buildSportDeck();
-  const axis=new T.Vector3(0,0,1),tip=shape.airflowAnchors.tip;
-  const sync=(f={})=>{
-    deck.needle.quaternion.setFromAxisAngle(axis,-(Number(f.bank)||0)*Math.PI/180);
-    deck.needle.position.y=deck.rest-clamp(Number(f.pitchAngle)||0,-16,16)*.0015;
-  };
-  deck.g.userData.syncInstruments=sync;
+  const tip=shape.airflowAnchors.tip;
   Object.assign(shape.plane.userData,{aircraftId:id,variant:id,
     airflowAnchors:{wingtipLeft:[-tip[0],tip[1],tip[2]],wingtipRight:tip.slice()}});
-  return {...shape,cockpit:deck.g,update(f,dt,mode){if(mode===1)sync(f);}};
+  return {...shape,cockpit:deck.g,update(f,dt,mode){if(mode===1)deck.g.userData.syncInstruments(f);}};
 }
 export function createVehicleAsset(id='business'){
     let model;
-    if(id==='trainer'||id==='turboprop')model=buildPropModel(id);
+    if(id==='bush'||id==='sailplane'||id==='aerobat'){
+      const frame=buildSportAircraft(id),cockpit=buildSportCockpit(id);
+      model={...frame,cockpit,update(flight,dt,mode){
+        if(mode===1)cockpit.userData.syncInstruments(flight);
+        else frame.update(flight,dt,mode);
+      }};
+    }
+    else if(id==='trainer'||id==='turboprop')model=buildPropModel(id);
     else if(id==='airliner'||id==='fighter')model=buildJetModel(id);
     else if(id==='j20'||id==='f35')model=buildStealthFighterModel(id);
     else if(id==='b2'||id==='b21')model=buildFlyingWing(id);

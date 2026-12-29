@@ -1,6 +1,6 @@
 # MERIDIAN · AERA-11 · 云层、地貌与海洋
 
-在一颗程序生成的行星上飞行、航行和观察天气。当前版本有 25 款载具。AERA 统一安排每帧工作，地形、水体、天气、云层、光照与载具分别持有自己的状态和显示资源。
+在一颗程序生成的行星上飞行、航行和观察天气。当前版本有 **34 款可驾驶载具**，包括 21 款飞行载具、9 款水面载具和 4 款潜航器。AERA 统一安排每帧工作，地形、水体、天气、云层、光照与载具分别持有自己的状态和显示资源。
 
 ## 直接体验
 
@@ -12,6 +12,16 @@
 - 想观察水面，选 Earthrace 出航。近处的碎波、船尾泡沫和远处的反光带会随视角改变。
 - 想看高空，选 [Hypersonic Cruiser](README-CRUISER.md)，加速后拉升，按 C 切到环绕视角。
 - 打开[云层对照与地貌实景](review-aera-11/index.html)，点每张飞行实景的链接可载入对应起点。也可在地址末尾加 `?seed=893&terrainSite=snowpeaks&weatherSeed=136&sunHour=17.18`。手工指定的链接保留场景参数，方便复测。
+
+## 机库与驾驶位
+
+[九款新载具的外观、驾驶台和试驾入口](review-aera-11/fleet.html) · [操控数据与性能实测](docs/FLEET-11.md) · [任务表](docs/NIGHT-11.md)
+
+起始页或控制面板里可按「飞行」「水面」「水下」筛选载具，原 1–25 号保持不变。选择后可以查看动力、尺寸和操控参数。链接里加 `view=cockpit`，点击开始后直接进入驾驶位。按 **C** 轮换视角。
+
+- [长弧 · 电动滑翔机](Planet-Flight-Offline.html?seed=893&terrainSite=coast&weatherSeed=893&sunHour=16.02&aircraft=sailplane&view=cockpit)　按住 **Ctrl** 收功率，观察折桨、偏航线和升降表。**B** 展开扰流板。
+- [银梭 · 水翼渡船](Planet-Flight-Offline.html?seed=893&terrainSite=coast&weatherSeed=893&sunHour=16.02&aircraft=foil&view=cockpit)　用 **Shift** 加速后，观察驾驶台上的升程读数，再转舵减速。
+- [海萤 · 单人微潜艇](Planet-Flight-Offline.html?seed=893&terrainSite=coast&weatherSeed=893&sunHour=13.4&aircraft=reefpod&view=cockpit)　贴近珊瑚礁时先用 **B** 减速。换乘「静渊」后再下潜，比较松键后的惯性。
 
 ## 航行与潜航
 

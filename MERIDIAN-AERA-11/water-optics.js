@@ -32,7 +32,7 @@ export function prepareLampPath(u,scratch){
 const depthMaterials=new WeakSet();
 export function localWaterDepth(root,vessel=false){
  const normal='#undef USE_LOGDEPTHBUF\n#undef USE_LOGDEPTHBUF_EXT\n';
- const prefix=vessel?'#ifdef FOG_EXP2\n'+normal+'#endif\n':normal;
+ const prefix=vessel?'#ifdef FOG_EXP2\n'+normal+'#endif\n':normal+'#define LOCAL_WATER_DEPTH\n';
  root.traverse(o=>{
   const mat=o.material;
   if(!mat||depthMaterials.has(mat))return;
@@ -75,13 +75,17 @@ float seaFocus(vec2 st,float clock,float depth){
 
 export const waterLightGLSL=`
 uniform vec3 uMedium,uRefract,uLamp,uAim,uLampArm,uVessel,uObserver;
-uniform vec2 uPatch;
+uniform vec2 uPatch,uHullShadow;
 uniform float uTime,uDay;
-uniform vec4 uSeaLight,uSeaShade;
+uniform vec4 uSeaLight,uSeaShade,uReefAxes;
 uniform vec4 uPanelCover,uPanelViewport,uColumn;
 // Reject only complete 2x2 derivative quads behind opaque camera-space
 // metal. Near geometry and glass remain visible at every render scale.
 bool belowPanel(){
+ #ifdef LOCAL_WATER_DEPTH
+ // Opaque metal is already in the depth buffer before this group.
+ return false;
+ #else
  if(uPanelCover.x<=0.||gl_FragCoord.w>=.5)return false;
  vec2 q=(uPanelViewport.xy-floor(gl_FragCoord.xy*.5)*2.-1.)*uPanelViewport.zw;
  if(abs(q.x)<uPanelCover.x&&q.y<uPanelCover.y&&q.y>uPanelCover.z+uPanelCover.w*q.x*q.x)return true;
@@ -92,14 +96,21 @@ bool belowPanel(){
  vec2 inner=max(vec2(0.),p-pad)/vec2(.851,.666);
  vec2 outer=(p+pad)/vec2(1.846,1.435);
  return dot(inner,inner)>1.&&dot(outer,outer)<1.;
+ #endif
 }
 `+causticGLSL+`
-float diveSpot(vec3 beam,vec3 n){
- float r2=max(.01,dot(beam,beam));
- vec3 dir=beam*inversesqrt(r2);
- float spot=dot(dir,uAim);
- return (.32*smoothstep(.77,.96,spot)+smoothstep(.922,.994,spot))
-     *(.12+max(0.,-dot(n,dir)))*(1.-smoothstep(144.,625.,r2))/(1.+.022*r2);
+// The two parallel beams have the same axial projection. Their radius
+// and incidence differ only in the sign of the sideways offset.
+float twinSpots(vec3 beam,vec3 n){
+ float core=dot(beam,beam)+dot(uLampArm,uLampArm);
+ vec2 r2=max(vec2(.01),core+vec2(-2.,2.)*dot(beam,uLampArm));
+ float aim=dot(beam,uAim);
+ if(aim<=0.||aim*aim<=.5929*min(r2.x,r2.y))return 0.;
+ vec2 inv=inversesqrt(r2),spot=aim*inv;
+ vec2 incidence=max(vec2(0.),(vec2(-dot(n,beam))+vec2(1.,-1.)*dot(n,uLampArm))*inv);
+ vec2 beams=(.32*smoothstep(vec2(.77),vec2(.96),spot)+smoothstep(vec2(.922),vec2(.994),spot))*
+  (.12+incidence)*(1.-smoothstep(vec2(144.),vec2(625.),r2))/(1.+.022*r2);
+ return beams.x+beams.y;
 }
 vec3 waterLighting(vec3 p,vec2 st,vec3 n,vec3 pigment,float exposure,float skyPath){
  float depth=max(0.,-p.y-dot(st,st)/12742000.);
@@ -111,25 +122,27 @@ vec3 waterLighting(vec3 p,vec2 st,vec3 n,vec3 pigment,float exposure,float skyPa
  vec3 light=vec3(.009,.024,.046)+sun*diffuse;
  vec3 beam=p-uLamp;
  if(dot(uLampArm,uLampArm)>.01&&dot(beam,beam)<704.){
-  float lamp=diveSpot(beam-uLampArm,n)+diveSpot(beam+uLampArm,n);
+  float lamp=twinSpots(beam,n);
   light+=vec3(2.22,1.77,1.27)*lamp;
  }
  if(uSeaLight.r<=.0001)return pigment*exposure*light;
  float direct=.09+.91*max(0.,dot(n,uRefract));
- float caustic=seaFocus(st+depth*uRefract.xz/uRefract.y,uTime,depth)*trans.w;
+ vec2 toSurface=depth*uReefAxes.xy;
+ float caustic=seaFocus(st+toSurface,uTime,depth)*trans.w;
  vec3 key=vec3(1.22,1.28,1.15)*direct*(.88+1.49*caustic)*uSeaLight.rgb;
  // A diffuse hull shadow under the sub. No second shadow render.
  vec3 hull=p-uVessel;
  float height=max(0.,-hull.y);
- vec2 shadow=hull.xz+uRefract.xz*(height/uRefract.y);
- vec2 axis=uAim.xz*inversesqrt(max(1.e-5,dot(uAim.xz,uAim.xz)));
+ vec2 shadow=hull.xz+uReefAxes.xy*height;
+ vec2 axis=uReefAxes.zw;
  vec2 local=vec2(dot(shadow,axis),dot(shadow,vec2(-axis.y,axis.x)));
  float blur=.035*height*height;
- float occ=exp(-dot(local,local/(vec2(3.4,1.52)+blur)));
- float umbra=(1.-smoothstep(2.,18.,height))*occ;
+ float occ=exp(-dot(local,local/(uHullShadow+blur)));
+ float umbra=(1.-smoothstep(2.,18.,height))*(1.-smoothstep(.2,1.,hull.y))*occ;
  // Apply the cloud gradient at the refracted surface intercept. The
  // lamp and the diffuse term are independent of direct solar occlusion.
- float through=clamp(1.+dot(shadow,uSeaShade.xy+shadow*uSeaShade.zw),.22,1.75);
+ vec2 intercept=hull.xz+toSurface;
+ float through=clamp(1.+dot(intercept,uSeaShade.xy+intercept*uSeaShade.zw),.22,1.75);
  return pigment*exposure*(light+sun*key*skyPath*through*(1.-.88*umbra));
 }
 vec3 waterLighting(vec3 p,vec2 st,vec3 n,vec3 pigment,float exposure){
@@ -144,11 +157,11 @@ vec3 headlight(vec3 ray,float d){
  // Project the ray into the two beams. Bases, tip lengths and falloff
  // are constant for a frame and shared by the entire water column.
  float along=dot(ray,uAim);
- vec3 path=ray-.76*along*uAim;
- float k=inversesqrt(dot(path,path));
- path*=k;
- float arm=dot(path,uLampArm);
- vec4 t=dot(path,uLampPath.xyz)+dot(path,uAim)*vec4(.35,.35,1.30,1.30)+vec4(-arm,arm,-arm,arm);
+ // Axial length is scaled to .24. The perpendicular arm is unchanged.
+ float k=inversesqrt(1.-.9424*along*along);
+ float arm=dot(ray,uLampArm);
+ float core=dot(ray-.76*along*uAim,uLampPath.xyz);
+ vec4 t=k*(core+along*vec4(.084,.084,.312,.312)+vec4(-arm,arm,-arm,arm));
  vec4 inv=vec4(2.67,2.67,.76,.76);
  vec4 miss=max(vec4(0.),uLampLength2-t*t);
  vec4 start=clamp(.5+.5*(t*inv),0.,1.),end=clamp(.5+.5*((t-d/k)*inv),0.,1.);
@@ -165,7 +178,7 @@ vec3 waterVeil(vec3 ray){
  float mu=max(0.,dot(ray,uRefract));
  vec3 color=haze*mix(vec3(.139,.212,.43),vec3(.65,1.23,1.33),upward);
  if(uSeaLight.r>.005&&uColumn.z>0.){
-  vec2 projected=ray.xz-uRefract.xz*(ray.y/uRefract.y);
+  vec2 projected=ray.xz-uReefAxes.xy*ray.y;
   // Keep both harmonics periodic in each wave's 2π phase. A fractional
   // phase multiplier made shafts jump when a train crossed its wrap.
   vec2 travel=projected*inversesqrt(.11+dot(projected,projected));
@@ -183,10 +196,9 @@ vec3 waterVeil(vec3 ray){
  }
  return color;
 }
-vec3 waterTransmission(vec3 color,vec3 point,float d){
+vec3 waterTransmission(vec3 color,vec3 ray,float d){
  vec3 trans=exp(-max(0.,d-1.4)*vec3(.047,.022,.017));
  trans*=1.-smoothstep(45.,102.,d);
- vec3 ray=normalize(point-uObserver);
  // The lamp integral is already clipped to the hit distance. Do not
  // attenuate its near end again by the transmission to the distant wall.
  return mix(waterVeil(ray),color,trans)+headlight(ray,d);

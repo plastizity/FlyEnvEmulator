@@ -12,12 +12,12 @@ import {hullOpticsGLSL,marineWaveGLSL,oceanConstants,waterSkyGLSL} from './hydro
 const vertexShader=marineWaveGLSL+WATER_COLUMN_GLSL+`
  #include <common>
  #include <logdepthbuf_pars_vertex>
- uniform vec4 uWaterGrid,uWaterShelf,uSeaSky,uSeaShade,uHullPosition;
+ uniform vec4 uWaterGrid,uWaterShelf,uSeaSky,uSeaShade,uHullPosition,uSeaBreeze;
  uniform float uSeaQuality;
  uniform vec3 uSun;
  varying vec3 vEye;
  varying vec4 vWave,vColumn;
- varying float vSun;
+ varying vec2 vLightWind;
  void main(){
   vec2 xz=position.xz*uWaterShelf.w;
   float r=length(xz)/uWaterGrid.w;
@@ -31,7 +31,7 @@ const vertexShader=marineWaveGLSL+WATER_COLUMN_GLSL+`
   vEye=cameraPosition-point;
   vec2 slope=wave.yz;
   if(r>.5)slope=mix(slope,marineFarSlope(local),smoothstep(.50,.85,r));
-  vWave=vec4(slope,wave.x/max(.15,uSeaSky.z),compression);
+  float lift=wave.x/max(.15,uSeaSky.z);
   vec2 offset=marineXY(point-uHullPosition.xyz);
   float sun=dot(up,uSun);
   float direct=1.+dot(offset,uSeaShade.xy+offset*uSeaShade.zw);
@@ -49,7 +49,12 @@ const vertexShader=marineWaveGLSL+WATER_COLUMN_GLSL+`
    ridge=max(ridge,dot(wave.yz,toward));
    direct*=.13+.87*smoothstep(-.034,.041,sun-ridge);
   }
-  vSun=mix(direct,1.,seam);
+  // Rise seen by air crossing the displaced surface in m/s. The wind
+  // roughens the face it climbs and spills spray over the sheltered lip.
+  float climb=dot(slope,marineXY(uSeaBreeze.xyz));
+  float exposure=climb*inversesqrt(1.44+climb*climb);
+  vLightWind=vec2(mix(direct,1.,seam),exposure);
+  vWave=vec4(slope,lift,compression+.035*lift-.020*exposure);
   float shelf=min(-.00013,uWaterShelf.x+dot(xz,uWaterShelf.yz));
   float range=max(.01,length(vEye)),nv=clamp(dot(up,vEye)/range,0.,1.);
   float footprint=range/(440.*max(.045,nv)),regionalDepth;
@@ -70,7 +75,7 @@ const fragmentShader=hullOpticsGLSL+`
  uniform float uWeatherHaze,uWeatherVisibility,uSeaState,uOceanTime,uSeaQuality;
  varying vec3 vEye;
  varying vec4 vWave,vColumn;
- varying float vSun;
+ varying vec2 vLightWind;
  `+oceanConstants+waterSkyGLSL+`
  void main(){
   #include <logdepthbuf_fragment>
@@ -100,16 +105,17 @@ const fragmentShader=hullOpticsGLSL+`
   vec2 rip=uSeaRipple+vec2(dot(point,OA3),dot(point,OB3))/8.7+.168*(wave.ag-.5);
   vec4 ripple=texture2D(uSeaAtlas,rip,-.42-.62*oblique);
   float lane=smoothstep(.29,.69,.58*gust.g+.42*wave.a);
-  float rough=(.71+.49*lane)*(.83+.43*state+.17*stress);
+  float exposure=vLightWind.y;
+  float rough=(.71+.49*lane)*(.83+.43*state+.17*stress+.23*exposure);
   vec3 grad=(wave.r-.5)*OA2+(wave.g-.5)*OB2;
   grad+=wind*dot(grad,wind)*(.27+.48*stress);
   grad*=fine*(.263+.285*state);
   grad+=((ripple.r-.5)*OA3+(ripple.g-.5)*OB3)*nearBand*(.228+.283*state);
   grad+=((gust.b-.5)*uSeaRun+(gust.g-.5)*uSeaReach)*(.047+.16*stress);
-  float crest=.57*wave.b+.43*ripple.b;
+  float crest=.57*wave.b+.43*ripple.b,speck=0.;
   float glint=clamp(.46+.71*(ripple.a-.48)+.48*(wave.b-.41),0.,1.);
   // Integer frequency change keeps the sub-metre phase at chart wraps.
-  if(nearBand>.005&&uSeaQuality>.5){
+  if(footprint<.77&&uSeaQuality>.5){
    vec2 facet=vec2(4.*rip.x+2.*rip.y,5.*rip.y-3.*rip.x)+.059*(ripple.ga-.5);
    vec4 f=texture2D(uSeaAtlas,facet,-.41);
    vec2 gradF=mat2(.88,.44,-.53,.86)*(f.rg-.5);
@@ -118,8 +124,11 @@ const fragmentShader=hullOpticsGLSL+`
    // centres follow the surface film, never the boat or the camera.
    if(rain>.012&&footprint<.28){
     vec2 p=(chart+uSeaWash)*vec2(2.67,2.91);
-    vec4 seed=texture2D(uDetail,(floor(p)+.5)/128.,-6.);
-    float age=fract(1.83*uOceanTime+dot(seed.rga,vec3(2.17,.67,1.11)));
+    // The material stamp is periodic and power-of-two. A single cell
+    // lookup avoids filtering unrelated ages across a mip boundary.
+    ivec2 cell=ivec2(floor(p))&(textureSize(uDetail,0)-1);
+    vec3 seed=texelFetch(uDetail,cell,0).rgb;
+    float age=fract(1.83*uOceanTime+dot(seed,vec3(2.17,.67,1.11)));
     vec2 offset=fract(p)-.5-.27*(seed.gb-.5);
     float r=length(offset),x=(r-.31*age)/(.044+.23*footprint);
     float k=rain*(1.-age)*(1.-smoothstep(.044,.28,footprint));
@@ -131,10 +140,12 @@ const fragmentShader=hullOpticsGLSL+`
    grad+=(OA3*gradF.x+OB3*gradF.y)*(.207+.15*state+.13*rain+.27*impact)*weight;
    glint+=weight*(.68*(f.b-.32)+.51*impact);
    crest+=weight*.27*(f.b-.32);
+   speck=weight*dot(f.rg-.5,vec2(.28,.21));
   }
   vec3 N=normalize(up-uWAxisX*vWave.x-uWAxisZ*vWave.y-grad*rough);
   vec3 refl=reflect(-V,N);
-  float re=dot(refl,up),rs=dot(refl,uSun),face=clamp(dot(N,V),0.,1.);
+  float re=dot(refl,up),rs=dot(refl,uSun),eyeCos=dot(N,V);
+  float face=clamp(eyeCos,0.,1.);
   float rim=1.-sqrt(face*face+(.006+.023*state)*(.65+.71*lane)*(1.-face));
   float fresnel=.0204+.9796*rim*rim*rim*rim*rim;
   vec3 sky=waterSky(re,rs,mu,day);
@@ -151,14 +162,14 @@ const fragmentShader=hullOpticsGLSL+`
    lit+=edge*vec3(.42,.39,.32)+lobe*edge*vec3(.61,.124,.025);
    sky=mix(sky,lit*day,cloud*.83);
   }
-  float trans=min(1.,uSeaSky.y*vSun);
-  vec3 key=uSeaLight.rgb*vSun;
+  float trans=min(1.,uSeaSky.y*vLightWind.x);
+  vec3 key=uSeaLight.rgb*vLightWind.x;
   sky+=(vec3(.047,.056,.064)*day+lobe*smoothstep(.09,.95,rs)*vec3(.56,.20,.05))*glancing;
   sky*=(.7+.30*trans)*(1.-.17*rain);
   float lift=vWave.z;
   float ridge=smoothstep(.02,.35,lift)*(.39+.61*smoothstep(.02,.18,length(vWave.xy)));
   float backLit=smoothstep(-.49,.69,dot(-V,uSun));
-  float diffuse=clamp(dot(N,uSun),0.,1.);
+  float sunCos=dot(N,uSun),diffuse=clamp(sunCos,0.,1.);
   vec3 light=vec3(.011,.022,.035)+vec3(.146,.194,.255)*uSeaLight.w+1.64*diffuse*key;
   vec3 body=vColumn.rgb*light*vec3(.69,.967,1.06);
   body+=vec3(.002,.086,.09)*ridge*(.32+backLit)*key;
@@ -169,12 +180,14 @@ const fragmentShader=hullOpticsGLSL+`
   vec3 water=mix(body,sky,fresnel);
   float gloss=mix(346.,89.,state)*mix(1.36,.79,lane);
   if(mu>-.02&&uSeaLight.r>.001){
-   vec3 halfSun=V+uSun;
-   float ndh=clamp(dot(N,halfSun)*inversesqrt(max(1.e-8,dot(halfSun,halfSun))),0.,1.);
-   if(ndh>.58){
-    float spec=pow(ndh,gloss)*mix(1.17,.70,state)*(.57+.62*wave.a)
-              +(.047+.083*state)*pow(ndh,36.-18.*state)
-              +pow(ndh,910.)*(.11+smoothstep(.52,.89,glint)*3.9);
+   // GGX-shaped lobes for swell, broad scatter and capillary flashes.
+   // The squared half-angle cosine uses the existing eye and sun dots.
+   float ndh=max(0.,eyeCos+sunCos);
+   float cos2=min(1.,ndh*ndh/max(1.e-8,2.+2.*dot(V,uSun)));
+   if(cos2>.3364){
+    vec3 lobes=1./(1.+(1.-cos2)*vec3(.418*gloss,15.-7.5*state,410.));
+    float spec=dot(lobes*lobes,vec3(mix(1.16,.69,state)*(.57+.62*wave.a),
+              .047+.077*state,.125+smoothstep(.52,.89,glint)*4.1));
     if(lobe>.001&&rs>.84)spec+=lobe*pow(rs,mix(448.,113.,state))*(.42+8.3*glint*glint);
     water+=key*(1.47+2.97*lobe)*spec*(.57+.85*glint);
    }
@@ -183,29 +196,28 @@ const fragmentShader=hullOpticsGLSL+`
    water+=vec3(.0028,.0068,.017)*(.51+.65*wave.a);
    water+=vec3(.23,.36,.54)*moon*(.34+.86*wave.a)*pow(max(0.,dot(refl,uNightMoon)),.37*gloss);
   }
-  // Concentrate breaking water where the six trains compress the
-  // horizontal map. The group and the ripples break up a line of surf.
-  float load=vWave.w+.043*lift+.029*(wave.b-.31)+.024*(lane-.52);
-  float breaking=smoothstep(.035,.115,load);
+  // The leading edge spills down the lee slope. Keep the precursor
+  // tied to compression of the physical wave, even in crossing seas.
+  float load=vWave.w+.046*(wave.b-.31)+.027*(lane-.52);
+  float breaking=smoothstep(.026,.139,load);
   float energy=smoothstep(.26,.84,state)*(.36+.64*stress);
-  float lace=smoothstep(.35,.69,.52*crest+.26*glint+.22*lane);
-  float foam=breaking*(.22+.74*lace);
-  if(uSeaQuality>.5&&state>.26){
-   // Project air entrained on the crest into the slowly drifting surface
-   // film. The fine filaments follow the mean wind even in crossing seas.
+  float lace=smoothstep(.35,.69,.56*crest+.24*glint+.20*lane);
+  float foam=breaking*(.19+.68*lace);
+  if(uSeaQuality>.5&&state>.26&&footprint<1.86){
+   // One sample of the drifting film gives clumps (red) and fine torn
+   // edges (signed derivatives). Its alpha contains terrestrial canopy
+   // cells that would print a regular net across the foam.
    vec2 drift=uSeaWash+chart;
-   vec2 shear=.067*(wave.rg-.5)+.033*(ripple.gr-.5);
-   vec4 blown=texture2D(uDetail,drift*vec2(.037,.201)+shear,-.42);
-   vec4 bubbles=texture2D(uDetail,drift*vec2(.18,.32)+.063*(blown.gb-.5),-.29);
-   float flecks=.49*blown.r+.29*bubbles.r+.22*(1.-bubbles.a);
-   float filament=smoothstep(.38,.60,flecks+.14*(crest-.31));
-   float sheet=smoothstep(.44,.61,flecks+.31*(breaking-.55));
-   float white=breaking*(.09+.67*filament)+.39*sheet;
-   float streak=smoothstep(.54,.75,blown.r+.29*(blown.g-.5)+.15*(gust.r-.5));
-   white+=stress*streak*(.085+.41*filament)*(.29+.71*smoothstep(-.16,.32,lift));
+   vec2 shear=.103*(wave.rg-.5)+.058*(ripple.gr-.5);
+   vec3 film=texture2D(uDetail,drift*vec2(.28,.79)+shear,-.86).rgb-.5;
+   float streak=.84*film.r+.33*film.g+.18*film.b;
+   float flecks=streak+.135*(crest-.31)+.048*(glint-.52)+speck;
+   float edge=smoothstep(-.072,.192,flecks+.25*(breaking-.74));
+   float white=breaking*(.046+.21*lace)+edge*(.22+.40*breaking);
+   white+=stress*smoothstep(.112,.24,streak)*(.068+.32*breaking)*(.8-.37*exposure);
    foam=mix(foam,white,1.-smoothstep(.36,1.86,footprint));
   }
-  foam=energy*(foam+.61*smoothstep(.51,.88,crest)*(.38+.62*lane));
+  foam=energy*(foam+.46*smoothstep(.56,.91,crest)*(.38+.62*lane));
   foam+=smoothstep(.16,1.7,vColumn.w)*(1.-smoothstep(1.2,4.5,vColumn.w))*.47*lace;
   vec3 white=vec3(.004,.01,.02)+vec3(.39,.53,.56)*uSeaLight.w+key*(.32+.37*diffuse);
   water=mix(water,white,min(.94,foam));

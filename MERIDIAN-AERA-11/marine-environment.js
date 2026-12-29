@@ -13,6 +13,7 @@ import {ReefDisplay,REEF_SHADOW_SPAN} from './reef-display.js';
 import {MarineLight} from './marine-light.js';
 import {waterLightGLSL,causticTrain,localWaterDepth,prepareLampPath} from './water-optics.js';
 import {ShoalDisplay} from './shoal-display.js';
+import {UNDERWATER_PROFILES} from './dive-profiles.js';
 const Y=new T.Vector3(0,1,0),V=()=>new T.Vector3(),sat=x=>Math.max(0,Math.min(1,x));
 const ND=96,STEP=2.5,HALF=ND*STEP*.5,MARKS=42;
 // Waterline half-beam, freeboard, hull arrangement, cabin height and
@@ -24,8 +25,15 @@ const opticalShape={
  seashadow:[7.,2.82,2,2.65,.071,.084,.10],
  zumwalt:[6.58,5.12,0,8.92,.206,.23,.26],
  lun:[1.97,2.83,0,1.36,.41,.45,.49],
+ tug:[2.66,1.62,0,2.73,.58,.19,.05],
+ foil:[2.16,1.75,0,1.98,.28,.60,.72],
+ outrigger:[.62,.64,0,.35,.72,.32,.05],
+ reefpod:[1.08,.56,0,.37,.50,.76,.14],
+ bathyscaphe:[1.57,1.26,0,.65,.80,.29,.064],
+ mantis:[.96,.48,0,.42,.56,.69,.72],
  sub:[1.55,.79,0,.56,.78,.51,.073]
 };
+const researchLamp={x:1.201,y:-.456,z:-2.27,pitch:.31};
 const vhead='#include <common>\n#include <logdepthbuf_pars_vertex>\n';
 const fhead='#include <common>\n#include <logdepthbuf_pars_fragment>\n';
 const fend='\n#include <tonemapping_fragment>\n#include <colorspace_fragment>\n';
@@ -36,18 +44,17 @@ attribute vec2 substrate;
 attribute float skyAccess;
 attribute vec4 bedHorizon;
 uniform vec3 uRefract;
-uniform vec2 uPatch;
-varying vec2 st,vHabitat;
+varying vec2 vHabitat;
 varying vec3 vP,vN;
-varying float viewRange,vSkyAccess,vSunAccess;
+varying float vSkyAccess,vSunAccess;
 void main(){
- st=position.xz+uPatch;vP=position;vN=normal;vHabitat=substrate;vSkyAccess=skyAccess;
+ vP=position;vN=normal;vHabitat=substrate;vSkyAccess=skyAccess;
  // The bottom receives the refracted sun, not the air-space direction.
  vec4 path=max(vec4(0.),vec4(uRefract.xz,-uRefract.xz));
  float horizon=dot(bedHorizon*3.,path);
  vSunAccess=smoothstep(-.18,.27,uRefract.y-horizon);
  vec4 e=modelViewMatrix*vec4(position,1.);
- viewRange=length(e.xyz);gl_Position=projectionMatrix*e;`+logv+'}';
+ gl_Position=projectionMatrix*e;`+logv+'}';
 // Opaque-last fill for the open water between the bed and the wave ceiling.
 const veilV=`
  varying vec3 path;
@@ -61,9 +68,9 @@ const veilF=fhead+waterLightGLSL+`
  varying vec3 path;
  void main(){vec3 ray=normalize(path);gl_FragColor=vec4(waterVeil(ray)+headlight(ray,140.),1.);}`;
 const floorFrag=fhead+waterLightGLSL+`
-varying vec2 st,vHabitat;
+varying vec2 vHabitat;
 varying vec3 vP,vN;
-varying float viewRange,vSkyAccess,vSunAccess;
+varying float vSkyAccess,vSunAccess;
 uniform sampler2D uContact,uRubble,uGrain;
 // Reuse the wake's periodic random lattice. One bilinear lookup with a
 // smooth fractional coordinate exactly blends four neighbouring grains.
@@ -73,6 +80,8 @@ float stoneNoise(vec2 p){
 }
 void main(){`+logf+`
  if(belowPanel()){gl_FragColor=vec4(0.,0.,0.,1.);return;}
+ vec3 sight=vP-uObserver;float viewRange=max(.001,length(sight));
+ vec2 st=vP.xz+uPatch;
  vec3 n=normalize(vN);
  float width=length(fwidth(st));
  float fine=1.-smoothstep(.055,.48,width);
@@ -121,11 +130,11 @@ void main(){`+logf+`
  float contact=texture2D(uContact,contactUV).r*roots;
  // Project the existing root silhouettes slightly downsun; preserve
  // the short contact shadow in diffuse light too. No shadow-map pass.
- float shade=texture2D(uContact,contactUV+uRefract.xz*(.85/(${REEF_SHADOW_SPAN.toFixed(1)}*uRefract.y))).r*roots;
+ float shade=texture2D(uContact,contactUV+uReefAxes.xy*(.85/${REEF_SHADOW_SPAN.toFixed(1)})).r*roots;
  float ao=(1.-contact)*(.87+.13*n.y)*vSkyAccess*(1.+.12*rip*(1.-hard));
  gl_FragColor=vec4(waterLighting(vP,st,n,pigment,ao,vSunAccess*(1.-.83*shade)),1.);
  `+fend+`
- gl_FragColor.rgb=waterTransmission(gl_FragColor.rgb,vP,viewRange);
+ gl_FragColor.rgb=waterTransmission(gl_FragColor.rgb,sight/viewRange,viewRange);
 }`;
 const surfaceVert=vhead+marineWaveGLSL+`
 uniform vec2 uPatch;uniform vec3 uObserver;
@@ -160,8 +169,6 @@ void main(){`+logf+`
  // Total internal reflection below the Snell window. Small wind scales
  // roughen its edge and carry streaks across the overhead light.
  float window=smoothstep(.596,.749,face);
- // Use the displaced wave position, including surface tilt and wave height.
- vec3 point=uObserver-vSurfaceEye;
  // Catch broken, backlit wave edges where the underside reflects
  // the bright upper water. Filter the caustic with the same footprint.
  float fringe=smoothstep(.55,.93,.59*band.b+.41*cap.b)*(1.-smoothstep(.13,.82,face));
@@ -178,7 +185,7 @@ void main(){`+logf+`
  tint+=uSeaLight.rgb*vec3(1.,.94,.76)*window*(.70*pow(sun,13.)+5.4*pow(sun,233.));
  tint*=clamp(.93+2.6*dot(slopes,vec2(.83,-.53)),.38,1.79);
  gl_FragColor=vec4(tint,1.);`+fend+`
- gl_FragColor.rgb=waterTransmission(gl_FragColor.rgb,point,viewRange);
+ gl_FragColor.rgb=waterTransmission(gl_FragColor.rgb,ray,viewRange);
 }`;
 const bubbleV=vhead+`
 uniform vec3 uEye;uniform vec2 uPatch;uniform float uTime,uViewport,uLevel,uDay;
@@ -343,10 +350,31 @@ function grid(){
   if(i<ND&&j<ND)indices.push(k,k+n,k+1,k+1,k+n,k+n+1);
  }
  g.setAttribute('position',new T.BufferAttribute(positions,3).setUsage(T.DynamicDrawUsage));
+ g.setAttribute('normal',new T.BufferAttribute(new Float32Array(n*n*3),3).setUsage(T.DynamicDrawUsage));
  g.setAttribute('substrate',new T.BufferAttribute(new Float32Array(n*n*2),2).setUsage(T.DynamicDrawUsage));
  g.setAttribute('skyAccess',new T.BufferAttribute(new Float32Array(n*n),1).setUsage(T.DynamicDrawUsage));
  g.setAttribute('bedHorizon',new T.BufferAttribute(new Uint8Array(n*n*4),4,true).setUsage(T.DynamicDrawUsage));
  g.setIndex(indices);return g;
+}
+// Area-weighted triangle normals on the regular metric grid. Accumulate
+// in index order to match computeVertexNormals(), even on the perimeter.
+// Only the heights vary. A clipped index buffer can stay in place.
+function bedNormals(g){
+ const {position,normal}=g.attributes,p=position.array,v=normal.array,n=ND+1;
+ v.fill(0);
+ const add=(i,x,z)=>{v[i]+=x;v[i+1]+=STEP*STEP;v[i+2]+=z;};
+ for(let z=0;z<ND;z++)for(let x=0;x<ND;x++){
+  const i=3*(z*n+x),j=i+3*n;
+  const a=p[i+1],b=p[i+4],c=p[j+1],d=p[j+4];
+  const ex=(a-b)*STEP,ez=(a-c)*STEP,fx=(c-d)*STEP,fz=(b-d)*STEP;
+  add(i,ex,ez);add(j,ex,ez);add(i+3,ex,ez);
+  add(i+3,fx,fz);add(j,fx,fz);add(j+3,fx,fz);
+ }
+ for(let i=0;i<v.length;i+=3){
+  const x=v[i],y=v[i+1],z=v[i+2],k=1/Math.sqrt(x*x+y*y+z*z);
+  v[i]=x*k;v[i+1]=y*k;v[i+2]=z*k;
+ }
+ normal.needsUpdate=true;
 }
 // Rising ground on either side closes the aperture of a groove. Use the
 // same metric heights as the collision mesh at two support radii. Opposite
@@ -419,17 +447,21 @@ export class MarineDisplay{
   this.medium=new T.Color();this.waterFog=new T.FogExp2(0x15585b,.015);
   this._clock={value:0};this._day={value:1};this.underwater=false;
   this.world=new T.Group();this.world.name='Marine / local underwater environment';this.world.visible=false;
+  // Let opaque hull and port metal populate depth first, including
+  // after a vessel switch when the same water materials are older.
+  this.world.renderOrder=1;
   this.wake=makeWake(this._day,this._waveU,this._clock);
   const bed=this._bed={...fieldU(this._clock,this._day),uSeaLight:this._waveU.uSeaLight,uSeaShade:this._waveU.uSeaShade,
    uPanelCover:panel?.uPanelCover??{value:new T.Vector4(0,0,0,0)},uPanelViewport:panel?.uPanelViewport??{value:new T.Vector4()},
    uCausticA:hullLight?.uCausticA??{value:new T.Vector4()},uCausticB:hullLight?.uCausticB??{value:new T.Vector4()},
    uLamp:{value:V()},uAim:{value:V()},uLampArm:{value:V()},uVessel:{value:V()},
-   uRefract:{value:V()},uObserver:{value:V()},uLampPath:{value:new T.Vector4()},uLampLength2:{value:new T.Vector4()}};
+   uBodyAxis:{value:new T.Vector4()},uBodyRadius:{value:3},uHullShadow:{value:new T.Vector2()},
+   uRefract:{value:V()},uReefAxes:{value:new T.Vector4()},uObserver:{value:V()},uLampPath:{value:new T.Vector4()},uLampLength2:{value:new T.Vector4()}};
   this.reef=new ReefDisplay(this.world,bed,STEP);
-  this.shoals=new ShoalDisplay(this.world,bed,STEP);
+  this.shoals=new ShoalDisplay(this.world,bed,STEP,nativeDepth);
   this.bottom=new T.Mesh(grid(),wf(sfvert,floorFrag,{...bed,uGrain:this.wake.material.uniforms.uFoam,uContact:{value:this.reef.shadow},uRubble:this.reef.rubble}));
   this.bedVisibility=new BedVisibility(this.bottom.geometry);
-  this.bottom.name='Seabed / fictional bathymetry and moving caustics';this.bottom.frustumCulled=false;
+  this.bottom.name='Seabed / fictional bathymetry and moving caustics';this.bottom.frustumCulled=false;this.bottom.renderOrder=1;
   const span=HALF+50,surface=new T.PlaneGeometry(2*span,2*span,48,48);surface.rotateX(-Math.PI/2);
   // Preserve a large fogged area above the observer but spend vertices nearby.
   const pts=surface.attributes.position,warp=x=>x*(.115+.885*x*x/(span*span));
@@ -438,6 +470,8 @@ export class MarineDisplay{
     uUnderFlow:{value:new T.Vector4(0,0,0,0)},
     uSeaAtlas:hydrosphere.uniforms?.surface?.uSeaAtlas??this.reef.rubble},{side:T.BackSide}));
   this.surface.name='Sea surface / seen from below';this.surface.frustumCulled=false;
+  this.ceilingVisibility=new BedVisibility(surface);
+  this._ceilingOrientation=new T.Quaternion();
   const bg=new T.BufferGeometry(),samples=new Float32Array(768*3);
   for(let i=0;i<samples.length;i++)samples[i]=whiteNoise(i+1)*(i%3===1?25:47);
   bg.setAttribute('position',new T.BufferAttribute(samples,3));
@@ -488,16 +522,30 @@ export class MarineDisplay{
   this.bubbles.material.uniforms.uEye.value.set(x-gx,delta.dot(up),z-gz);
   const bed=this._bed;
   bed.uObserver.value.copy(this.bubbles.material.uniforms.uEye.value);
-  // Align both beams with the two lenses in marine-models.js, even when
+  // Align both beams with the two lenses on each dive craft, even when
   // rolling or when only the camera is underwater beneath a surface vessel.
   bed.uVessel.value.copy(state.pos).sub(this._center).applyQuaternion(this._local);
-  bed.uAim.value.set(0,-.31,-1).normalize().applyQuaternion(state.q).applyQuaternion(this._local);
-  bed.uLamp.value.set(0,-.456,-2.27).applyQuaternion(state.q).applyQuaternion(this._local).add(bed.uVessel.value);
-  bed.uLampArm.value.set(state.profile?.id==='sub'?1.201:0,0,0).applyQuaternion(state.q).applyQuaternion(this._local);
+  const id=state.profile?.id,lenses=id==='sub'?researchLamp:UNDERWATER_PROFILES[id]?.lamp;
+  const lamp=lenses??researchLamp;
+  // Shoals avoid the hull and its moving screws, independently of where
+  // the lamps point. Fit a rounded envelope between quarter-length stations.
+  const axis=this._pt.set(0,0,1).applyQuaternion(state.q).applyQuaternion(this._local);
+  bed.uBodyAxis.value.set(axis.x,axis.y,axis.z,lenses ? .25*(state.profile.length??5.4) : 0);
+  bed.uBodyRadius.value=lenses ? .5*(state.profile.span??3.25)+.44 : 3;
+  bed.uAim.value.set(0,-lamp.pitch,-1).normalize().applyQuaternion(state.q).applyQuaternion(this._local);
+  bed.uLamp.value.set(0,lamp.y,lamp.z).applyQuaternion(state.q).applyQuaternion(this._local).add(bed.uVessel.value);
+  bed.uLampArm.value.set(lenses?.x??0,0,0).applyQuaternion(state.q).applyQuaternion(this._local);
   prepareLampPath(bed,this._pt);
   // Snell refraction from air into water in the fixed tangent frame.
   const sun=bed.uRefract.value.copy(this.sun).applyQuaternion(this._local).multiplyScalar(1/1.333);
   sun.y=Math.sqrt(Math.max(0,1-sun.x*sun.x-sun.z*sun.z));
+  // The daylight footprint follows the keel, including during a bank.
+  // Keep the existing research capsule's soft shadow as the scale reference.
+  const keel=bed.uBodyAxis.value,k=1/Math.sqrt(Math.max(1e-5,keel.x*keel.x+keel.z*keel.z));
+  bed.uReefAxes.value.set(sun.x/sun.y,sun.z/sun.y,keel.x*k,keel.z*k);
+  const shape=UNDERWATER_PROFILES[id];
+  if(shape)bed.uHullShadow.value.set(3.4*(shape.length/5.4)**2,1.52*(shape.span/3.25)**2);
+  else bed.uHullShadow.value.set(3.4,1.52);
   const offset=this._pt.copy(origin).sub(this._base),wf=this._waveFrame,wu=this._waveU;
   const ex=wu.uWAxisX.value,ez=wu.uWAxisZ.value;
   causticTrain(bed.uCausticA.value,wf,wf.count-2,this.stats.waveStrength,ex,ez,E,S,offset);
@@ -507,7 +555,7 @@ export class MarineDisplay{
   const height=bed.uObserver.value.y-curve,ax=x-height*sun.x/sun.y,az=z-height*sun.z/sun.y;
   const aWave=bed.uCausticA.value,bWave=bed.uCausticB.value;
   const fade=sat((94+height)/20);
-  bed.uColumn.value.set(ax*aWave.x+az*aWave.y+aWave.z,ax*bWave.x+az*bWave.y+bWave.z,
+  bed.uColumn.value.set((ax*aWave.x+az*aWave.y+aWave.z)%(2*Math.PI),(ax*bWave.x+az*bWave.y+bWave.z)%(2*Math.PI),
    Math.exp(.029*Math.min(0,height))*fade*fade*(3-2*fade),state.profile?.id==='sub'?1:0);
   if(this.hullLight){
    const {uReefX,uReefZ,uDive}=this.hullLight;
@@ -554,8 +602,7 @@ export class MarineDisplay{
    a.setY(i,-depth-sq/(r+Math.sqrt(Math.max(0,r*r-sq))));
   }
   a.needsUpdate=substrate.needsUpdate=true;
-  this.bedVisibility.restore();
-  this.bottom.geometry.computeVertexNormals();
+  bedNormals(this.bottom.geometry);
   this.bedVisibility.rebuild();bedExposure(this.bottom.geometry);
   this.bottom.geometry.computeBoundingSphere();
   this.stats.reefInstances=this.reef.rebuild(this.bottom.geometry,gx,gz,WORLD_SEED,low);
@@ -599,7 +646,7 @@ export class MarineDisplay{
  }
  _trail(s,origin,dt,view){
   const fwd=this._fwd,right=this._side,dir=this._dir.copy(s.pos).normalize(),g=this.wake.geometry;
-  const id=s.profile?.id||s.id,yacht=id==='yacht',sub=id==='sub',lun=id==='lun';
+  const id=s.profile?.id||s.id,yacht=id==='yacht',sub=id==='sub'||s.profile?.kind==='submersible',lun=id==='lun';
   // Deposit on the vessel clock. A long physics step must not compress
   // several seconds of travelled water into one display frame.
   const simulated=s.marine&&Number.isFinite(s.time);
@@ -814,10 +861,20 @@ export class MarineDisplay{
    this._bed.uMedium.value.copyLinearToSRGB(this.medium);
    this.waterFog.color.copy(this.medium);this.waterFog.density=.010+Math.min(.012,d*.000105);
    this._patch(cameraWorld,origin,state,ef.quality==='low'||!!r.workPlan?.graphics?.mobile);
-   // First immersion allocates all six reef batches and the shoal.
+   // First immersion allocates all six reef batches. The first shoal
+   // may appear later and sets its own depth mode on creation.
    if(this._needLocalDepth){localWaterDepth(this.world);this._needLocalDepth=false;}
    this.stats.visibleReef=this.reef.show(v,this.world.quaternion);
+   this.stats.visibleFish=this.shoals.show(v,this.world.quaternion);
    this.stats.bedTriangles=this.bedVisibility.show(v,this.world.quaternion,this._bed.uObserver.value);
+   // Newton inversion changes the phase, never the amplitude bound.
+   // Test in the ceiling's own moving tangent frame, including its tilt.
+   if(!this.ceilingVisibility.full)this.ceilingVisibility.rebuild();
+   const ceiling=this._ceilingOrientation.copy(this.surface.quaternion).invert();
+   const eye=this._eye.copy(this._bed.uObserver.value).sub(this.surface.position).applyQuaternion(ceiling);
+   ceiling.multiplyQuaternions(this.world.quaternion,this.surface.quaternion);
+   const extent=wu.uWAmp.value.manhattanLength()+wu.uWAmpB.value.manhattanLength();
+   this.stats.ceilingTriangles=this.ceilingVisibility.show(v,ceiling,eye,extent);
   }
   this._trail(state,origin,receipt.dt,v);
   this.stats.bowSpray=this.bowSpray.show(state,ef.quality==='low'||!!r.workPlan?.graphics?.mobile);

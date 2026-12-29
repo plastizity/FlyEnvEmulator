@@ -42,6 +42,42 @@ function nativeVolumeTexture(atlas){
  tex.generateMipmaps=false;tex.unpackAlignment=1;tex.needsUpdate=true;
  return tex;
 }
+// Coarse Chebyshev distance to any nonzero red sample. A block contains
+// 2×2×2 texels of a single template. The linear array neighbours include
+// wraps at row/plane/template edges, which can only shorten the distance.
+function clearanceMap(src){
+ const nx=NX/2,ny=NY/2,nz=NZ/2,plane=nx*ny;
+ const data=new Uint8Array(4*plane*nz).fill(255),queue=new Int32Array(data.length);
+ let count=0;
+ for(let z=0;z<4*NZ;z++)for(let y=0;y<NY;y++){
+   const row=(z>>1)*plane+(y>>1)*nx;
+   let i=(z*NY+y)*NX*4;
+   for(let x=0;x<NX;x++,i+=4){
+     if(!src[i])continue;
+     const j=row+(x>>1);
+     if(data[j]){data[j]=0;queue[count++]=j;}
+   }
+ }
+ // Multi-source breadth-first search, one 26-neighbour step per shell.
+ const offsets=[];
+ for(let z=-1;z<=1;z++)for(let y=-1;y<=1;y++)for(let x=-1;x<=1;x++)
+   if(x||y||z)offsets.push(x+y*nx+z*plane);
+ for(let i=0;i<count;i++){
+   const j=queue[i],next=data[j]+1;
+   for(let k=0;k<offsets.length;k++){
+     const v=j+offsets[k];
+     if(data[v]===255){data[v]=next;queue[count++]=v;}
+   }
+ }
+ return data;
+}
+function nativeClearanceTexture(src){
+ const tex=new T.Data3DTexture(src?clearanceMap(src):null,NX/2,NY/2,2*NZ);
+ tex.name='Convective clouds / minimum clear distance';
+ tex.format=T.RedFormat;tex.minFilter=tex.magFilter=T.NearestFilter;
+ tex.generateMipmaps=false;tex.unpackAlignment=1;tex.needsUpdate=true;
+ return tex;
+}
 function density3(tex,k,x,y,z){if(x<=0||x>=1||y<=0||y>=1||z<=0||z>=1)return 0;
  x*=NX-1;y*=NY-1;z*=NZ-1;const ix=x|0,iy=y|0,iz=z|0,F=x-ix,G=y-iy,H=z-iz,d=tex.image.data;
  let out=0;for(let j=0;j<2;j++)for(let l=0;l<2;l++){const i=atlasIndex(k,ix,iy+j,iz+l);out+=lerp(d[i],d[i+4],F)*(j?G:1-G)*(l?H:1-H);}
@@ -99,6 +135,12 @@ float meridianProxyHeight(vec3 q){
  float h=uProxyMSL+q.y*uDims.y,r=6371000.+h;vec2 hxy=(q.xz-.5)*uDims.xz;
  float rho2=dot(hxy,hxy);return h+rho2/(sqrt(r*r+rho2)+r);
 }
+// At the limb, the change in radial across a 30 km anvil is comparable
+// to the solar semidiameter. Use the radius at the actual scatter.
+float meridianLocalSun(vec3 q,float h){
+ vec2 offset=(q.xz-.5)*uDims.xz;
+ return (uSunLocal.y*(6371000.+uProxyMSL+q.y*uDims.y)+dot(offset,uSunLocal.xz))/(6371000.+h);
+}
 vec2 atlasUV(vec2 xy,float z,float k){return (vec2(mod(z,${COLS}.)*${NX}.,(floor(z/${COLS}.)+${ROWS}.*k)*${NY}.)+vec2(.5)+xy*vec2(${NX-1}.,${NY-1}.))/vec2(${TW}.,${TH}.);}
 #ifdef VOLUME_3D
 uniform highp sampler3D uTrilinear;
@@ -119,6 +161,43 @@ vec2 supportWindow(vec3 eye,vec3 ray,float t0,float t1){
  return span;
 }
 
+#if defined(MATURE_VOLUME) && !defined(COMPACT_VOLUME)
+uniform highp sampler3D uClearance;
+// Probe only the empty leading segment. Keep the original integration
+// grid for the full march. Bound travel per step after inverse shear,
+// whose derivative is .662+.52*y, in atlas voxels along each axis.
+int clearPrefix(vec3 eye,vec3 ray,float t0,float t1,float dt,int first,float stop){
+ const vec3 grid=vec3(${NX-1}.,${NY-1}.,${NZ-1}.);
+ vec3 pace=abs(ray*dt);
+ float yBound=max(abs(eye.y+ray.y*t0),abs(eye.y+ray.y*t1));
+ pace.xz+=abs(uLean)*pace.y*(.662+.52*yBound);
+ pace*=grid;
+ float invStep=.999/max(.001,max(pace.x,max(pace.y,pace.z)));
+ float index=float(first);
+ for(int k=0;k<6;k++){
+   // Look ahead, but jump only if the certified interval extends
+   // back to the current sample. Both endpoints and midpoints stay dry.
+   float probe=index+1.65;
+   float t=t0+probe*dt;
+   if(t>=t1)break;
+   vec3 q=eye+ray*t;
+   q.xz-=uLean*(q.y-.30)*(.74+.26*q.y);
+   vec3 p=clamp(q,0.,1.)*grid;
+   vec3 cell=floor(.5*(p+.5));
+   vec3 d=abs(p-(2.*cell+.5));
+   // The nearest occupied block may touch a face half a texel from
+   // its centre. Trilinear support expands that by one more texel.
+   // Keep another .08 texel for rounding and hardware filtering.
+   // The R8 value counts blocks of two atlas voxels.
+   float gap=(2.*255.)*texelFetch(uClearance,ivec3(cell)+ivec3(0,0,${NZ/2}*int(uTemplate)),0).r;
+   float span=(gap-1.58-max(d.x,max(d.y,d.z)))*invStep;
+   if(span<1.65)break;
+   index=floor(probe+span);
+   if(index>=stop)break;
+ }
+ return int(index);
+}
+#endif
 // Sample the condensed liquid at its actual scattering point. Larger
 // turrets on storms, attenuated relief on thin lenses and ice shelves.
 vec4 meridianTurret(vec3 q){
@@ -241,8 +320,12 @@ void main(){
  vec3 ground=uGroundReturn*returnWeight;
  vec3 sunStep=uSunLocal/max(uDims,vec3(1.));float lightStride=clamp(min(uDims.y*.082,min(uDims.x,uDims.z)*.10),38.,870.);
  vec3 night=vec3(.022,.035,.068),skyFill=mix(vec3(.238,.310,.408),vec3(.119,.176,.251),uKind);
- // Interpolate the incoming spectral solar column over this ray segment;
- // no extra ray march or per-step exp. Per-scatter finite-disc gate remains below.
+ // Near the horizon a solar column varies nonlinearly over the height
+ // of a tower. Fade to the exact column at each scatter, so moving the
+ // view through a box edge cannot move a warm band across the cloud.
+ float grazing=1.-smoothstep(.055,.18,sun);
+ float shadowWeight=smoothstep(-.09,-.078,sun);
+ // Away from twilight, interpolate two incident columns per ray.
  // Initialize only at the first accepted scattering. The original trans starts
  // at 1 and tau > .0008 makes its first accepted multiplier strictly less than 1.
  // Use that existing optical state instead of a separate loop-carried flag.
@@ -338,8 +421,9 @@ void main(){
    float coverage=1.-trans;
    if(coverage<.007)discard;
    vec4 fog=weighted/coverage;
-   vec3 qs=uEye+dir*(visibleT/coverage)+bend;
-   float alt=meridianProxyHeight(qs);
+   vec3 scatterPoint=uEye+dir*(visibleT/coverage),qs=scatterPoint+bend;
+   vec3 solarPoint=mix(qs,scatterPoint,grazing);
+   float alt=meridianProxyHeight(solarPoint);
    vec3 access=2.*fog.gba-1.;
    float openness=sqrt(clamp((mix(length(access),skyAccess/coverage,.53)-.35)/.65,0.,1.));
    float depth=(visibleT/coverage-t0)*len/lightStride;
@@ -353,8 +437,9 @@ void main(){
    normal=normalize(normal+uErode*(relief-normal*dot(relief,normal))*.78+vec3(0.,.00002,0.));
    float diffuse=smoothstep(-.51,.94,dot(normal,uSunLocal));
    diffuse=mix(diffuse,.32+.41*openness,.72*splitDepth);
-   vec3 incident=meridianSolarTransmission(alt,sun);
-   float direct=meridianSolarVisibility(sun,alt)*(1.-uStormCover);
+   float radialSun=grazing>0.?mix(sun,meridianLocalSun(solarPoint,alt),grazing):sun;
+   vec3 incident=meridianSolarTransmission(alt,radialSun);
+   float direct=meridianSolarVisibility(radialSun,alt)*(1.-uStormCover);
    float beam=0.;
    if(direct>.001){
      vec3 L=sunStep*lightStride;
@@ -432,8 +517,12 @@ void main(){
   vec2 window=supportWindow(traceEye,dir,t0,t1);
   if(window.x>window.y)discard;
   beginIndex=max(0,int(floor((window.x-t0)/dt))-1);
-  prevT=t0+float(beginIndex)*dt;
   stop=min(steps,(window.y-t0)/dt+1.);
+  #ifdef MATURE_VOLUME
+   beginIndex=clearPrefix(traceEye,dir,t0,t1,dt,beginIndex,stop);
+   if(float(beginIndex)>=stop)discard;
+  #endif
+  prevT=t0+float(beginIndex)*dt;
  #endif
  vec4 prior=field(traceEye+dir*prevT);
  for(int i=beginIndex;i<88;i++){
@@ -447,7 +536,7 @@ void main(){
     opticalStep-=min(opticalStep,cut)*uMistGain*.76;}
    float tau=.25*(d0+2.*dm+d1)*opticalStep*ext;
    if(tau>.0008){
-    if(trans==1.){
+    if(trans==1.&&grazing<1.){
      entrySun=meridianSolarTransmission(meridianProxyHeight(traceEye+dir*t0),sun);
      exitSun=meridianSolarTransmission(meridianProxyHeight(traceEye+dir*t1),sun);
     }
@@ -469,12 +558,16 @@ void main(){
     vec3 dw=access/max(uDims,vec3(1.));vec3 normal=dw*inversesqrt(max(1e-17,dot(dw,dw)));
     vec2 lateral=normal.xz;float litSide=dot(lateral,uSunLocal.xz);
     // Geocentric altitude is proxy base + sample height (not camera AGL).
-    float disc=sun>.005?1.:(sun<-.09?0.:meridianSolarVisibility(sun,meridianProxyHeight(traceEye+dir*ts)));
+    vec3 qs=traceEye+dir*ts;
+    vec3 scatterPoint=uEye+dir*ts;
+    float altitude=meridianProxyHeight(scatterPoint);
+    float radialSun=grazing>0.?meridianLocalSun(scatterPoint,altitude):sun;
+    float disc=sun>.011?1.:(sun<-.09?0.:meridianSolarVisibility(radialSun,altitude));
     disc*=1.-uStormCover;
     // Directional optical depth through this exact evolving field toward the
     // real world sun. Nearby samples catch cauliflower self-shadowing, longer
     // taps distinguish a translucent ice edge from a roof over an opaque tower.
-    vec3 qs=traceEye+dir*ts;float tauL=0.;
+    float tauL=0.;
     // On this uniform proxy-local branch the existing finite solar-disc gate is zero.
     // Only the sun-path field reads are skipped; ambient/moon, scatter and depth remain.
     if(!(sun<-.09)){
@@ -490,6 +583,9 @@ void main(){
        tauL=ext*lightStride*(.10*f.r+.35*n1+.765*n2+1.725*n3+3.235*n4+2.025*longT);
      }else tauL=ext*lightStride*(.17*f.r+.78*n1+2.015*n2+3.32*n3);
     }
+    // Some diffuse fill also depends on the shadow taps. Retire it
+    // continuously before the uniform night branch stops those taps.
+    tauL*=shadowWeight;
     float dirT=exp(-tauL),skyT=sqrt(max(0.,crown));
     // Non-negative diffuse fill comes from the sky even when the solar beam
     // is extinguished. This keeps cloud bases blue-grey, not soot-black.
@@ -536,9 +632,11 @@ void main(){
     ambient*=1.-vec3(.41,.29,.16)*recess;
     ambient+=skyFill*(.10*skyT*(1.-side)*propagation);
     ambient+=(ground+returnWeight*(uGroundLocal*normal))*bottom*(.48+.32*skyT);
-    vec3 sunColor=mix(entrySun,exitSun,clamp((ts-t0)/max(.000001,t1-t0),0.,1.))*vec3(1.29,1.28,1.29);
+    vec3 column=mix(entrySun,exitSun,clamp((ts-t0)/max(.000001,t1-t0),0.,1.));
+    if(grazing>0.&&disc>0.)column=mix(column,meridianSolarTransmission(altitude,radialSun),grazing);
+    vec3 sunColor=column*vec3(1.29,1.28,1.29);
     vec3 directLit=sunColor*(.91*direct);
-    float moonUp=meridianSolarVisibility(uMoonLocal.y,meridianProxyHeight(qs)),moonSide=max(0.,dot(lateral,uMoonLocal.xz));
+    float moonUp=meridianSolarVisibility(uMoonLocal.y,altitude),moonSide=max(0.,dot(lateral,uMoonLocal.xz));
     vec3 moonlit=night*(.43+.24*skyT)+vec3(.040,.056,.088)*moonUp*uMoonLocal.w*(.14+.70*skyT+.47*moonSide);
     // Only diffuse sky uses local twilight weighting; the already occulted and
     // spectrally extinguished incident beam must not be attenuated again.
@@ -777,7 +875,7 @@ function makeCloudColumn2Fragment(native){
  // separately pins full modules by SHA-256. This small checksum is NOT an integrity/authentication API.
  const tail=native.slice(native.indexOf('vec2 atlasUV('));let h=2166136261;
  for(let i=0;i<tail.length;i++)h=Math.imul(h^tail.charCodeAt(i),16777619);
- if(tail.length!==27654||(h>>>0)!==0x3ef6a25d||(tail.match(/\bfield\s*\(/g)||[]).length!==15)
+ if(tail.length!==30588||(h>>>0)!==0x913affd4||(tail.match(/\bfield\s*\(/g)||[]).length!==15)
   throw Error('Unreviewed atlas, field or optical consumer source');
  const once=(s,a,b)=>{
   const i=s.indexOf(a);if(i<0||s.indexOf(a,i+a.length)>=0)throw Error('Unknown cloud shader contract: '+a);
@@ -900,6 +998,7 @@ export class CloudVolumes{
   this._coast=(weather?.cells||[]).map((c,i)=>fixture('front-'+i,i===1?3:i===0?1:0,'coast-front',V(),i,rd,i!==2));
   if(this._coast[0]){const q=fixture('coast-fair',0,'coast-flank',V(),0,rd);q.along=-4500-1700*rd();q.across=(rd()<.5?-1:1)*(2000+2000*rd());this._coast.push(q);}
   this.trilinear=!support&&options?.cloudTile?nativeVolumeTexture(this.atlas):null;
+  this.clearance=this.trilinear?nativeClearanceTexture(this.trilinear.image.data):null;
   this.ownsBillows=!options?.billows;
   this.billows=this.trilinear?(options?.billows??createCloudBillows()):null;
   for(let i=0;i<QUAL.high[0];i++){
@@ -910,6 +1009,7 @@ export class CloudVolumes{
     // Three omits false defines from the shader but keys on their order.
     m.defines={VOLUME_3D:1,COMPACT_VOLUME:false,MATURE_VOLUME:false};
     m.uniforms.uTrilinear={value:this.trilinear};m.uniforms.uBillows={value:this.billows};
+    m.uniforms.uClearance={value:this.clearance};
     m.uniforms.uBandLow={value:Array.from({length:4},()=>V().setScalar(-1))};
     m.uniforms.uBandHigh={value:Array.from({length:4},()=>V().setScalar(2))};
    }
@@ -944,6 +1044,8 @@ export class CloudVolumes{
    if(this.trilinear){
     this.trilinear.image.data=repackVolume(data);
     this.trilinear.needsUpdate=true;
+    this.clearance.image.data=clearanceMap(this.trilinear.image.data);
+    this.clearance.needsUpdate=true;
    }
    this.stats.atlasBytes=data.byteLength;
    this.stats.atlasSource=result?'worker':'fallback';
@@ -1285,5 +1387,5 @@ export class CloudVolumes{
   evidentFeatures:[...(o.kind&&o.morph[1]>.58?[CLOUD_FEATURES.incus.name]:[]),...(o.morph[2]>.33?[CLOUD_FEATURES.mamma.name]:[]),...(o.morph[3]>.33?[CLOUD_FEATURES.pileus.name]:[])],memberCount:o.ac?(o.acLens>.99?2:null):o.tmpl===2?HUMILIS.length:1,anchor:o.where,xyz:o.center.toArray(),core:o.core.toArray(),base:o.base,top:o.top,
   verticalExtent:o.top-o.base,terrainOffsetM:o.terrainOffsetM,deepTerrainAnchorMSL:o.deepTerrainMSL??null,windwardLiftIndex:o.ridgeLift,individualDepths:pol.parts.length?pol.parts.map(p=>(p.hi[1]-p.lo[1])*o.height):[o.top-o.base],horizontalSpans:[o.w*(pol.bounds.hi[0]-pol.bounds.lo[0]),o.d*(pol.bounds.hi[2]-pol.bounds.lo[2])],axes:[o.w,o.height,o.d],opacity:o.opacity,lifecycleStage:o.lifecycleStage,lifecyclePhase:o.lifecyclePhase,coreDensity:this._component(o,o.core),sizeBasis:o.ac?'mid-level patch conservative template bounds, not a segmented cloud or lens count':'undepleted 0.12 template envelope; growth, special features and late optical erosion change the realized support'};});}
  dispose(){if(this._cloudDisposed)return;this._cloudDisposed=true;const c=this._column2;if(c){this._column2=null;if(c.onLost)c.renderer.domElement?.removeEventListener?.('webglcontextlost',c.onLost);c.mask.dispose();Object.assign(this.acceleration,{active:'native',reason:'disposed',driverLinked:false,maskBytes:0});}
-  this.passage.dispose();this.group.removeFromParent();for(const o of this.group.children)o.material.dispose();this.g.dispose();this.trilinear?.dispose();if(this.ownsBillows)this.billows?.dispose();this.atlas.dispose();this.group.clear();}
+  this.passage.dispose();this.group.removeFromParent();for(const o of this.group.children)o.material.dispose();this.g.dispose();this.trilinear?.dispose();this.clearance?.dispose();if(this.ownsBillows)this.billows?.dispose();this.atlas.dispose();this.group.clear();}
 }

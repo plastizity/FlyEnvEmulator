@@ -5,14 +5,18 @@ import * as T from '../vendor/three.module.min.js';
 import {createVehicleAsset} from '../vehicle-assets.js';
 
 const scale=640;
-for(const id of ['business','trainer','turboprop','airliner','fighter',
- 'speedboat','yacht','earthrace','seashadow','zumwalt','lun','sub']){
+for(const id of ['business','trainer','turboprop','airliner','fighter','bush','sailplane','aerobat',
+ 'speedboat','yacht','earthrace','seashadow','zumwalt','lun','sub',
+ 'tug','foil','outrigger','reefpod','bathyscaphe','mantis']){
  const {model}=createVehicleAsset(id);
  const g=model.cockpit,cover=g.userData.panelCover;
  const [half,bottom,top,bend]=cover,shift=id==='sub'?Math.ceil(1.47*scale):0;
  const rows=shift?shift*2+1:Math.ceil(bottom*scale)+1;
  const width=Math.ceil(scale*(shift?1.9:1.25))*2;
  const hit=new Uint8Array(width*rows);
+ // Wheels, sticks and levers share the opaque trim. Move every control
+ // and exclude all touched vertex ranges from the silhouette proof.
+ g.userData.syncInstruments({profile:{turn:1},rates:{y:.7},stickRoll:1,stickPitch:.5,throttle:.3});
  g.updateMatrixWorld(true);
  const local=new T.Matrix4(),p=new T.Vector3();
  const mark=(a,b,c)=>{
@@ -31,9 +35,11 @@ for(const id of ['business','trainer','turboprop','airliner','fighter',
  for(const o of g.children){
   if(!o.isMesh||!o.visible||o.material.transparent||!o.material.depthWrite)continue;
   const position=o.geometry.attributes.position,indices=o.geometry.index.array;
-  if(position.usage===T.DynamicDrawUsage)continue;
+  const motion=position.updateRanges;
+  if(position.usage===T.DynamicDrawUsage&&!motion.length)continue;
   local.copy(o.matrixWorld);
   const verts=Array.from({length:position.count},(_,i)=>{
+   if(motion.some(r=>i*3>=r.start&&i*3<r.start+r.count))return null;
    p.fromBufferAttribute(position,i).applyMatrix4(local);
    return p.z<-.19&&p.z> -2?{x:width/2-scale*p.x/p.z,y:shift+scale*p.y/p.z}:null;
   });

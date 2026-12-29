@@ -128,8 +128,19 @@ assert(!sim.radiation.sky.visible&&!sim.globalCloudDisplay.middle.visible,'air-o
  // Position and ray use the same rebased local coordinates as the production camera.
  sim.scene.updateMatrixWorld(true);
  const cast=(mesh,direction)=>new THREE.Raycaster(sim.camera.position,direction,.05,200).intersectObject(mesh,false)[0]?.distance;
- const toBed=cast(env.bottom,up.clone().negate()),toSurface=cast(env.surface,up);
+ const toBed=cast(env.bottom,up.clone().negate());
  assert(Number.isFinite(toBed)&&Math.abs(toBed-(height(eye)+depthAt(eye)))<1,'rendered seabed agrees with terrain field');
+ // Look through the upper part of the port. The point directly overhead
+ // lies outside the pilot's frustum and can be absent from this draw.
+ sim.camera.updateMatrixWorld(true);
+ const port=new THREE.Raycaster();
+ port.setFromCamera({x:0,y:.85},sim.camera);
+ const toward=port.ray.direction,visibleRay=cast(env.surface,toward);
+ assert(Number.isFinite(visibleRay)&&Math.abs(visibleRay*toward.dot(up)+height(eye))<.02,
+  'visible ceiling connects to sea level through the port');
+ env.ceilingVisibility.restore();
+ assert.equal(cast(env.surface,toward),visibleRay,'ceiling clipping changed the visible intercept');
+ const toSurface=cast(env.surface,up);
  assert(Number.isFinite(toSurface)&&Math.abs(toSurface+height(eye))<.02,'water ceiling connects to sea level');
  report.subVisual={floorRayM:+toBed.toFixed(3),surfaceRayM:+toSurface.toFixed(3)};
 }

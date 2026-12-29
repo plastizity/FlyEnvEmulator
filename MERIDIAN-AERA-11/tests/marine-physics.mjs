@@ -10,7 +10,7 @@ const stable=state=>[state.q.length(),state.depth,state.speed,state.heading,stat
 const fwd=new V(0,0,-1),star=new V(1,0,0),deck=new V(0,1,0),p0=new V(1,0,0);
 const run=(s,t,input,h=1/30)=>{for(let i=0;i<Math.round(t/h);i++)s.step(h,input);return s;};
 const sea=findOceanSpawn(),base=120,flat=()=>base;
-assert.deepEqual(Object.keys(P),['speedboat','yacht','sub','lun','seashadow','zumwalt','earthrace']);
+assert.deepEqual(Object.keys(P),['speedboat','yacht','sub','lun','seashadow','zumwalt','earthrace','tug','foil','outrigger','reefpod','bathyscaphe','mantis']);
 const result=[];
 for(const id of Object.keys(P)){
  const profile=P[id],marine=new MarineState(id),h0=marine.altitude;
@@ -22,7 +22,7 @@ for(const id of Object.keys(P)){
  const f=new MarineState(id,flat).reset(p0,0,h0),start=f.pos.clone(),v0=f.speed;
  run(f,55,{throttleUp:true});check(f.speed>v0&&f.speed<=profile.maxSpeedKts*K+.001,'game speed cap '+id);
  close(f.speed/K,profile.maxSpeedKts,.025,'accelerated maximum '+id);
- close(f.pos.length(),R+f.altitude,2e-8,'motion follows instantaneous hull radius '+id);if(id==='sub')close(f.altitude,h0,1e-9,'deep datum unchanged');else close(f.depth,0,1e-9,'surface datum unchanged');
+ close(f.pos.length(),R+f.altitude,2e-8,'motion follows instantaneous hull radius '+id);if(profile.kind==='submersible')close(f.altitude,h0,1e-9,'deep datum unchanged');else close(f.depth,0,1e-9,'surface datum unchanged');
  check(f.lat>0&&Math.abs(f.lon)<1e-7&&start.distanceTo(f.pos)>10,'north travel in ECEF '+id);
  const high=f.speed;run(f,5,{brake:true});check(f.speed<high*.005,'brake '+id);
  run(f,4,{roll:1});check(f.heading>5&&f.heading<160,'right steer at low speed '+id);

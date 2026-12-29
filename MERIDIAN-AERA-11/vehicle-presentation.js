@@ -2,6 +2,7 @@
 // world/flight simulation. Demand is issued by the renderer after camera pose
 // resolution; this owner never updates a camera or solver.
 import {createVehicleAsset} from './vehicle-assets.js';
+import {MARINE_PROFILES} from './marine-physics.js';
 import {VehicleLOD} from './vehicle-lod.js';
 import {applyVehicleFinish} from './vehicle-materials.js';
 import {planVehiclePresentation} from './vehicle-render-demand.js';
@@ -72,7 +73,7 @@ export class VehiclePresentation{
       if(this.#record){const old=this.#record;this.#record=null;const failures=[];this.#release(old,failures);
         if(failures.length)throw new AggregateError(failures,'Previous vehicle release failed');}
       applyVehicleFinish(m.plane,this.#radial,{groundLobe:this.#groundLobe,cabin:this.#cabin,
-        hullLight:id==='sub'?this.#hullLight:null});
+        hullLight:MARINE_PROFILES[id]?.kind==='submersible'?this.#hullLight:null});
       // Only the exterior opaque batches participate in the small airframe
       // shadow map. Lights, prop discs, glass overlays and wakes stay clear.
       m.plane.traverse(o=>{
@@ -80,7 +81,7 @@ export class VehiclePresentation{
           o.castShadow=o.receiveShadow=true;
       });
       applyVehicleFinish(m.cockpit,this.#radial,{cockpit:true,groundLobe:this.#groundLobe,cabin:this.#cabin,
-        hullLight:id==='sub'?this.#hullLight:null});
+        hullLight:MARINE_PROFILES[id]?.kind==='submersible'?this.#hullLight:null});
       record.lod=new VehicleLOD(m.plane);
       let cockpitTri=0;m.cockpit.traverse(o=>{if(o.isMesh&&o.geometry)cockpitTri+=(o.geometry.index?.count||o.geometry.attributes.position.count)/3;});
       record.cockpitStats={level:'cockpit',projectedPx:null,triangles:cockpitTri,baseTriangles:cockpitTri};
