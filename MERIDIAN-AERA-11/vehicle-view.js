@@ -2,7 +2,7 @@
 // model, mesh, LOD, physical-state update or second rendering camera.
 import * as T from './vendor/three.module.min.js';
 import {VehicleCameraRig} from './camera-feel.js';
-import {oceanDepth} from './ocean-floor.js';
+import {diveCameraDepth} from './ocean-floor.js';
 
 const clamp=(v,a,b)=>Math.max(a,Math.min(b,v));
 export class VehicleView{
@@ -16,7 +16,7 @@ export class VehicleView{
   #look=new T.Vector3();
   constructor(camera,elevation=null){
     if(!camera?.isPerspectiveCamera)throw TypeError('VehicleView requires the primary perspective camera');
-    this.#camera=camera;this.#rig=new VehicleCameraRig(T,camera,elevation,oceanDepth);
+    this.#camera=camera;this.#rig=new VehicleCameraRig(T,camera,elevation,diveCameraDepth);
   }
   // Existing external presentation may borrow the same camera rig and read its
   // view record. It never acquires ownership of the primary camera.

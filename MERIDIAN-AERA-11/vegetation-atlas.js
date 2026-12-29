@@ -61,6 +61,7 @@ export function crowns(){
  for(let k=0;k<BOUGH_START+2;k++){
   const offset=(k%ATLAS_COLUMNS+Math.floor(k/ATLAS_COLUMNS)*w)*size;
   const zBuf=new Float32Array(size*size);
+  const plan=k>=CROWN_TYPES.length&&k<CROWN_TYPES.length+PLAN_VIEWS;
   function lobe(cx,cy,cz,rx,ry,tone){
    // Keep the original 64-unit crown coordinates at twice the resolution.
    cx*=2;cy*=2;rx*=2;ry*=2;
@@ -73,8 +74,11 @@ export function crowns(){
      zBuf[m]=z;
      const t=4*(offset+y*w+x);
      data[t]=255*clamp(.5+.23*a+.012*(.5*x-32));
-     data[t+1]=255*clamp(.5+.26*b+.007*(.5*y-34));
-     data[t+2]=255*clamp(tone*(.73+.27*rand())*(.56+.44*y/124));
+     // Overhead crowns rise in the centre. The normal map rotates with
+     // the stand, so the sky-access channel must have no northward bias.
+     const access=plan?1.-.33*((x-64)**2+(y-64)**2)/4096:.56+.44*y/124;
+     data[t+1]=255*clamp(.5+.26*b+(plan?.006*(y-64):.007*(.5*y-34)));
+     data[t+2]=255*clamp(tone*(.73+.27*rand())*access);
      data[t+3]=255;
     }
   }

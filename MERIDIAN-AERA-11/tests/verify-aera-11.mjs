@@ -36,6 +36,8 @@ suites.push('relief-flight-11','airflow','airflow-v19','wake-path-11','cloud-lay
 suites.push('ridge-accuracy-11','terrain-detail-11','normal-flight-11','cinema-11','vehicle-materials','grove-11');
 suites.push('startup-11','fleet-flight','air-mass-11','flight-air-entry-11','view-culling-11','redwood-11','horizon-pan-11');
 suites.push('cloud-volumes/fixtures','cloud-passage-v20/lifecycle');
+suites.push('cockpit-cover-11','marine-models','marine-hulls-11','surface-craft-11','sub-detail-11',
+  'marine-wake-11','hud-marine-entry-11','bed-visibility-11','reef-11','shoal-display-11','reef-navigation-11');
 const results=[];
 for(const name of suites){
   const args=['--experimental-vm-modules','tests/'+name+'.mjs'];

@@ -4,7 +4,10 @@
 """
 import ctypes as c,os,json,pathlib,sys,math,base64,time,statistics
 os.environ.setdefault('EGL_PLATFORM','surfaceless');os.environ.setdefault('LIBGL_ALWAYS_SOFTWARE','1')
-E=c.CDLL('libEGL.so.1');G=c.CDLL('libGLESv2.so.2');I=c.c_int;U=c.c_uint;F=c.c_float;P=c.c_void_p;S=c.c_char_p;B=c.c_ubyte
+E=c.CDLL('libEGL.so.1')
+try: G=c.CDLL('libGLESv2.so.2')
+except OSError: G=c.CDLL('libGL.so.1')  # GLVND also dispatches the EGL ES context
+I=c.c_int;U=c.c_uint;F=c.c_float;P=c.c_void_p;S=c.c_char_p;B=c.c_ubyte
 def f(lib,k,ret,*args):
  t=getattr(lib,k);t.restype=ret;t.argtypes=args;return t
 def ef(k,r,*aa):return f(E,'egl'+k,r,*aa)
@@ -50,6 +53,7 @@ def prepare(name):
   elif not isinstance(x,list):gf('Uniform1f',None,I,F)(j,x)
   elif k in ('wxAxis','wxCells'):
    n=3 if k=='wxAxis' else 4;gf('Uniform%dfv'%n,None,I,I,P)(j,len(x)//n,ff(x))
+  elif len(x)==9:gf('UniformMatrix3fv',None,I,I,B,P)(j,1,0,ff(x))
   elif len(x)==16:gf('UniformMatrix4fv',None,I,I,B,P)(j,1,0,ff(x))
   else:gf('Uniform%dfv'%len(x),None,I,I,P)(j,1,ff(x))
  if q['idx']:bdata(0x8893,(c.c_ushort*len(q['idx']))(*q['idx']))

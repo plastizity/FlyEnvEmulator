@@ -87,6 +87,58 @@ export function transportOceanWaves(wu,f,gain=1){const active=f.count===6;wu.uWG
  for(const [name,arr] of [['uWPhase',f.phase],['uWKX',f.kX],['uWKZ',f.kZ],['uWAmp',f.amplitude],['uWChop',f.chop]]){
   wu[name].value.fromArray(arr);wu[name+'B'].value.fromArray(arr,3);}
  wu.uWAmp.value.multiplyScalar(gain);wu.uWAmpB.value.multiplyScalar(gain);return wu;}
+// Local approximation to the broken reflection of a waterline and the
+// shade it casts on short waves. Only the vessel variant pays for it.
+// XYZ are expressed in the current floating origin, dimensions in metres.
+const hullOpticsGLSL=`
+#define MERIDIAN_WATERLINE
+uniform vec4 uHullPosition,uHullHeading,uHullShape;
+uniform vec3 uHullPaint;
+vec2 hullIntercept(vec3 q,vec3 mirror,vec3 sun,vec3 size){
+ vec3 r=normalize(mirror/size),s=normalize(sun/size);
+ vec3 v=q/size;
+ float d=max(0.,-dot(r,v)),l=max(0.,-dot(s,v));
+ vec3 x=v+d*r,y=v+l*s;
+ // Soften ray tangencies over the distributed wave facets.
+ return 1.-smoothstep(vec2(.64,.46),vec2(1.26,1.52),vec2(dot(x,x),dot(y,y)));
+}
+vec3 waterline(vec3 water,vec3 position,vec3 up,vec3 mirror,vec3 sun,
+                float fresnel,float day,float direct,float ripple){
+ if(uHullPosition.w<=0.)return water;
+ vec3 toWater=position-uHullPosition.xyz;
+ float len=uHullHeading.w;
+ if(dot(toWater,toWater)>len*len*9.)return water;
+ mat3 frame=mat3(cross(uHullHeading.xyz,up),up,uHullHeading.xyz);
+ vec3 point=toWater*frame,direction=mirror*frame,key=sun*frame;
+ float halfBeam=uHullShape.x,height=uHullShape.y,family=uHullShape.z;
+ vec3 size=vec3(halfBeam,height*.82,len*1.035);
+ vec3 delta=point-vec3(0.,.18*height,-.035*len);
+ vec2 mask=vec2(0.);
+ if(family!=2.)mask=hullIntercept(delta,direction,key,size);
+ if(family==1.||family==2.){
+  // The outriggers of a wave piercer lie aft. A catamaran has a clear
+  // water channel through the middle, with the bridge high above it.
+  bool twin=family==2.;
+  vec3 offset=vec3(twin?7.38:3.57,0.,0.);
+  vec3 pontoon=twin?vec3(.85,2.65,len):vec3(.51,1.12,len*.34);
+  vec3 loc=point-vec3(0.,twin?.78:.25,twin?0.:-8.2);
+  mask=max(mask,hullIntercept(loc-offset,direction,key,pontoon));
+  mask=max(mask,hullIntercept(loc+offset,direction,key,pontoon));
+ }
+ vec3 cabin=vec3(.77*halfBeam,uHullShape.w,len*.52);
+ vec2 upper=hullIntercept(point-vec3(0.,height+uHullShape.w*.34,-.04*len),direction,key,cabin);
+ mask=max(mask,upper);
+ mask*=uHullPosition.w*(1.-smoothstep(2.,3.,length(toWater)/len));
+ // The sun shadow cuts the glint. The sky lobe is partially replaced by
+ // the darker boot stripe, broken by the same normal as the sky image.
+ float below=smoothstep(.0,.19,key.y);
+ water*=1.-.54*mask.y*below*direct;
+ vec3 paint=uHullPaint.rgb*day*(.17+.52*direct)*(.53+.66*ripple);
+ paint*=.48+.52*upper.x;
+ float visible=mask.x*smoothstep(-.10,.10,direction.y);
+ return mix(water,water*.23+paint*(.11+fresnel),visible*.84);
+}
+`;
 const waterVariants=new WeakMap();
 export function useMarineSurfaceShader(mat,on,uniforms){
  if(!mat?.isShaderMaterial)return;
@@ -112,11 +164,18 @@ export function useMarineSurfaceShader(mat,on,uniforms){
     n=normalize(mix(seaNormal,vNorm,land));
    }
    float steep=`);
-  v={vert,frag,mVert,mFrag,on:false};waterVariants.set(mat,v);
+  v={vert,frag,mVert,mFrag,vesselFrag:hullOpticsGLSL+mFrag,on:false};waterVariants.set(mat,v);
  }
- if(v.on===!!on){if(on&&v.bound!==uniforms){Object.assign(mat.uniforms,uniforms);v.bound=uniforms;}return;}v.on=!!on;v.bound=on?uniforms:null;
- if(on)Object.assign(mat.uniforms,uniforms);else for(const k of Object.keys(uniforms))delete mat.uniforms[k];
- mat.vertexShader=on?v.mVert:v.vert;mat.fragmentShader=on?v.mFrag:v.frag;mat.needsUpdate=true;
+ if(v.on===!!on&&(!on||v.bound===uniforms))return;
+ if(v.bound)for(const [key,record] of Object.entries(v.bound)){
+  if(mat.uniforms[key]===record)delete mat.uniforms[key];
+ }
+ v.on=!!on;v.bound=on?uniforms:null;
+ if(on)Object.assign(mat.uniforms,uniforms);
+ const fragment=on?(uniforms.uHullPosition?v.vesselFrag:v.mFrag):v.frag;
+ if(mat.fragmentShader!==fragment){
+  mat.vertexShader=on?v.mVert:v.vert;mat.fragmentShader=fragment;mat.needsUpdate=true;
+ }
 }
 // A terminal receiver will not draw again. Retire only the exact native
 // wet variant and its borrowed records; do not bump a shader program version,
@@ -126,7 +185,7 @@ function retireMarineSurfaceShader(mat){
  waterVariants.delete(mat);
  if(!v.on)return;
  if(mat.vertexShader===v.mVert)mat.vertexShader=v.vert;
- if(mat.fragmentShader===v.mFrag)mat.fragmentShader=v.frag;
+ if(mat.fragmentShader===v.mFrag||mat.fragmentShader===v.vesselFrag)mat.fragmentShader=v.frag;
  for(const [key,record] of Object.entries(v.bound??{}))if(mat.uniforms[key]===record)delete mat.uniforms[key];
 }
 export class HydrosphereDisplay {

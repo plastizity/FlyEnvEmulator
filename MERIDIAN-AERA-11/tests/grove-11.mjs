@@ -46,15 +46,36 @@ const a=start(forest);
 assert(a.has(Math.fround(.991))&&!a.has(Math.fround(.992))&&a.has(Math.fround(.993)));
 assert(forest.wood.visible);
 const wood=forest.wood.geometry,roots=wood.attributes.root,stamp=roots.data.version;
-assert.equal(wood.instanceCount,WOOD_LIMIT);
+function checkPrefix(mesh,range,capacity){
+ const {geometry:g,userData:{uploaded}}=mesh,root=g.attributes.root;
+ assert.equal(uploaded,capacity);
+ let previous=0;
+ for(let i=0;i<uploaded;i++){
+  const distance=new T.Vector3().fromBufferAttribute(root,i).length();
+  assert(distance>=previous,'branches must be nearest first');
+  assert.equal(i<g.instanceCount,distance<range,'guard root submitted or visible root skipped');
+  previous=distance;
+ }
+ assert(g.instanceCount>0&&g.instanceCount<uploaded);
+}
+checkPrefix(forest.wood,forest.uniforms.uWoodRange.value,WOOD_LIMIT);
 assert.equal(wood.index.count/3,6*2+14*4);
 assert.equal(roots.getZ(0),-21);
 for(let i=1;i<WOOD_LIMIT;i++)assert(roots.getZ(i)<roots.getZ(i-1));
 assert(forest.uniforms.uWoodRange.value<-roots.getZ(WOOD_LIMIT-1));
-assert(forest.boughs.visible);assert.equal(forest.boughs.geometry.instanceCount,BOUGH_LIMIT);
+assert(forest.boughs.visible);
+checkPrefix(forest.boughs,forest.uniforms.uBoughRange.value,BOUGH_LIMIT);
 assert(forest.boughs.material.uniforms.uMist===material.uniforms.uMist);
-assert.equal(forest.boughs.geometry.index.count/3,36*4);
+assert.equal(forest.boughs.geometry.index.count/3,8*4+24*4);
 const attrs=forest.boughs.geometry.attributes,version=attrs.root.data.version;
+assert.equal(attrs.position.count,8*3+24*6);
+for(let i=0;i<8*3;i+=3){
+ assert(attrs.limb.getX(i)<0);
+ assert(attrs.position.getY(i)<0&&attrs.position.getY(i+2)>.65);
+ assert(attrs.position.getX(i)>attrs.position.getX(i+1)&&attrs.position.getX(i+1)>attrs.position.getX(i+2));
+}
+const branchStats=mesh=>[mesh.geometry.instanceCount,mesh.geometry.instanceCount*mesh.geometry.index.count/3];
+console.log(JSON.stringify({ordinary:branchStats(forest.wood),oldGrowth:branchStats(forest.boughs)}));
 for(let i=0;i<15;i++)update(forest);
 assert.equal(roots.data.version,stamp);
 assert.equal(attrs.root.data.version,version,'still camera uploaded an unchanged buffer');
@@ -77,6 +98,19 @@ for(let i=BOUGH_START;i<BOUGH_START+2;i++){
  assert(count>800&&count<12000);
 }
 forest.dispose();assert.equal(group.children.length,0);
+// Both roots are initially outside detail range, then the aircraft flies
+// 50 m towards them without refreshing the tile selection or instance data.
+const pass=new ForestDisplay(material,16),forward=new T.Vector3(0,0,-1);
+pass.cache.set(q,new Float32Array([0,0,-275,0,1,0,14,2,.43,1,0,0,-480,0,1,0,74,REDWOOD,.17,.25]));
+pass.update(group,[q],eye,forward);
+const detail=[pass.wood,pass.boughs],versions=detail.map(m=>m.geometry.attributes.root.data.version);
+assert(detail.every(m=>!m.visible&&m.geometry.instanceCount===0));
+pass.update(group,[q],eye.clone().addScaledVector(forward,50),forward);
+assert(detail.every(m=>m.visible&&m.geometry.instanceCount===1));
+assert.deepEqual(detail.map(m=>m.geometry.attributes.root.data.version),versions);
+pass.update(group,[q],eye,forward);
+assert(detail.every(m=>!m.visible&&m.geometry.instanceCount===0));
+pass.dispose();
 const mobile=new ForestDisplay(material,16);mobile.mobile=true;start(mobile);
 assert(!mobile.boughs&&!mobile.wood&&!mobile.shade.visible);mobile.dispose();
 console.log('PASS clipped stand, projection margin, roll, bough budget, atlas isolation, mobile and disposal');

@@ -19,7 +19,7 @@ const state={pos:new T.Vector3(),profile:{id:'yacht'},vel:new T.Vector3(),time:0
 const expand=s=>s.replace(/#include\s*<([^>]+)>/g,(_,id)=>expand(T.ShaderChunk[id]));
 const pre='#version 300 es\nprecision highp float;precision highp int;\n#define USE_LOGDEPTHBUF\n#define USE_LOGDEPTHBUF_EXT\n';
 const vs='#define attribute in\n#define varying out\nuniform mat4 modelViewMatrix,modelMatrix,projectionMatrix;uniform vec3 cameraPosition;in vec3 position;\n';
-const ff='uniform vec3 cameraPosition;\n#define texture2D texture\n#define varying in\n#define gl_FragDepthEXT gl_FragDepth\n#define gl_FragColor FragColor\n#define TONE_MAPPING\nout vec4 FragColor;\n'+T.ShaderChunk.tonemapping_pars_fragment+'\nvec3 toneMapping(vec3 c){return ACESFilmicToneMapping(c);}\n'+T.ShaderChunk.colorspace_pars_fragment+'\nvec4 linearToOutputTexel(vec4 c){return sRGBTransferOETF(c);}\n';
+const ff='uniform mat4 viewMatrix;uniform vec3 cameraPosition;\n#define texture2D texture\n#define varying in\n#define gl_FragDepthEXT gl_FragDepth\n#define gl_FragColor FragColor\n#define TONE_MAPPING\nout vec4 FragColor;\n'+T.ShaderChunk.tonemapping_pars_fragment+'\nvec3 toneMapping(vec3 c){return ACESFilmicToneMapping(c);}\n'+T.ShaderChunk.colorspace_pars_fragment+'\nvec4 linearToOutputTexel(vec4 c){return sRGBTransferOETF(c);}\n';
 function presentMarine(state,origin,eye,dt=0){
  const receipt=env.prepareMedium(state,origin,eye,dt),stamp=surface.stamp(eye,origin,state.time,false);
  const ef=Object.freeze({...stamp,underwater:receipt.underwater,renderRequest:Object.freeze({...stamp.renderRequest,underwater:receipt.underwater})});
@@ -35,14 +35,17 @@ function fixture(name,tile,time,marine){
  const uniforms={};for(const [k,z] of Object.entries(m.uniforms)){let y=z.value;
   if(y?.isDataTexture){uniforms[k]={rgba:Buffer.from(y.image.data).toString('base64'),w:y.image.width,h:y.image.height};}
   else uniforms[k]=Array.isArray(y)?y.flatMap(v=>v?.toArray?v.toArray():[v]):y?.toArray?y.toArray():y;}
- uniforms.modelMatrix=ob.matrixWorld.toArray();uniforms.projectionMatrix=cam.projectionMatrix.toArray();uniforms.modelViewMatrix=new T.Matrix4().multiplyMatrices(cam.matrixWorldInverse,ob.matrixWorld).toArray();
+ uniforms.viewMatrix=cam.matrixWorldInverse.toArray();uniforms.modelMatrix=ob.matrixWorld.toArray();uniforms.projectionMatrix=cam.projectionMatrix.toArray();uniforms.modelViewMatrix=new T.Matrix4().multiplyMatrices(cam.matrixWorldInverse,ob.matrixWorld).toArray();
  uniforms.cameraPosition=cam.position.toArray();uniforms.logDepthBufFC=2/Math.log2(cam.far+1);uniforms.toneMappingExposure=1.12;
- const a={};for(const [k,b] of Object.entries(g.attributes)){let flat=[];for(let i=0;i<b.count;i++){flat.push(b.getX(i));if(b.itemSize>1)flat.push(b.getY(i),b.getZ(i));}
+ const a={};for(const [k,b] of Object.entries(g.attributes)){let flat=[];for(let i=0;i<b.count;i++){for(let j=0;j<b.itemSize;j++)flat.push(b.getComponent(i,j));}
   a[k]={data:flat,size:b.itemSize};}
  fs.writeFileSync(path.join(dir,name+'.json'),JSON.stringify({a,idx:[...g.index.array],uniforms,mode:'tri',instances:0,side:m.side}));
  fs.writeFileSync(path.join(dir,name+'.vert'),pre+vs+expand(m.vertexShader));fs.writeFileSync(path.join(dir,name+'.frag'),pre+ff+expand(m.fragmentShader));
 }
 fixture('original',sea,0,false);fixture('swell0',sea,0,true);fixture('swell2',sea,2.15,true);
+// Same displaced surface and phase with a yacht above the waterline.
+state.profile.length=14.62;state.q=new T.Quaternion().setFromUnitVectors(new T.Vector3(0,0,-1),E);
+fixture('yacht',sea,0,true);
 fixture('restored',sea,2.15,false);assert.equal(t.material.vertexShader,snap.v);assert.equal(t.material.fragmentShader,snap.f);assert.deepEqual(Object.keys(t.material.uniforms),snap.k);
 fixture('landOriginal',land,0,false);fixture('landMarine',land,2.15,true);
 const s=new T.Vector3(),c=new T.Vector3(),tmp={},D=[0,2,10,35,100],gu=env._waveU;let err=0;
@@ -58,7 +61,7 @@ for(const u of [U,new T.Vector3(-1,0,1e-8).normalize(),new T.Vector3(0,1,0)]){
 }
 }
 assert(err<.00015,err);console.log('Maximum local wave vs exact spherical sampler through 141m:',err,'m');
-fs.writeFileSync(path.join(dir,'jobs.json'),JSON.stringify({names:['original','swell0','swell2','restored','landOriginal','landMarine'],
- pairs:[['original','restored',true],['swell0','swell2',false],['original','swell0',false],['landOriginal','landMarine',true]],
+fs.writeFileSync(path.join(dir,'jobs.json'),JSON.stringify({names:['original','swell0','swell2','yacht','restored','landOriginal','landMarine'],
+ pairs:[['swell0','yacht',false],['original','restored',true],['swell0','swell2',false],['original','swell0',false],['landOriginal','landMarine',true]],
  time:['original','swell0','restored']}));
 env.dispose();surface.dispose();sea.g.dispose();land.g.dispose();

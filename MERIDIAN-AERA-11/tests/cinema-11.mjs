@@ -5,6 +5,8 @@ import {bootEntry} from './entry-dom-fixture.mjs';
 import {FlightLayers} from '../flight-layers.js';
 import {VehicleCameraRig} from '../camera-feel.js';
 import {filmDeparture} from '../hud.js';
+import {MARINE_PROFILES} from '../marine-physics.js';
+import {diveCameraDepth} from '../ocean-floor.js';
 
 const {sim,hudRoot,frame,trigger,THREE:T}=await bootEntry({
  href:'file:///offline.html?seed=893&terrainSite=redwood&weatherSeed=56&aircraft=trainer&cinema=1'
@@ -64,7 +66,59 @@ for(const id of ['business','turboprop','airliner','concorde']){
   assert(sim.vehiclePresentation.plane.children.some(c=>c.castShadow)||sim.vehiclePresentation.plane.getObjectByProperty('receiveShadow',true));
 }
 trigger('KeyR');frame();assert(!sim.cinema);
-sim.changeAircraft('speedboat');trigger('KeyK');frame();assert(!sim.cinema);
+// All seven marine profiles share the K command, menu and tap-to-exit.
+// Exercise both signs of the lateral sunlight and the real raised decks.
+for(const [i,id] of Object.keys(MARINE_PROFILES).entries()){
+  sim.changeAircraft(id);
+  sim.setSolarHour(i%2?9:16);
+  trigger('KeyP');frame();
+  const sea=sim.flight;
+  for(let j=0;j<i%3;j++)trigger('KeyC');
+  frame();
+  const before=camera.position.clone(),previous=sim.mode;
+  if(i%2){action('help');action('cinema');}else trigger('KeyK');
+  frame();
+  assert(sim.cinema&&sim.paused&&sim.mode===0&&camera.fov===33,id);
+  assert.equal(hudRoot.dataset.cinema,'true');
+  aircraftInFrame();
+  const up=sea.pos.clone().normalize(),right=new T.Vector3(0,0,-1).applyQuaternion(sea.q).cross(up).normalize();
+  const eye=camera.position.clone().add(sim.origin),delta=eye.clone().sub(sea.pos);
+  assert(delta.dot(right)*sim.radiation.daylight.position.dot(right)>=0,id+' wrong side');
+  assert(sim.vehicleView.rig.view.up.dot(up)>.99999);
+  assert.equal(sim.marineDisplay.underwater,id==='sub');
+  const checkWater=()=>{
+    const p=camera.position.clone().add(sim.origin),h=p.length()-6371000;
+    if(id==='sub'){
+      assert(h<-.2&&sim.marineDisplay.underwater);
+      assert(h+diveCameraDepth(p.normalize())>=1.59999);
+    }else assert(h>=1.59999&&!sim.marineDisplay.underwater);
+  };
+  checkWater();
+  const hull=sim.vehiclePresentation.model.plane,v=new T.Vector3();
+  hull.updateMatrixWorld(true);
+  hull.traverse(o=>{
+    if(!o.isMesh)return;
+    const attr=o.geometry.attributes.position;
+    for(let i=0;i<attr.count;i++){
+      v.fromBufferAttribute(attr,i).applyMatrix4(o.matrixWorld).project(camera);
+      assert(Math.abs(v.x)<1&&Math.abs(v.y)<1&&Math.abs(v.z)<1,id+' cropped hull');
+    }
+  });
+  const hold=camera.position.clone();frame();
+  assert(hold.distanceTo(camera.position)<1e-6);
+  if(id==='sub'){
+    canvas.dispatchEvent({type:'wheel',deltaY:1200,deltaMode:0,preventDefault(){}});
+    for(const y of [415,0]){
+      pointer('pointerdown',100,200);pointer('pointermove',100,y);pointer('pointerup',100,y);
+      frame();checkWater();
+    }
+  }
+  pointer('pointerdown',50,50);pointer('pointerup',50,50);frame();
+  assert(!sim.cinema&&sim.mode===previous&&before.distanceTo(camera.position)<1e-6);
+  if(previous===1)trigger('KeyC');
+  if(sim.mode===2)trigger('KeyC');
+}
+sim.changeAircraft('hot-air-balloon');trigger('KeyK');frame();assert(!sim.cinema);
 assert(!sim.aera.snapshot().stopped);
 
 // Cross vertical in a loop with both wide and portrait lenses. Preserve a
@@ -86,6 +140,29 @@ for(const aspect of [.56,1,16/9,2.4]){
     assert(Math.abs(cam.quaternion.length()-1)<1e-8);
   }
 }
+// Simulate an abrupt swell and a sharp turn. The camera absorbs the
+// high-frequency heave and keeps the previous bearing while paused.
+{
+ const cam=new T.PerspectiveCamera(33,.56,.1,1e7),mount={orbitDistance:14};
+ let depthQueries=0;
+ const rig=new VehicleCameraRig(T,cam,()=>0,()=>{depthQueries++;return 17;});
+ const state={marine:true,pos:new T.Vector3(0,6371000,0),q:new T.Quaternion(),profile:MARINE_PROFILES.speedboat,heave:0};
+ const orbit={cinema:{azimuth:1.08,elevation:.245,zoom:.5}};
+ const origin=state.pos.clone(),follow=dt=>rig.update(state,origin,dt,0,orbit,mount).clone();
+ const initial=follow(0);
+ state.q.setFromAxisAngle(new T.Vector3(0,1,0),1);
+ state.pos.y+=.5;state.heave=.5;
+ const moved=follow(1/60);assert(Math.abs(moved.y-initial.y)<.02);
+ assert(initial.sub(origin).angleTo(moved.clone().sub(origin))<.02);
+ assert(follow(0).distanceTo(moved)<1e-6);
+ assert.equal(depthQueries,0);
+ state.profile=MARINE_PROFILES.sub;state.depth=12;state.heave=0;state.pos.y=6371000-12;
+ orbit.cinema={azimuth:2.15,elevation:1.45,zoom:1};
+ assert(follow(.1).length()<6371000-.9);
+ orbit.cinema.elevation=-.78;
+ assert(follow(.1).length()>6371000-17+1.5999);
+ assert.equal(depthQueries,2,'one bathymetry reading per eye');
+}
 // The foreground key is scoped to the final pass even if the driver throws.
 const scene=new T.Scene(),w=new T.Group(),plane=new T.Group(),light=new T.DirectionalLight();
 scene.add(w,plane,light);light.position.set(0,10000,0);
@@ -106,4 +183,12 @@ assert(!light.castShadow&&!r.shadowMap.enabled&&r.shadowMap.type===1&&plane.visi
 assert.equal(current,null);assert(!layers.quad.visible&&r.info.autoReset&&scene.matrixWorldAutoUpdate);
 layers.setCinemaLight(light,0,false);assert.equal(layers.quad.material.uniforms.uLens.value,0);
 layers.dispose(false);light.dispose();
-console.log('PASS framing, pause, zoom, K / tap / Esc, menu, weather, vehicle swaps and foreground cleanup');
+// Offline direct links enter the same marine mode as the HUD.
+{
+ const linked=await bootEntry({href:'file:///offline.html?terrainSite=coast&aircraft=sub&cinema=1'});
+ linked.hudRoot.querySelector('#fh-start').click();linked.frame();
+ assert(linked.sim.cinema&&linked.sim.marineDisplay.underwater);
+ linked.trigger('Escape');linked.frame();
+ assert(!linked.sim.cinema&&linked.sim.mode===0);
+}
+console.log('PASS marine and aircraft framing, pause, zoom, K / tap / Esc, menu, weather, vehicle swaps and foreground cleanup');

@@ -101,7 +101,7 @@ export class VehicleCameraRig {
     this.X=new T.Vector3(1,0,0);this.Y=new T.Vector3(0,1,0);
     this._dir=new T.Vector3();this._camWorld=new T.Vector3();this._north=new T.Vector3();this._east=this.X.clone();
     this._up=this.Y.clone();this._upLook=this.Y.clone();this._look=new T.Vector3();this._m=new T.Matrix4();
-    this.viewQ=new T.Quaternion();this.chaseQ=new T.Quaternion();this.lastMode=-1;this.lastMount=null;this.lastShot=null;this._trackAft=new T.Vector3();
+    this.viewQ=new T.Quaternion();this.chaseQ=new T.Quaternion();this.lastMode=-1;this.lastMount=null;this.lastShot=null;this._trackAft=new T.Vector3();this._heave=0;
     this.view={position:this._camWorld,target:this._look,up:this._upLook,fov:camera.fov};
   }
   update(flight,origin,dt,mode,orbit,mount,reset=false){
@@ -138,10 +138,11 @@ export class VehicleCameraRig {
       this._boundCamera(flight,C);
       this._lookQ(C,look,upLook,north);
     } else if(shot){
-      // Stabilised air-to-air tracking. A damped heading carries the camera
-      // alongside the aircraft. Keep the airframe's pitch and bank visible.
+      // Stabilised tracking. Allow the hull or airframe to pitch and bank
+      // independently of the observer.
+      const marine=!!flight.marine,sub=marine&&flight.profile?.id==='sub';
       if(change)this.chaseQ.copy(q);
-      else if(elapsed>0)this.chaseQ.slerp(q,1-Math.exp(-elapsed/.32));
+      else if(elapsed>0)this.chaseQ.slerp(q,1-Math.exp(-elapsed/(marine ? .53 : .32)));
       const aft=this._north.set(0,0,1).applyQuaternion(this.chaseQ);
       aft.addScaledVector(U,-aft.dot(U));
       if(aft.lengthSq()<1.e-6)aft.crossVectors(this._east.copy(this.X).applyQuaternion(this.chaseQ),U);
@@ -155,7 +156,8 @@ export class VehicleCameraRig {
         if(heading.lengthSq()>1.e-6){
           heading.normalize();
           const angle=Math.atan2(this._east.crossVectors(heading,aft).dot(U),heading.dot(aft));
-          aft.copy(heading).applyAxisAngle(U,clamp(angle,-2.15*elapsed,2.15*elapsed));
+          const turn=(marine ? .95 : 2.15)*elapsed;
+          aft.copy(heading).applyAxisAngle(U,clamp(angle,-turn,turn));
         }
       }
       heading.copy(aft);
@@ -165,12 +167,37 @@ export class VehicleCameraRig {
       const az=shot.azimuth,el=shot.elevation;
       // Fit a similar fraction of the frame on phones and wide displays.
       const halfWidth=Math.tan(camera.fov*Math.PI/360)*Math.min(2.2,Math.max(.35,camera.aspect));
-      const d=size*followDistanceScale(shot.zoom)*Math.max(1.49,.94/halfWidth);
-      C.copy(pos).addScaledVector(aft,d*Math.cos(el)*Math.cos(az))
-        .addScaledVector(right,d*Math.cos(el)*Math.sin(az)).addScaledVector(U,d*Math.sin(el));
-      // Leave space ahead of the nose, independent of zoom or world origin.
-      look.copy(pos).addScaledVector(aft,-.19*length).addScaledVector(U,.042*size);
-      upLook.copy(this.Y).applyQuaternion(this.chaseQ).lerp(U,.89).normalize();
+      const fit=marine?Math.max(1.27+.27*span/size,.79/halfWidth):Math.max(1.49,.94/halfWidth);
+      const d=size*followDistanceScale(shot.zoom)*fit;
+      let rise=d*Math.sin(el),reach=d*Math.cos(el);
+      if(marine){
+        // Filter wave motion alone. Depth commands and the Lun's lift-off
+        // still move the focus immediately, even under time acceleration.
+        const heave=finite(flight.heave,0);
+        this._heave=change?heave:mix(this._heave,heave,1-Math.exp(-elapsed/.78));
+        const trim=this._heave-heave;
+        const waves=finite(flight.seaEnvironment?.maxHeight,.595)*unit(finite(flight.waveStrength,1));
+        const altitude=pos.length()-this.R;
+        rise+=trim;
+        if(sub){
+          // Ease between the two sides of the wave envelope on surfacing.
+          // At steep angles, swing out along the waterline to clear the dome.
+          const t=clamp((finite(flight.depth,-altitude)-.2)/1.5,0,1);
+          const above=Math.max(rise,Math.max(waves+.55,1.6)-altitude);
+          const below=Math.min(rise,-waves-.4-altitude);
+          rise=mix(above,below,t*t*(3-2*t));
+        }else rise=Math.max(rise,waves+.55-altitude);
+        reach=Math.max(reach,Math.sqrt(Math.max(0,d*d-rise*rise)));
+        look.copy(pos).addScaledVector(aft,-(sub ? .045 : .088)*length)
+          .addScaledVector(U,trim+(sub ? .004 : .079)*size);
+        upLook.copy(U);
+      }else{
+        // Leave space ahead of the nose, independent of zoom or world origin.
+        look.copy(pos).addScaledVector(aft,-.19*length).addScaledVector(U,.042*size);
+        upLook.copy(this.Y).applyQuaternion(this.chaseQ).lerp(U,.89).normalize();
+      }
+      C.copy(pos).addScaledVector(aft,reach*Math.cos(az))
+        .addScaledVector(right,reach*Math.sin(az)).addScaledVector(U,rise);
       this._boundCamera(flight,C);this._lookQ(C,look,upLook,U);
     } else{
       const follow=flight.chaseAttitude??q;
@@ -197,12 +224,12 @@ export class VehicleCameraRig {
   _boundCamera(f,C){
     const R=this.R,radius=C.length();if(radius>R+12000)return;
     const U=this._dir.copy(C).multiplyScalar(1/radius);
+    const depth=f.marine&&f.profile?.id==='sub'?this.oceanDepth?.(U):0;
     let height=0;
-    if(typeof this.elevation==='function')height=this.elevation(U);
-    else if(Number.isFinite(f.altitude)&&Number.isFinite(f.agl))height=f.altitude-f.agl;
-    if(!Number.isFinite(height))height=0;
-    const floor=f.marine&&f.profile?.id==='sub'&&this.oceanDepth?.(U)>0
-      ?R-this.oceanDepth(U)+1.6:R+Math.max(0,height)+1.6;
+    if(depth>0)height=-depth;
+    else if(typeof this.elevation==='function')height=Math.max(0,finite(this.elevation(U),0));
+    else if(Number.isFinite(f.altitude)&&Number.isFinite(f.agl))height=Math.max(0,f.altitude-f.agl);
+    const floor=R+height+1.6;
     if(radius<floor)C.multiplyScalar(floor/radius);
   }
 }

@@ -149,7 +149,13 @@ float capLayer(vec3 q){vec2 p=(q.xz-vec2(.397,.465))/vec2(.231,.171);float r=dot
 float lensStack(vec3 q){vec2 p=(q.xz-.5)/vec2(.473,.300);float r=dot(p,p);float c=.45-.088*r+.013*sin(5.*q.z);
  float w=(q.y-c)/.119;float lens=1.-smoothstep(.45,1.,r+w*w);p=(q.xz-vec2(.53,.49))/vec2(.317,.231);r=dot(p,p);c=.642-.061*r;
  w=(q.y-c)/.058;return .84*max(lens,.80*(1.-smoothstep(.45,1.,r+w*w)));}
-vec4 field(vec3 q){q.xz-=uLean*(q.y-.30)*(.74+.26*q.y);q=clamp(q,vec3(0.),vec3(1.));vec4 f;
+vec4 field(vec3 q){q.xz-=uLean*(q.y-.30)*(.74+.26*q.y);q=clamp(q,vec3(0.),vec3(1.));
+#ifdef MATURE_VOLUME
+ // The inverse shear, billows, lighting and optical intervals remain live.
+ // Only the identity template deformation and zero erosion drop out.
+ return atlasField(q,uTemplate);
+#else
+ vec4 f;
  if(uAc.x>.5){
   vec3 p=q;p.xz=fract(vec2(2.70*q.x+.34*q.z+.07*sin(5.*q.z),1.62*q.z+.071*sin(15.*q.x)));
   f=atlasField(p,2.);float edge=smoothstep(0.,.068,min(min(q.x,1.-q.x),min(q.z,1.-q.z)));
@@ -176,7 +182,9 @@ vec4 field(vec3 q){q.xz-=uLean*(q.y-.30)*(.74+.26*q.y);q=clamp(q,vec3(0.),vec3(1
   if(uEvolution.z>.02){float cleft=abs(q.x-.51-.10*cos(6.*q.y-3.*q.z+uEvolution.w)-.066*sin(11.*q.z+.41*uEvolution.w));
    cut+=uEvolution.z*uEvolution.z*uEvolution.z*(1.-smoothstep(.024,.112,cleft))*(.87+.24*q.y);}
   f.r=max(0.,f.r-cut)*(1.-.16*uEvolution.x);
- }return f;}
+ }return f;
+#endif
+}
 // Invert the monotone mass of two linear half-segments. Returns the
 // fractional distance where a requested fraction of the optical mass lies.
 float massDistance(float m,float d0,float mid,float d1){
@@ -758,7 +766,7 @@ function makeCloudColumn2Fragment(native){
  // separately pins full modules by SHA-256. This small checksum is NOT an integrity/authentication API.
  const tail=native.slice(native.indexOf('vec2 atlasUV('));let h=2166136261;
  for(let i=0;i<tail.length;i++)h=Math.imul(h^tail.charCodeAt(i),16777619);
- if(tail.length!==27438||(h>>>0)!==0x85445e48||(tail.match(/\bfield\s*\(/g)||[]).length!==15)
+ if(tail.length!==27654||(h>>>0)!==0x3ef6a25d||(tail.match(/\bfield\s*\(/g)||[]).length!==15)
   throw Error('Unreviewed atlas, field or optical consumer source');
  const once=(s,a,b)=>{
   const i=s.indexOf(a);if(i<0||s.indexOf(a,i+a.length)>=0)throw Error('Unknown cloud shader contract: '+a);
@@ -886,7 +894,11 @@ export class CloudVolumes{
   for(let i=0;i<QUAL.high[0];i++){
    const m=new T.ShaderMaterial({uniforms:{uGroundLocal:{value:new T.Matrix3().multiplyScalar(0)},uGroundReturn:{value:V().set(.09,.091,.104)},uEye:{value:V()},uDims:{value:V()},uSunLocal:{value:V()},uProxyMSL:{value:0},uAerialEyeMSL:{value:0},uMorph:{value:new T.Vector4(1,1,0,0)},uAc:{value:new T.Vector2(0,0)},uMoonLocal:{value:new T.Vector4(0,-1,0,0)},uVolume:{value:this.atlas},uFineField:{value:options?.cloudTile??this.atlas},uShear:{value:new T.Vector2()}, uErode:{value:options?.cloudTile?1:0},uKind:{value:0},uTemplate:{value:0},uShallow:{value:0},uLean:{value:new T.Vector2()},uOpacity:{value:0},uSteps:{value:8},uEvolution:{value:new T.Vector4()},uMistGain:{value:0},uMistHead:{value:new T.Vector4()},uMistMid:{value:new T.Vector4()},uMistEnd:{value:new T.Vector4()}},
     vertexShader:VERT,fragmentShader:FRAG,transparent:true,side:T.FrontSide,depthTest:true,depthWrite:false});
-   if(this.trilinear){m.defines.VOLUME_3D=1;m.uniforms.uTrilinear={value:this.trilinear};m.uniforms.uBillows={value:this.billows};
+   if(this.trilinear){
+    // Keep the define order stable across tier changes and slot re-use.
+    // Three omits false defines from the shader but keys on their order.
+    m.defines={VOLUME_3D:1,COMPACT_VOLUME:false,MATURE_VOLUME:false};
+    m.uniforms.uTrilinear={value:this.trilinear};m.uniforms.uBillows={value:this.billows};
     m.uniforms.uBandLow={value:Array.from({length:4},()=>V().setScalar(-1))};
     m.uniforms.uBandHigh={value:Array.from({length:4},()=>V().setScalar(2))};
    }
@@ -951,10 +963,10 @@ export class CloudVolumes{
  }
  setQuality(name='medium'){const n=Object.hasOwn(QUAL,name)?name:'medium',q=QUAL[n];
   // Compile the long scatter loop only for the two explicit fidelity presets.
-  // Automatic changes, mobile and low all share one program, including at 1x.
+  // Economy and balanced share the same compact loop for each field variant.
   if(this.trilinear)for(const {material:m} of this.group.children){
     if(!!m.defines.COMPACT_VOLUME===(q[1]<4))continue;
-    if(q[1]<4)m.defines.COMPACT_VOLUME=1;else delete m.defines.COMPACT_VOLUME;
+    m.defines.COMPACT_VOLUME=q[1]<4?1:false;
     m.needsUpdate=true;
   }
   this.quality=n;this.cap=q[0];this.steps=q[1];this.range=q[2];this.stats.quality=n;this.stats.maxCells=this.cap;this.stats.steps=this.steps;this.stats.maxStormSteps=this.steps<4?(this.steps===2?25:32):Math.ceil(Math.min(88,Math.max((NX-1)*lerp(.52,.89,sm(4,12,this.steps)),Math.max(17,this.steps*3.5)+this.steps*4)));return this;}
@@ -1187,7 +1199,19 @@ export class CloudVolumes{
    this._live.push(o);m.visible=true;m.name=o.species+' / '+o.id;
    m.position.copy(o.center).sub(origin);m.quaternion.setFromRotationMatrix(this._m.makeBasis(o.x,o.up,o.z));m.scale.set(o.w,o.height,o.d);
    if(this.groundLobe)u.uGroundLocal.value.setFromMatrix4(this._m).premultiply(this.groundLobe);
-   if(this.trilinear)writeCloudBands(this.atlas.userData.shapes,o,u.uBandLow.value,u.uBandHigh.value);
+   if(this.trilinear){
+    writeCloudBands(this.atlas.userData.shapes,o,u.uBandLow.value,u.uBandHigh.value);
+    // A mature coastal front often fills the frame. Specialize field() once
+    // per material state, so every camera and solar tap can read the atlas
+    // directly. Check the actual coefficients, even for an anchored cell.
+    const [growth,erosion,fragment]=o.evo,[storm,spread,mamma,cap]=o.morph;
+    const mature=!o.ac&&growth===0&&erosion===0&&fragment===0&&
+      (o.tmpl!==1||(storm===1&&spread===1&&mamma===0&&cap===0));
+    if(!!m.material.defines.MATURE_VOLUME!==mature){
+     m.material.defines.MATURE_VOLUME=mature?1:false;
+     m.material.needsUpdate=true;
+    }
+   }
    u.uMorph.value.fromArray(o.morph);u.uAc.value.set(o.ac?1:0,o.acLens);u.uMoonLocal.value.set(this._moon.dot(o.x),this._moon.dot(o.up),this._moon.dot(o.z),moonPhase);u.uEvolution.value.fromArray(o.evo);u.uDims.value.copy(m.scale);u.uEye.value.copy(this._position(o,eye));u.uKind.value=o.kind;u.uTemplate.value=o.tmpl;u.uShallow.value=o.type===0?1:0;u.uLean.value.set(o.leanX,o.leanZ);u.uOpacity.value=o.opacity;u.uSteps.value=this.steps;
    // The whole cell is transported by weather. Drift only the finer
    // scales relative to its body, continuously in simulation seconds.

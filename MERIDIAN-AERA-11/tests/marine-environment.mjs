@@ -58,10 +58,20 @@ const step=(eye,active=true,dt=1/60)=>{
 step(under,false);assert.equal(scene.children.length,3);assert(!env.underwater);
 step(under);assert(env.underwater&&env.world.visible&&!tg.visible&&!sky.visible&&!clouds.visible);assert.equal(scene.fog,env.waterFog);
 assert.equal(scene.background,env.medium);const builds=env.stats.seabedRebuilds;step(under,true,0);assert.equal(env.stats.seabedRebuilds,builds);
-const ia=env.bottom.geometry.attributes.position,ii=(32+1)*16+16;
+const bed=env.bottom.geometry,ia=bed.attributes.position,nd=Math.sqrt(ia.count)-1,ii=(ia.count-1)/2;
+assert(Number.isInteger(nd)&&nd>32&&env.stats.seabedStep<=2.5);
+assert.equal(ia.getX(ii),0);assert.equal(ia.getZ(ii),0);
 assert(Math.abs(ia.getY(ii)+oceanDepth(spawn))<1e-4);
-assert(env.world.position.length()<25&&env.bottom.geometry.index.count===32*32*6);
-const follower=under.clone().addScaledVector(N,105);step(follower);assert.equal(env.stats.seabedRebuilds,builds+1);
+assert(env.world.position.length()<25&&bed.index.count===nd*nd*6);
+assert.equal(bed.attributes.normal.count,ia.count);
+assert.equal(env.stats.geometryHeightSamples,ia.count);
+const heights=ia.array.slice(),samples=env.stats.geometryHeightSamples;
+const another=under.clone().addScaledVector(E,16);
+step(another);assert.equal(env.stats.geometryHeightSamples-samples,6*(nd+1));
+for(let i=0;i<ia.count;i++)if(i%(nd+1)+6<=nd)assert.equal(ia.getY(i),heights[3*(i+6)+1]);
+step(under);assert.deepEqual(ia.array,heights);
+const nested=env.stats.seabedRebuilds;
+const follower=under.clone().addScaledVector(N,105);step(follower);assert.equal(env.stats.seabedRebuilds,nested+1);
 step(near(spawn,8));assert(!env.underwater&&!env.world.visible&&sky.visible&&tg.visible&&!clouds.visible);
 assert.equal(scene.fog,origFog);assert.equal(scene.background,origBG);
 step(under);reset();assert.equal(scene.children.length,3);assert.equal(scene.fog,origFog);assert.equal(scene.background,origBG);assert.equal(clouds.visible,false);
@@ -71,16 +81,23 @@ function fixture(name,ob,eye,look,mode='tri'){
  if(!gpuPath)return;
  fs.mkdirSync(gpuPath,{recursive:true});cam.position.copy(eye).sub(origin);cam.up.copy(spawn);cam.lookAt(look.clone().sub(origin));cam.updateMatrixWorld(true);scene.updateMatrixWorld(true);
  const uniforms={},m=ob.material;
- for(const [k,w] of Object.entries(m.uniforms)){let v=w.value;uniforms[k]=v?.toArray?v.toArray():v;}
+ for(const [k,w] of Object.entries(m.uniforms)){
+  const v=w.value;
+  if(v?.isDataTexture){
+   const {data,width,height}=v.image,rgba=Buffer.alloc(width*height*4,255);
+   if(v.format===T.RedFormat){for(let i=0;i<data.length;i++)rgba[4*i]=data[i];}else rgba.set(data);
+   uniforms[k]={rgba:rgba.toString('base64'),w:width,h:height};
+  }else uniforms[k]=v?.toArray?v.toArray():v;
+ }
  uniforms.modelMatrix=ob.matrixWorld.toArray();uniforms.cameraPosition=cam.position.toArray();uniforms.projectionMatrix=cam.projectionMatrix.toArray();uniforms.modelViewMatrix=new T.Matrix4().multiplyMatrices(cam.matrixWorldInverse,ob.matrixWorld).toArray();
  uniforms.logDepthBufFC=2/Math.log2(cam.far+1);uniforms.toneMappingExposure=1.12;
- const g=ob.geometry,a={};for(const [k,b] of Object.entries(g.attributes)){if(k==='normal'||k==='uv')continue;
+ const g=ob.geometry,a={};for(const [k,b] of Object.entries(g.attributes)){if((k==='normal'&&ob!==env.bottom)||k==='uv')continue;
   a[k]={data:[...b.array],size:b.itemSize,instanced:!!b.isInstancedBufferAttribute};}
  fs.writeFileSync(gpuPath+'/'+name+'.json',JSON.stringify({a,idx:g.index?[...g.index.array]:null,uniforms,mode,
   instances:g.isInstancedBufferGeometry?g.instanceCount:0,side:m.side}));
  const expand=s=>s.replace(/#include\s*<([^>]+)>/g,(_,id)=>expand(T.ShaderChunk[id]));
  const prefix='#version 300 es\nprecision highp float;precision highp int;\n#define USE_LOGDEPTHBUF\n#define USE_LOGDEPTHBUF_EXT\n';
- const vs='#define attribute in\n#define varying out\nuniform mat4 modelViewMatrix,modelMatrix,projectionMatrix;uniform vec3 cameraPosition;in vec3 position;\n';
+ const vs='#define attribute in\n#define varying out\nuniform mat4 modelViewMatrix,modelMatrix,projectionMatrix;uniform vec3 cameraPosition;in vec3 position;in vec3 normal;\n';
  const ff='#define texture2D texture\n#define varying in\n#define gl_FragDepthEXT gl_FragDepth\n#define gl_FragColor FragColor\n#define TONE_MAPPING\nout vec4 FragColor;\n'+T.ShaderChunk.tonemapping_pars_fragment+'\nvec3 toneMapping(vec3 c){return ACESFilmicToneMapping(c);}\n'+T.ShaderChunk.colorspace_pars_fragment+'\nvec4 linearToOutputTexel(vec4 c){return sRGBTransferOETF(c);}\n';
  fs.writeFileSync(gpuPath+'/'+name+'.vert',prefix+vs+expand(m.vertexShader));fs.writeFileSync(gpuPath+'/'+name+'.frag',prefix+ff+expand(m.fragmentShader));
 }

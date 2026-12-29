@@ -146,27 +146,32 @@ function* buildRows(f,l,i,j,cache,cooperate) {
   // A steep plane needs no extra triangles: measure departure from a coarser
   // 2x restriction of this *same* height patch, not only steepness or site name.
   // This is a local LOD scheduling hint, not an upper bound on sub-grid error.
-  let geomError=0,reliefError=0;
+  let geomError=0,reliefError=0,shoreError=0;
   // At the coast, the same analytic bays and island tips were being joined
   // by coarse chords, whereas only the inland provinces used measured error.
   // Refine their actual field, not a new displaced/noisy coastline.
   // Only tiles straddling the shoreline or its immediate 400 m fringe get a
   // shore curvature budget, not every inland mountain in the coastal cap.
   const coastalTile=l>=7&&l<=15&&coastCore(normal)&&minimumShelf<.0024&&maximumShelf>-.0024;
+  // Keep horizontal contour error separate from vertical relief. A low,
+  // narrow headland can have a large plan-view error even at modest height.
+  const shoreline=l<=11&&minimumShelf<=0&&maximumShelf>0;
   if(heights&&l>=7&&l<=15){
    const g=N+1,regional=coastalTile||provinceRefinement(normal);
    let sum=0,peak=0;
    for(let j=0;j<N;j+=2)for(let i=0;i<N;i+=2){
     const t=i+j*g,A=heights[t],B=heights[t+2],C=heights[t+2*g],D=heights[t+2*g+2];
     const mid=((i/2+j/2)&1)?(B+C)*.5:(A+D)*.5;
-    if(coastalTile){
+    if(coastalTile||shoreline){
       const m0=mask[t],m1=mask[t+2],m2=mask[t+2*g],m3=mask[t+2*g+2];
-      // Local mask scale .006 / km near the launch coast. Test true halfway
+      // Nominal local mask scale .006 / km. Test true halfway
       // samples against the coarse chord only where the zero contour is close.
       const mm=mask[t+g+1],spread=Math.max(m0,m1,m2,m3,mm)-Math.min(m0,m1,m2,m3,mm);
       if(Math.abs(mm)<Math.max(.0007,spread)){
         const approx=((i/2+j/2)&1)?(m1+m2)*.5:(m0+m3)*.5;
-        geomError=Math.max(geomError,Math.min(stride,Math.abs(mm-approx)*1000/CS)*.70);
+        const offset=Math.min(stride,Math.abs(mm-approx)*1000/CS);
+        if(coastalTile)geomError=Math.max(geomError,.70*offset);
+        if(shoreline)shoreError=Math.max(shoreError,offset);
       }
     }
     const e0=heights[t+1]-(A+B)*.5,e1=heights[t+g]-(A+C)*.5,
@@ -180,7 +185,7 @@ function* buildRows(f,l,i,j,cache,cooperate) {
    reliefError=.78*Math.sqrt(sum/(N*N*1.25))+.22*peak;
   }
   return {f,l,i,j,center,normal,coastalTile,size:measure,ang:Math.min(1.2,step*.72),
-    heights,geomError,reliefError,hasLand,openSea:!hasLand&&l>=13&&maximumShelf<-.0024,
+    heights,geomError,reliefError,shoreError,hasLand,openSea:!hasLand&&l>=13&&maximumShelf<-.0024,
     pos,rad,colors,mask,surfaceMSL,inlandWater,smooth,curvature,waters,biome};
 }
 
@@ -217,6 +222,7 @@ export function validateGroup(parent,tiles){
     const q=tiles[k],[f,l,i,j]=childKey(parent,k);
     if(!q||q.f!==f||q.l!==l||q.i!==i||q.j!==j||!finite(q.normal)||!finite(q.center)||
        !(q.size>0&&Number.isFinite(q.size))||!Number.isFinite(q.ang)||!Number.isFinite(q.geomError)||!Number.isFinite(q.reliefError)||q.reliefError<0||
+       !Number.isFinite(q.shoreError)||q.shoreError<0||
        typeof q.hasLand!=='boolean'||typeof q.openSea!=='boolean'||typeof q.coastalTile!=='boolean')return false;
     for(const [key,Kind,n] of formats)if(!(q[key] instanceof Kind)||q[key].length!==vertexCount*n)return false;
     if(q.heights!==null&&(!(q.heights instanceof Float64Array)||q.heights.length!==TILE))return false;
@@ -225,26 +231,37 @@ export function validateGroup(parent,tiles){
 }
 // Approximate the centre height from the curvature on either side of
 // a cell. A convex crest needs the higher diagonal, a hollow the lower.
-// Work only with existing double-precision samples. Hold the original
+// Reuse existing samples, including the normal halo. Hold the original
 // diagonal on flats, shores and inland water, and never move a vertex.
 function terrainDiagonals(q,pool){
  const h=q.heights,s=N+1;
  if(!h||q.l<7)return null;
- const water=q.g.attributes.aInlandWater.array;
+ const water=q.g.attributes.aInlandWater.array,bend=q.g.attributes.aCurvature.array;
  let result=null;
- for(let j=1;j<N-1;j++)for(let i=1;i<N-1;i++){
+ for(let j=0;j<N;j++)for(let i=0;i<N;i++){
   const a=j*s+i,b=a+1,c=a+s,d=c+1;
   if(Math.min(h[a],h[b],h[c],h[d])<=0)continue;
   const difference=(h[a]+h[d])-(h[b]+h[c]);
   if(Math.abs(difference)<.08)continue;
   if(Math.max(water[a],water[b],water[c],water[d])>.01)continue;
-  const x=h[a-1]+h[b+1]+h[c-1]+h[d+1];
-  const y=h[a-s]+h[b-s]+h[c+s]+h[d+s];
-  const curvature=x+y-2*(h[a]+h[b]+h[c]+h[d]);
-  // When the mixed difference dominates (a saddle), neither direction
-  // reliably predicts a peak. Keep the unbiased checkerboard there.
-  if(Math.abs(curvature)<Math.max(.1,.5*Math.abs(difference)))continue;
-  const cross=difference*curvature>0;
+  let cross;
+  if(i===0||j===0||i===N-1||j===N-1){
+   // At the rim the outer heights have gone away, but their signed
+   // convergence is still in the vertex lighting channel (crest positive).
+   // Require a mean signal above quantization noise. Neither diagonal
+   // changes any edge segment shared with the adjoining tile or skirt.
+   const curvature=bend[a]+bend[b]+bend[c]+bend[d];
+   if(Math.abs(curvature)<12)continue;
+   cross=difference*curvature<0;
+  }else{
+   const x=h[a-1]+h[b+1]+h[c-1]+h[d+1];
+   const y=h[a-s]+h[b-s]+h[c+s]+h[d+s];
+   const curvature=x+y-2*(h[a]+h[b]+h[c]+h[d]);
+   // When the mixed difference dominates (a saddle), neither direction
+   // reliably predicts a peak. Keep the unbiased checkerboard there.
+   if(Math.abs(curvature)<Math.max(.1,.5*Math.abs(difference)))continue;
+   cross=difference*curvature>0;
+  }
   if(cross===!!((i+j)&1))continue;
   if(!result){
    result=pool?.spares.pop()??new Uint16Array(topology.length);
@@ -282,7 +299,7 @@ export function makeTile(raw,ownGeometry){
     mask.every(v=>v<-.014)||(l>=11&&mask.every(v=>v<-.0018)&&
       !waters.some((v,i)=>(i%4>=2)&&v>0)));
   g.computeBoundingSphere();
-  return {f,l,i,j,center,normal,coastalTile,size,ang,g,heights,geomError,reliefError:raw.reliefError,mesh:null,children:null,last:0,split:false};
+  return {f,l,i,j,center,normal,coastalTile,size,ang,g,heights,geomError,reliefError:raw.reliefError,shoreError:raw.shoreError,mesh:null,children:null,last:0,split:false};
 }
 export function* patchRows(f,l,i,j,cache,cooperate,ownGeometry){
   return makeTile(yield* buildRows(f,l,i,j,cache,cooperate),ownGeometry);
@@ -296,10 +313,10 @@ export function patch(f,l,i,j,cache=null,ownGeometry=null){
 // or the edge of the cut need skirts. Keep one draw and attribute per tile.
 const indexPatterns=new Map();
 const surfaceCount=N*N*6,edgeCount=N*6;
-function seaSurface(){
+function seaSurface(s){
  // A coarse spherical interior with all 64 original rim vertices, including
  // the corners. The full normal, depth and wave shader still runs per pixel.
- const dst=[],stride=N+1,s=4;
+ const dst=[],stride=N+1;
  for(let y=0;y<N;y+=s)for(let x=0;x<N;x+=s){
   const a=y*stride+x,b=a+s,c=b+s*stride,d=c-s,m=(a+c)/2;
   const fan=(start,step,outer)=>{
@@ -311,9 +328,12 @@ function seaSurface(){
  }
  return dst;
 }
-const seaIndices=seaSurface();
-export function terrainPattern(mask,sea){
- const key=mask+(sea?16:0);
+// Halving the tile span lets us double the fan width without increasing
+// the longest chord. At L12+ eight cells span at most 1.56 km (sag < 5 cm).
+const offshoreIndices=seaSurface(4),smallTileIndices=seaSurface(8);
+export function terrainPattern(mask,sea,small=false){
+ const seaIndices=small?smallTileIndices:offshoreIndices;
+ const key=mask+(sea?(small?32:16):0);
  if(indexPatterns.has(key))return indexPatterns.get(key);
  // Equal allocation length keeps Three's index buffer and owner hooks
  // valid across a change in neighbours. Only draw the live prefix.
@@ -344,7 +364,7 @@ export function selectTerrainEdges(tiles,addresses,pool=null){
   if(q.ridgeIndex===undefined)q.ridgeIndex=terrainDiagonals(q,pool);
   const mask=(addresses.has(id-pitch)?0:1)|(addresses.has(id+1)?0:2)|
              (addresses.has(id+pitch)?0:4)|(addresses.has(id-1)?0:8);
-  const pattern=terrainPattern(mask,g.userData.deepWater);
+  const pattern=terrainPattern(mask,g.userData.deepWater,q.l>=12);
   if((q.surface?.pattern??q.surface)!==pattern){
    if(q.ridgeIndex){
     // The cell prefix is immutable. Copy only the skirt section on an

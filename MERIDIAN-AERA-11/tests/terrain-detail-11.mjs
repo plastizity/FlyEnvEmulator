@@ -2,7 +2,7 @@
 // with both triangles, independent of the scatterer's barycentric formula.
 import assert from 'node:assert/strict';
 import * as T from '../vendor/three.module.min.js';
-import {N,TILE,topology,patch,selectTerrainEdges,TerrainSubmissions} from '../terra-mesh.js';
+import {N,TILE,topology,terrainPattern,patch,selectTerrainEdges,TerrainSubmissions} from '../terra-mesh.js';
 import {scatterTrees} from '../forest-display.js';
 
 const v=(...a)=>new T.Vector3(...a),stride=N+1,end=N*N*6;
@@ -16,7 +16,7 @@ for(let j=0;j<=N;j++)for(let i=0;i<=N;i++){
  p.setXYZ(k,20*i,20*j,h);
  a.aColor.array.set([65,143,59],k*3);
 }
-a.aWaters.array.fill(0);a.aHabitat.array.fill(0);a.aShelf.array.fill(1);
+a.aWaters.array.fill(0);a.aHabitat.array.fill(0);a.aShelf.array.fill(1);a.aCurvature.array.fill(0);
 a.aInlandWater.array.fill(0);a.aInlandWater.array[5*stride+5]=1;
 const cell=(i,j)=>6*(i+j*N),select=(...tiles)=>selectTerrainEdges(new Set(tiles),new Set(),pool);
 select(q);
@@ -54,6 +54,32 @@ assert.deepEqual(index.subarray(0,end),cut.subarray(0,end));
 select(q);assert.deepEqual(index,cut);
 select();assert.equal(g.index.array,topology);assert.equal(pool.ridges.size,0);
 select(q);assert.deepEqual(q.ridgeIndex,cut);
+// A reliable halo can carry a crest right up to the rim. Check the
+// complete shared perimeter and skirt separately from the diagonal.
+function perimeter(index,count){
+ const edges=new Set();
+ for(let i=0;i<count;i+=3){
+  const [a,b,c]=index.subarray(i,i+3);
+  const x=a=>a%stride,y=a=>Math.floor(a/stride);
+  assert((x(b)-x(a))*(y(c)-y(a))>(x(c)-x(a))*(y(b)-y(a)));
+  for(const [from,to] of [[a,b],[b,c],[c,a]]){
+   if(!edges.delete(to*TILE+from))edges.add(from*TILE+to);
+  }
+ }
+ return edges;
+}
+const boundary=perimeter(source,end);
+assert.equal(boundary.size,N*4);
+select();a.aCurvature.array.fill(24);
+a.aInlandWater.array[3]=1;
+select(q);
+assert.equal(q.ridgeIndex[cell(0,1)+2],2*stride+1,'crest ended before the rim');
+assert.equal(q.ridgeIndex[cell(3,0)+2],source[cell(3,0)+2],'water changed at rim');
+assert.deepEqual(perimeter(q.ridgeIndex,end),boundary);
+assert.deepEqual(q.ridgeIndex.subarray(end),source.subarray(end));
+const small=terrainPattern(0,true,true);
+assert(small.count<terrainPattern(0,true).count);
+assert.deepEqual(perimeter(small.array,small.count),boundary);
 pool.dispose();assert.equal(pool.bytes,0);
 assert.deepEqual(topology,source);
 g.dispose();adjacent.g.dispose();

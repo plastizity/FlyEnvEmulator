@@ -774,7 +774,7 @@ html[data-vv-layout="landscape"] #fh-shell[data-touch-device="true"] .fh-touch b
 
 /* Keep the canvas interactive while filming. Tap it to restore the flight HUD. */
 #fh-shell[data-cinema="true"] .fh-flight{visibility:hidden}
-#fh-shell .fh-cinema-tip,#fh-shell[data-fixed-wing="false"] :is([data-do="cinema"],.fh-cinema-action){display:none}
+#fh-shell .fh-cinema-tip,#fh-shell[data-domain="air"][data-fixed-wing="false"] :is([data-do="cinema"],.fh-cinema-action){display:none}
 #fh-shell .fh-shot-list{grid-template-columns:repeat(3,minmax(0,1fr))}
 #fh-shell .fh-cinema-action button{grid-column:1/-1}
 #fh-shell[data-cinema="true"] .fh-cinema-tip{

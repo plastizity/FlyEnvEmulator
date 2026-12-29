@@ -102,10 +102,12 @@ const fins=[
 function windowBand(s,paint,pane){
  // Project each framed pane onto the hull. Equal trim width at the centre
  // prevents a dark overlap along the centreline.
+ const low=new T.Color(glass),sky=new T.Color('#618995'),tint=new T.Color();
+ const reflection=(u,v)=>tint.copy(low).lerp(sky,.16+.50*v-.09*Math.cos(Math.PI*u));
  const edge=[[0,-1.942,-.621,1.552],[.42,-1.712,-.480,.905],[.746,-1.184,-.196,.545],
    [1,.72,1.116,.398]];
  for(const [lo,hi] of [[0,.409],[.432,.733],[.762,.991]]){
-  for(const [m,d,gap,col] of [[paint,.024,-.009,'#637379'],[pane,.046,0,glass]]){
+  for(const [m,d,gap,col] of [[paint,.024,-.009,'#637379'],[pane,.046,0,reflection]]){
    m.sheet(12,5,(u,v)=>{
      const [t,bottom,top,angle]=sample(edge,mix(lo+gap,hi-gap,u)),q=mix(gap*3,1-gap*3,v);
      return side(s,mix(bottom,top,q),angle+q*.192*t,d);
@@ -113,18 +115,56 @@ function windowBand(s,paint,pane){
   }
  }
 }
+// Fit banks of cooling slots to the sloping fairing. The blades have a
+// raised leading edge so that glancing light can catch their upper faces.
+function aftVents(s,paint,metal){
+ const vent=(u,v,d)=>{
+  const spread=.46+.54*Math.sin(.24+u*2.8);
+  const a=.898+(v-.5)*.735*spread;
+  return side(s,3.68+u*2.22+.31*v,a,d);
+ };
+ paint.sheet(12,5,(u,v)=>vent(u,v,.023),dark,s<0);
+ paint.sheet(10,4,(u,v)=>vent(.03+.94*u,.055+.89*v,.037),'#172b32',s<0);
+ for(let i=0;i<6;i++){
+  const u=.092+.145*i;
+  metal.sheet(1,5,(a,b)=>vent(u+.073*a,.086+.828*b,.052+.038*a),
+    a=>a?'#a7b9bd':'#47616a',s<0);
+ }
+ // The fork in the silver stern echoes the taper on the forward hull.
+ paint.sheet(24,2,(u,v)=>side(s,mix(5.40,11.73,u),
+   .07+.386*u+.262*v*(.1+Math.sin(Math.PI*u)),.019),dark,s<0);
+ paint.sheet(19,1,(u,v)=>side(s,mix(6.27,11.66,u),
+   .118+.155*u+.052*v,.018),'#52747d',s<0);
+}
+// A framed inspection hatch sits flush with the curved back of the
+// central hull. Offset the trim along the surface, respecting its slope.
+function sternHatch(metal){
+ const at=(t,v,d)=>side(1,8.68+.84*t,Math.PI/2+.573*v,d);
+ for(const [r,d,col] of [[1,.023,dark],[.924,.046,'#889ea6'],[.825,.062,'#aab9bc']]){
+  metal.sheet(7,8,(u,v)=>{
+   const a=2*u-1,b=2*v-1;
+   return at(r*a*Math.sqrt(1-.44*b*b),r*b*Math.sqrt(1-.44*a*a),d);
+  },col);
+ }
+ for(const z of [-.58,.58]){
+  metal.sheet(2,5,(u,v)=>at(z+.098*u,.59*v-.295,.077),dark);
+ }
+}
 export function earthrace(){
  const paint=batch('Earthrace | silver hull',.34,.39),pane=batch('Earthrace | smoke glass',.155,.33),metal=batch('Earthrace | trim',.303,.55);
  const hullTone=([z],a)=>Math.sin(a)<-.63?keel:Math.sin(a)<-.04?'#a7b4b9':silver;
- paint.surface(sections(body,4),60,skin,hullTone);
+ // Each Hermite span retains both end stations; dense transverse
+ // rings carry the highlights around the keel and slender wave piercer.
+ paint.surface(sections(body,3),60,skin,hullTone);
  for(const s of [-1,1]){
-  paint.surface(sections(float,4),36,(r,a)=>{const [x,y,z]=skin(r,a);return [3.57*s+x,y,z];},hullTone);
+  paint.surface(sections(float,3),36,(r,a)=>{const [x,y,z]=skin(r,a);return [3.57*s+x,y,z];},hullTone);
   for(const path of [bridge,fins]){
-   const rings=sections(path,path===bridge?5:4).map(([t])=>frame(t,path));
+   const rings=sections(path,4).map(([t])=>frame(t,path));
    paint.surface(rings,path===bridge?32:24,(f,a)=>arch(s,f,a),
     (f,a)=>Math.sin(a)<-.25?'#677982':silver,s<0);
   }
   windowBand(s,paint,pane);
+  aftVents(s,paint,metal);
   // Fine dark stroke around the shoulder and down to the stem.
   paint.sheet(62,2,(u,v)=>side(s,mix(-11.955,4.2,u),-.034-.116*v-.061*Math.sin(Math.PI*u),.015),dark,s<0);
   paint.sheet(32,2,(u,v)=>side(s,mix(-10.87,-5.29,u),-.606+.5*u+.089*v*Math.sin(.012+u*3.1),.019),dark,s<0);
@@ -133,9 +173,24 @@ export function earthrace(){
   for(const [guide,a] of [[bridge,5.81],[fins,.98]]){
    paint.sheet(33,2,(u,v)=>arch(s,frame(.14+u*.766,guide),a+.16*v,.012),dark,s<0);
   }
-  const lamp=s<0?'#c24736':'#39988a';
-  metal.sheet(6,3,(u,v)=>arch(s,frame(.539+.054*u,bridge),.491+.288*v,.02),lamp,s<0);
+  // Follow the crest all the way around the arch to the outer hull.
+  // The tapered stripe tightens as it turns under the aft edge.
+  paint.sheet(30,2,(u,v)=>arch(s,frame(.093+.807*u,bridge),
+   2.26+.34*u+(.052+.21*Math.sin(u*Math.PI))*v,.024),dark,s<0);
+  paint.sheet(21,2,(u,v)=>arch(s,frame(.086+.78*u,fins),
+   4.27+.24*u+(.068+.197*Math.sin(u*Math.PI))*v,.013),'#405965',s<0);
+  const lamp=s<0?'#e74b37':'#29a884';
+  for(const [extent,offset,tone] of [[1,.029,dark],[.77,.058,lamp]]){
+   metal.sheet(6,3,(u,v)=>{
+    const t=.573+(u-.5)*.094*extent;
+    return arch(s,frame(t,bridge),.592+.31*extent*(v-.5)*(.47+.53*Math.sin(u*Math.PI)),offset);
+   },tone,s<0);
+  }
+  // The cap sits inside the outer float, above the nominal waterline.
+  for(const [scale,z,tone] of [[1,12.006,dark],[.76,12.013,'#789198']])
+   metal.sheet(5,2,(u,v)=>[s*(3.57+.353*scale*(u-.5)),.427+.157*scale*(v-.5),z],tone,s<0);
  }
+ sternHatch(metal);
  // Low foredeck hatch and the small crown above the windscreen.
  function head(x,z,rows,n,col){
   metal.surface(rows,n,([y,r,l],a)=>[x+r*Math.cos(a),y,z+l*Math.sin(a)],col,true);
@@ -144,6 +199,7 @@ export function earthrace(){
  head(0,.882,[[3.163,.323,.427],[3.205,.316,.416],[3.227,.22,.297]],32,'#adbabd');
  head(0,.882,[[3.22,.068,.068],[3.301,.065,.066],[3.353,.025,.024]],16,dark);
  head(0,-4.884,[[1.73,.32,.469],[1.886,.311,.46],[1.918,.271,.402]],24,dark);
+ head(0,-4.884,[[1.913,.223,.341],[1.942,.212,.321]],24,'#607880');
  const plane=new T.Group();plane.name='Earthrace';plane.add(paint.finish(),pane.finish(),metal.finish());
  plane.userData.aircraftId=plane.userData.vehicleId='earthrace';plane.userData.noAircraftAirflow=true;
  return {plane,camera:{seat:[.365,2.27,-.402],chase:[4.41,6.65,24.95],look:[0,1.06,-3.51],orbitDistance:32}};

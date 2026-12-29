@@ -102,7 +102,7 @@ function makeLand(){
 function makeMat(sun,hydroBindings) {
  if(!hydroBindings?.surface?.uSeaAtlas||!hydroBindings?.regional?.uSeaRegions)throw TypeError('Terrain needs Hydrosphere water bindings');
  const detail=makeDetail();let land;
- try{return new T.ShaderMaterial({name:'Meridian / terrain', uniforms:{uLand:{value:land=makeLand()},uGroundLobe:{value:new T.Matrix3().multiplyScalar(0)},uGroundReturn:{value:new T.Vector3(.09,.091,.104)},uCatchment:{value:new T.Vector4()},uDownstream:{value:new T.Vector3(1,0,0)},uAcross:{value:new T.Vector3(0,0,1)},uNightMoon:{value:new T.Vector3()},uSun:{value:sun.clone().normalize()},uHeight:{value:0},uReliefDetail:{value:1},uMist:{value:0},uWeatherHaze:{value:0},uWeatherVisibility:{value:1e8},...hydroBindings.surface,uTurfOffset:{value:new T.Vector4()},uDetail:{value:detail},...hydroBindings.regional,...shadowUniforms(detail)}, extensions:{derivatives:true},
+ try{return new T.ShaderMaterial({name:'Meridian / terrain', uniforms:{uPanelCover:{value:new T.Vector4(0,0,0,0)},uPanelViewport:{value:new T.Vector4()}, uLand:{value:land=makeLand()},uGroundLobe:{value:new T.Matrix3().multiplyScalar(0)},uGroundReturn:{value:new T.Vector3(.09,.091,.104)},uCatchment:{value:new T.Vector4()},uDownstream:{value:new T.Vector3(1,0,0)},uAcross:{value:new T.Vector3(0,0,1)},uNightMoon:{value:new T.Vector3()},uSun:{value:sun.clone().normalize()},uHeight:{value:0},uReliefDetail:{value:1},uMist:{value:0},uWeatherHaze:{value:0},uWeatherVisibility:{value:1e8},...hydroBindings.surface,uTurfOffset:{value:new T.Vector4()},uDetail:{value:detail},...hydroBindings.regional,...shadowUniforms(detail)}, extensions:{derivatives:true},
  vertexShader:`
  ${SHADOW_VERTEX_GLSL}
  ${TERRAIN_HORIZON_GLSL}
@@ -140,6 +140,7 @@ function makeMat(sun,hydroBindings) {
  fragmentShader:`
  #include <common>
  #include <logdepthbuf_pars_fragment>
+ uniform vec4 uPanelCover,uPanelViewport;
  uniform mat3 uGroundLobe;
  uniform vec3 uGroundReturn,uSun,uNightMoon,uDownstream,uAcross; uniform vec4 uCatchment; uniform vec4 uTurfOffset; uniform float uHeight,uReliefDetail,uWeatherHaze,uWeatherVisibility,uOceanTime; uniform sampler2D uDetail,uLand,uSeaAtlas; uniform vec4 uSeaChart01; uniform vec2 uSeaChart2,uSeaRipple; uniform float uSeaState,uSeaQuality;uniform vec3 uSeaWind,uSeaRun,uSeaReach;uniform vec2 uSeaOffset;
   ${oceanConstants}
@@ -190,6 +191,18 @@ function makeMat(sun,hydroBindings) {
  }
  void main(){
   #include <logdepthbuf_fragment>
+  // Retain the exact opaque depth for sky, cloud and particle tests.
+  // Only bypass material evaluation behind a certified opaque panel.
+  if(uPanelCover.x>0.&&gl_FragCoord.w<.5){
+    // Make one decision per 2x2 derivative quad. A per-fragment branch
+    // leaves undefined mip gradients on either side of the curved edge.
+    vec2 centre=floor(gl_FragCoord.xy*.5)*2.+1.;
+    vec2 slope=(uPanelViewport.xy-centre)*uPanelViewport.zw;
+    if(abs(slope.x)<uPanelCover.x&&slope.y<uPanelCover.y&&
+       slope.y>uPanelCover.z+uPanelCover.w*slope.x*slope.x){
+      gl_FragColor=vec4(0.,0.,0.,1.);return;
+    }
+  }
   vec3 N=normalize(vRad);
   float dist=length(vEye);vec3 V=vEye/max(.1,dist);
   // Pixel reconstruction of the *actual* signed zero contour, not an
@@ -633,6 +646,9 @@ function makeMat(sun,hydroBindings) {
       surf+=lunar*vec3(.23,.36,.54)*(.34+.86*group)*(pow(lobe,gloss*1.6)+.07*pow(lobe,24.));
     }
     surf+=(1.-day)*vec3(.0028,.0068,.017)*(.51+.65*group);
+    #ifdef MERIDIAN_WATERLINE
+     surf=waterline(surf,cameraPosition-vEye,N,refl,uSun,fresnel,day,direct,ripple);
+    #endif
     float shoalEdge=(1.-smoothstep(.15,5.8,bedDepth))*smoothstep(.0,.55,bedDepth);
     foam+=shoalEdge*(.12+.61*weather)*smoothstep(.37,.66,crest+.19*group)*broad;
     vec3 whitecap=mix(vec3(.005,.012,.021),vec3(.42,.55,.56)*(.62+.38*sunThroughCloud),day);
@@ -1082,7 +1098,19 @@ export class TerraDisplay {
  }
  // Receive one camera direction and a budget tier. Keep private display
  // resources and the choice of detail inside the surface domain.
- setViewPolicy(camera,profile,visualSpeed=0,cinema=false,height=0){
+ setViewPolicy(camera,profile,visualSpeed=0,cinema=false,height=0,cockpit=null,viewport=null){
+  const cover=this.material.uniforms.uPanelCover.value;
+  const panel=cockpit?.visible&&cockpit.userData?.panelCover;
+  const w=viewport?.environmentWidth,h=viewport?.environmentHeight;
+  if(panel&&!cinema&&w>=120&&h>=120&&camera.near<.8){
+   // Inset by six environment pixels for derivatives, MSAA and both
+   // reconstruction taps. The cockpit is rigid in the camera frame.
+   const proj=camera.projectionMatrix.elements,dx=2/(w*proj[0]),dy=2/(h*proj[5]);
+   this.material.uniforms.uPanelViewport.value.set(w*.5,h*.5,dx,dy);
+   const pad=6*Math.max(dx,dy);
+   const [half,bottom,top,bend]=panel;
+   cover.set(half-pad,bottom-pad,top+pad*(1+2*half*bend),bend);
+  }else cover.set(0,0,0,0);
   // Quantise the focal scale so head motion doesn't invalidate the cut.
   const focal=height>0?Math.min(1500,48*Math.round(height*camera.projectionMatrix.elements[5]/96)):0;
   if(this.pixelFocal!==focal){
@@ -1169,6 +1197,15 @@ export class TerraDisplay {
     const view=sm(.34,.72,look+.12*basePriority);
     const weight=relevance*view*(1.-sm(26000,49500,distance-.22*q.size));
     skyline=error*weight*1.68;
+  }
+  // Short headlands can miss the mountain threshold by hundreds of metres.
+  // Test coarse mixed tiles for a projected shoreline shift of ~4 pixels.
+  // Fade out flat beaches and subpixel relief to keep the split budget.
+  if(this.pixelFocal&&q.shoreError>0&&q.l<=11&&basePriority>.18&&interest>0){
+    const extent=Math.max(40,distance-.31*q.size),focal=Math.min(520,Math.max(320,this.pixelFocal));
+    const view=sm(.4,.78,look)*sm(.53,.97,relevance)*(1-sm(25000,34000,distance));
+    const relief=sm(.35,.9,focal*q.reliefError/extent);
+    skyline=Math.max(skyline,1.5*view*relief*focal*q.shoreError/extent);
   }
   // Narrow lenses magnify the error of a distant skyline. Spend up to
   // one more level on rough land in the shot, sharing the usual job budget.

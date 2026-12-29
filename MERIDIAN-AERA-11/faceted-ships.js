@@ -25,9 +25,61 @@ function shipyard(name){
     }
   }
   function pillar(x,y,z,r,h,top,tint,n=12,kind='trim'){
-    const make=(size,level)=>ring(n,a=>[x+Math.sin(a)*size,level,z+Math.cos(a)*size]);
-    const A=make(r,y),B=make(top,y+h);
-    rim(A,B,tint,[x,y,z],kind);polygon(B,tint,[0,1,0],kind);
+    // One smooth indexed side wall per small turned fitting. Duplicate
+    // only the flat cap rim to keep its sharp transition to the side.
+    if(!groups.has(kind))groups.set(kind,{p:[],c:[],ix:[]});
+    const {p,c,ix}=groups.get(kind),base=p.length/3,col=new T.Color(tint);
+    const lid=ring(n,(a,k)=>{
+      const dx=Math.sin(a),dz=Math.cos(a),point=[x+dx*top,y+h,z+dz*top];
+      p.push(x+dx*r,y,z+dz*r,...point);
+      for(let j=0;j<2;j++)c.push(col.r,col.g,col.b);
+      const u=base+2*k,v=base+2*((k+1)%n);
+      ix.push(u,v,u+1,v,v+1,u+1);
+      return point;
+    });
+    polygon(lid,tint,[0,1,0],kind);
+  }
+  // A continuous lathed section keeps the rounded submerged bodies and
+  // hubs smooth. Folded plates elsewhere keep their own hard normals.
+  function spindle(x,y,sections,tint,n=16,aspect=1,kind='trim'){
+    if(!groups.has(kind))groups.set(kind,{p:[],c:[],ix:[]});
+    const {p,c,ix}=groups.get(kind),base=p.length/3,col=new T.Color();
+    for(let j=0;j<sections.length;j++){
+      const [z,r,paint]=sections[j];
+      col.set(paint||tint);
+      for(let k=0;k<n;k++){
+        const a=2*Math.PI*k/n;
+        p.push(x+r*Math.cos(a),y+aspect*r*Math.sin(a),z);
+        c.push(col.r,col.g,col.b);
+        if(j){
+          const u=base+(j-1)*n+k,v=base+(j-1)*n+(k+1)%n;
+          ix.push(u,v,u+n,v,v+n,u+n);
+        }
+      }
+    }
+    for(const j of [0,sections.length-1]){
+      const [z,r,paint]=sections[j];
+      polygon(ring(n,a=>[x+r*Math.cos(a),y+aspect*r*Math.sin(a),z]),paint||tint,[0,0,j?1:-1],kind);
+    }
+  }
+  // Static display screws with a recessed collar, a tapered boss and a
+  // twist along each blade. The two sides have opposite handedness.
+  function screw(x,y,z,r,start){
+    const hand=Math.sign(x),bronze='#957855',glint='#baa178';
+    spindle(x,y,[[start,.176*r],[z-.3*r,.176*r],[z-.24*r,.25*r],
+      [z-.15*r,.25*r,bronze],[z+.15*r,.24*r,bronze],[z+.37*r,.14*r,glint],
+      [z+.44*r,.045*r,bronze]],'#3e484c',12);
+    for(let k=0;k<5;k++){
+      const sections=[[.18,-.23,.24],[.58,-.21,.33],[.89,-.025,.285],[1,.21,.125],[.97,.36,.028]];
+      const edges=sections.map(([radius,phase,half])=>sides.map(side=>{
+        const a=2*Math.PI*k/5+hand*(phase+side*half);
+        return [x+r*radius*Math.cos(a),y+r*radius*Math.sin(a),z+r*side*half*(.55-.22*radius)];
+      }));
+      for(let j=1;j<edges.length;j++){
+        const [a,b]=edges[j-1],[c,d]=edges[j];
+        polygon([a,b,d,c],j===3?glint:bronze,[0,0,1],'trim');
+      }
+    }
   }
   function wall(quad,out,base){
     if(base)polygon(quad,base,out);
@@ -48,7 +100,20 @@ function shipyard(name){
       const step=(hi-lo)/count;
       for(let i=0;i<count;i++)frame(lo+step*(i+.048),lo+step*(i+.952),b,t,depth,i%3===0?'#25404e':'#1a3443','glass');
     };
-    return {uv,tile,frame,windows};
+    // Two folds per louvre. Leading edges sit proud of their opening,
+    // and the sloping return hides the backing plate at grazing angles.
+    function louvres(l,r,b,t,count,frameDepth,reach,tint){
+      // Sink both feet just inside the frame's recessed face at .57.
+      const depth=.55*frameDepth,pitch=(t-b)/count;
+      for(let j=0;j<count;j++){
+        const v=b+j*pitch;
+        const row=(h,d)=>[uv(l,v+pitch*h,d),uv(r,v+pitch*h,d)];
+        const [a,b0]=row(.08,depth),[c,d]=row(.29,depth+reach),[e,f]=row(.87,depth);
+        polygon([a,b0,d,c],'#18232b',out,'trim');
+        polygon([c,d,f,e],tint,out,'trim');
+      }
+    }
+    return {uv,tile,frame,windows,louvres};
   }
   // A level is [elevation, half beam, forward extent, aft extent, corner setback].
   function house(rows,paint,roofColor){
@@ -76,7 +141,7 @@ function shipyard(name){
     }
     return plane;
   }
-  return {polygon,rim,pillar,wall,house,finish};
+  return {polygon,rim,pillar,wall,house,spindle,screw,finish};
 }
 function shadow(yard){
   const {polygon,wall,pillar,house}=yard;
@@ -96,11 +161,26 @@ function shadow(yard){
     for(const end of [0,1])polygon(stations.map(a=>a[end]),dark,[0,0,end?1:-1]);
     plates[1].tile(.003,.997,.028,.076,.008,'#182127');
     for(let i=1;i<13;i++)plates[1].tile(i/13,i/13+.0017,.078,.981,.009,'#1e2931');
-    // Soft submerged lobes end below the waterline.
-    const keel=[[-17.96,.06],[-17.42,.48],[-16.27,.845],[-14.8,.96],[-11,1],[-3,1],[7,1],[13.4,.98],[15.8,.78],[17.34,.33],[17.85,.039]];
-    const bands=keel.map(([z,r])=>ring(32,a=>[s*7.38+.716*r*Math.cos(a),-1.012+.942*r*Math.sin(a),z]));
-    for(let k=1;k<bands.length;k++)yard.rim(bands[k-1],bands[k],boot,[s*7.38,-1.012,keel[k-1][0]]);
-    for(const i of [0,bands.length-1])polygon(bands[i],boot,[0,0,i?1:-1]);
+    // Fair the twin submerged lobes into bronze screws under the transom.
+    const keel=[[-17.96,.06],[-17.73,.302],[-17.42,.48],[-16.95,.675],[-16.27,.845],
+      [-14.8,.96],[-11,1],[-3,1],[7,1],[12,.98],[14.1,.88],[15.35,.69],
+      [16.1,.46],[16.68,.234],[16.98,.113]];
+    yard.spindle(s*7.38,-1.012,keel.map(([z,r])=>[z,.716*r]),boot,24,.942/.716,'plate');
+    yard.screw(s*7.38,-1.012,17.42,.59,16.77);
+  }
+  // Slender folded floor beams end inside the raked sponsons. Keep the
+  // open tunnel visible from each end, particularly at water level.
+  for(const z of [-13,-7,0,7,13]){
+    const profile=[[-5.79,2.43],[-5.79,1.78],[-4.36,2.19],[4.36,2.19],[5.79,1.78],[5.79,2.43]];
+    const beam=profile.map(([x,y])=>sides.map(s=>[x,y,z+s*.098]));
+    for(let j=1;j<beam.length;j++){
+      const [a,b]=beam[j-1],[c,d]=beam[j];
+      polygon([a,b,d,c],steel,[0,-1,0],'trim');
+    }
+    for(const end of [0,1])for(let j=2;j<=4;j++){
+      const p=beam[j-1][end],q=beam[j][end];
+      polygon([p,q,[q[0],2.43,q[2]],[p[0],2.43,p[2]]],dark,[0,0,end?1:-1],'trim');
+    }
   }
   const body=house([[2.39,6.528,-15.04,15.48,.29],[5.865,4.405,-10.88,11.85,.43],
     [6.016,4.235,-10.69,11.635,.46]],[dark,edge],steel);
@@ -109,7 +189,7 @@ function shadow(yard){
   face.tile(.095,.905,.571,.589,.021,'#141f26');
   face.frame(.41,.59,.086,.448,.046,'#303e45');
   aft.frame(.217,.783,.094,.736,.068,'#16232a');
-  for(let j=0;j<11;j++)aft.tile(.254,.747,.16+j*.047,.176+j*.047,.06,'#354149');
+  aft.louvres(.254,.747,.16,.675,11,.068,.083,'#354149');
   for(const i of [2,6]){
     const side=body[0][i];
     for(let k=1;k<12;k++)side.tile(k/12,k/12+.0016,0,.996,.008,'#1a242c');
@@ -117,7 +197,7 @@ function shadow(yard){
     side.frame(.548,.627,.182,.768,.06,'#2d3c47');
     for(const l of [.195,.698]){
       side.frame(l,l+.084,.39,.676,.04,'#131e25');
-      for(let j=0;j<6;j++)side.tile(l+.007,l+.077,.43+j*.036,.439+j*.036,.044,edge);
+      side.louvres(l+.007,l+.077,.43,.646,6,.04,.067,edge);
     }
     for(const l of [.033,.878])side.windows(l,l+.082,.722,.876,3,.046);
   }
@@ -128,17 +208,13 @@ function shadow(yard){
     const b=.057+k*.226;
     for(const x of [u+.023,u+.234])for(const v of [b+.014,b+.158]){
       const [xx,y,zz]=roof.uv(x,v,.029);
-      pillar(xx,y,zz,.064,.038,.052,'#627179',8);
+      pillar(xx,y,zz,.064,.038,.052,'#627179',6);
     }
-    for(let j=0;j<10;j++){
-      const v=b+.029+j*.0121;
-      roof.tile(u+.038,u+.219,v,v+.0078,.036,'#131e25');
-      roof.tile(u+.038,u+.219,v+.0078,v+.0091,.037,edge);
-    }
+    roof.louvres(u+.038,u+.219,b+.029,b+.15,10,.043,.09,'#2d3a43');
   }
   for(const u of [.338,.595])for(let k=0;k<12;k++){
     const [x,y,z]=roof.uv(u,.038+k*.083,0);
-    pillar(x,y,z,.079,.084,.069,'#42515b',10);
+    pillar(x,y,z,.079,.084,.069,'#42515b',6);
   }
   house([[6.01,1.07,-2.25,3.12,.19],[6.315,.87,-2.01,2.91,.17]],[dark],edge);
   for(const z of [-6.4,6.28]){
@@ -157,10 +233,13 @@ function zumwalt(yard){
     [-4,6.6,4.20],[9,6.59,4.20],[20,6.54,4.20],[33,6.34,4.20],[44,6.046,4.20],[50,5.786,4.2]];
   const rows=hull.map(([z,w,h])=>{
     const a=Math.max(0,1-(z+50)/41),r=Math.max(0,(z-36)/14);
+    // The afterbody leaves headroom above the shafts. Keep the sheer,
+    // waterline and maximum draft tied to their authored stations.
+    const run=1-.89*r,depth=h=>-.55+(h+.55)*run;
     return [[w*.817,h,z+3.9*a-.56*r],[w*.828,h-.149,z+3.79*a-.545*r],
       [w*.988,.233,z+.166*a],[w,0,z],[w*.98,-.55,z+.41*a],
-      [w*.863,-1.579,z+1.76*a-.26*r],[w*.684,-2.272,z+3.57*a-.54*r],
-      [w*.386,-2.598,z+5.19*a-.77*r],[0,-2.69,z+6.07*a-.88*r]];
+      [w*.863,depth(-1.579),z+1.76*a-.26*r],[w*.684,depth(-2.272),z+3.57*a-.54*r],
+      [w*.386,depth(-2.598),z+5.19*a-.77*r],[0,depth(-2.69),z+6.07*a-.88*r]];
   });
   const mirror=(p,s)=>[s*p[0],p[1],p[2]];
   for(let k=1;k<rows.length;k++){
@@ -185,6 +264,19 @@ function zumwalt(yard){
     }
     polygon([row.at(-1),row.at(-2),mirror(row.at(-2),-1)],'#543938',out);
   }
+  // Raised stern with twin shaft skegs, screws and swept rudders. The
+  // deck and all visible fittings stay in the original material batches.
+  for(const s of sides){
+    const x=s*2.91;
+    yard.screw(x,-1.89,47.0,.735,39.5);
+    for(const [z0,z1,top,bottom,width,tint] of [[43.4,44.91,-1.02,-1.91,.092,trim],[47.76,49.37,-.69,-2.57,.111,'#633b39']]){
+      const blade=(y,t)=>[[x,y,z0+t],[x+width,y,z0+.22+t],[x+.36*width,y,z1],
+        [x-.36*width,y,z1],[x-width,y,z0+.22+t]];
+      const root=blade(top,0),tip=blade(bottom,.34);
+      yard.rim(root,tip,tint,[x,top,(z0+z1)/2],'trim');
+      polygon(tip,tint,[0,-1,0],'trim');
+    }
+  }
   // Single tapered tower and an adjoining low gallery on the after deck.
   const tower=house([[4.14,5.34,-14.67,12.65,.75],[9.51,4.339,-12.18,11.122,.64],
     [12.751,3.728,-10.664,10.21,.72],[14.115,3.477,-10.04,9.817,.66],
@@ -206,7 +298,7 @@ function zumwalt(yard){
     for(const u of [.205,.656]){
       const a=tower[3][i];
       a.frame(u,u+.141,.13,.566,.061,trim);
-      for(let j=0;j<7;j++)a.tile(u+.011,u+.129,.181+.051*j,.203+.051*j,.056,side);
+      a.louvres(u+.011,u+.129,.181,.535,7,.061,.097,side);
     }
     tower[1][i].frame(.24,.43,.119,.876,.062,'#85929a');
   }
@@ -215,7 +307,7 @@ function zumwalt(yard){
   const gallery=house([[4.177,5.14,9.27,25.265,.624],[10.362,4.059,10.11,23.931,.677],
     [10.546,3.997,10.167,23.878,.678]],[skin,lip],deck);
   gallery[0][4].frame(.069,.931,.013,.864,.111,'#37434b');
-  for(let j=0;j<16;j++)gallery[0][4].tile(.126,.874,.096+.044*j,.129+.044*j,.081,'#75838d');
+  gallery[0][4].louvres(.126,.874,.096,.797,16,.111,.082,'#75838d');
   for(const i of [2,6]){
     const p=gallery[0][i];p.frame(.093,.325,.433,.726,.104,trim);
     for(let j=0;j<11;j++)p.tile(.115+.0174*j,.124+.0174*j,.46,.7,.096,skin);
@@ -225,28 +317,38 @@ function zumwalt(yard){
   for(let j=0;j<6;j++){
     const z=-6.624+j*2.71;
     for(const s of sides){
-      pillar(s*1.962,19.047,z,.182,.154,.129,lip,10);
-      pillar(s*1.962,19.201,z,.053,j===1?2.205:.87,.026,deck,8);
+      pillar(s*1.962,19.047,z,.182,.154,.129,lip,6);
+      pillar(s*1.962,19.201,z,.053,j===1?2.205:.87,.026,deck,5);
     }
   }
   pillar(0,21.52,-1.29,.137,2.444,.049,trim);
   for(const z of [-29,-20.9]){
     const h=z< -25?4.815:4.632;
     house([[4.207,2.023,z-2.47,z+2.47,.36],[h,1.872,z-2.32,z+2.32,.36]],[side],trim);
-    for(const s of sides)for(let k=0;k<5;k++)pillar(s*1.564,h,z-1.812+k*.902,.085,.06,.068,skin,8);
+    for(const s of sides)for(let k=0;k<5;k++)pillar(s*1.564,h,z-1.812+k*.902,.085,.06,.068,skin,6);
+  }
+  // Vent wells and a raised rim break up the long service roof.
+  const cover=house([[10.5,2.72,13.81,19.17,.43],[10.97,2.48,14.14,18.9,.31]],[trim],lip);
+  cover[0][4].tile(.1,.9,.22,.66,.014,side);
+  const grilles=wall([[-2.08,10.97,14.39],[2.08,10.97,14.39],[2.08,10.97,18.65],[-2.08,10.97,18.65]],[0,1,0]);
+  for(const u of [0,.522]){
+    grilles.frame(u,u+.478,0,1,.054,'#27353e');
+    grilles.louvres(u+.04,u+.438,.1,.9,9,.054,.125,deck);
   }
   const aft=wall([[-4.657,4.2,25.4],[4.657,4.2,25.4],[4.657,4.2,48.8],[-4.657,4.2,48.8]],[0,1,0]);
   for(const u of [.075,.913])aft.tile(u,u+.012,.043,.954,.026,'#d1d4cc');
-  for(let i=0;i<11;i++)aft.tile(.493,.507,.033+.088*i,.069+.088*i,.028,'#c3c8c1');
-  for(let i=0;i<64;i++){
+  for(let i=0;i<11;i++)if(i<4||i>7)aft.tile(.493,.507,.033+.088*i,.069+.088*i,.028,'#c3c8c1');
+  for(const u of [.358,.605])aft.tile(u,u+.037,.453,.621,.028,'#d6d8ce');
+  aft.tile(.395,.605,.53,.544,.028,'#d6d8ce');
+  for(let i=0;i<48;i++){
     const at=(angle,r)=>[r*Math.cos(angle),4.232,37.96+r*Math.sin(angle)];
-    const a=i*Math.PI/32,b=(i+1)*Math.PI/32;
+    const a=i*Math.PI/24,b=(i+1)*Math.PI/24;
     polygon([at(a,3.46),at(b,3.46),at(b,3.614),at(a,3.614)],'#d6d8ce',[0,1,0],'trim');
   }
   for(const s of sides)for(let j=0;j<10;j++){
     const z=26.62+j*2.225;
-    pillar(s*4.561,4.196,z,.091,.12,.081,trim,8);
-    pillar(s*4.561,4.316,z,.057,.269,.031,lip,8);
+    pillar(s*4.561,4.196,z,.091,.12,.081,trim,6);
+    pillar(s*4.561,4.316,z,.057,.269,.031,lip,5);
   }
   return {seat:[.419,13.325,-11.06],chase:[10,29,98],look:[0,5.08,-7.11],orbitDistance:144};
 }

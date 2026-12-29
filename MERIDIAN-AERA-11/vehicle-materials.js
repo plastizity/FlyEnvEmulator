@@ -2,6 +2,7 @@
 // Keep the silhouette in the geometry. Small variations bend reflected light,
 // not the outline: no post pass, planar mirrors, baked photos or projected grids.
 import {Matrix3,Vector3,Vector4} from './vendor/three.module.min.js';
+import {causticGLSL} from './water-optics.js';
 
 const patched=new WeakSet(), defaultUp={value:new Vector3(0,1,0)};
 const tag='meridian-vehicle-finish/4';
@@ -125,6 +126,23 @@ const skyReflection=`
 #endif
 `;
 
+// Only the exterior research sub uses this program variant. Project the
+// physical hull and the local bottom onto the same moving caustic sheet.
+const waterDecl=causticGLSL+'uniform vec4 uReefX,uReefZ,uDive;\n';
+const diveReflection=`
+ #if defined(USE_FOG) && defined(FOG_EXP2)
+  vec3 point=cameraPosition-vViewPosition*mat3(viewMatrix);
+  vec2 uv=vec2(dot(uReefX,vec4(point,1.)),dot(uReefZ,vec4(point,1.)));
+  float caustic=seaFocus(uv,uDive.y);
+  float incidence=max(0.,dot(normal,mat3(viewMatrix)*uVehicleGeodeticUp));
+  vec3 attenuation=exp(-uDive.x*vec3(.036,.013,.009));
+  vec3 direct=attenuation*(.85+1.48*caustic*incidence);
+  reflectedLight.directDiffuse*=direct;
+  reflectedLight.directSpecular*=direct;
+  reflectedLight.indirectDiffuse*=mix(vec3(.54,.72,.83),attenuation,.45);
+  reflectedLight.indirectDiffuse+=material.diffuseColor*vec3(.05,.079,.092)*(.55+.45*incidence);
+ #endif
+`;
 const finish={
   // [reflection exposure, bright pigment rolloff, dark backing, rough aim, metal multiplier, grain Δroughness, height m]
   paint:[1.26,.090,0,.229,.43,.019,.00045],
@@ -145,7 +163,7 @@ function kind(m){
  return 'paint';
 }
 /** Patch opaque standard materials once in place. LOD swaps geometry, never the material. */
-export function applyVehicleFinish(group,radialUniform=defaultUp,{cockpit=false,groundLobe={value:new Matrix3().multiplyScalar(0)},cabin={value:cockpit?1:0}}={}){
+export function applyVehicleFinish(group,radialUniform=defaultUp,{cockpit=false,groundLobe={value:new Matrix3().multiplyScalar(0)},cabin={value:cockpit?1:0},hullLight=null}={}){
  if(!group?.traverse)return 0;
  const up=radialUniform?.value?.isVector3?radialUniform:defaultUp;
  let applied=0;
@@ -167,11 +185,12 @@ export function applyVehicleFinish(group,radialUniform=defaultUp,{cockpit=false,
     if(v!=null)shader.vertexShader=vdecl+axes+v.replace('#include <begin_vertex>','#include <begin_vertex>\n vMeridianCoatCoord=vec2(dot(transformed,meridianA),dot(transformed,meridianB))+vec2(.19,.64);');
     shader.uniforms.uGroundLobe=groundLobe;shader.uniforms.uCabin=cabin;
     shader.uniforms.uVehicleGeodeticUp=up;shader.uniforms.uVehicleFinish=f;shader.uniforms.uVehicleCoat=coat;
-    shader.fragmentShader=decl+s.replace('#include <color_fragment>','#include <color_fragment>'+albedo)
+    if(hullLight)Object.assign(shader.uniforms,hullLight);
+    shader.fragmentShader=decl+(hullLight?waterDecl:'')+s.replace('#include <color_fragment>','#include <color_fragment>'+albedo)
          .replace('#include <normal_fragment_maps>','#include <normal_fragment_maps>'+finishLayer)
-         .replace('#include <lights_fragment_end>','#include <lights_fragment_end>'+skyReflection);
+         .replace('#include <lights_fragment_end>','#include <lights_fragment_end>'+skyReflection+(hullLight?diveReflection:''));
    };
-   m.customProgramCacheKey=()=>key+'|'+tag;patched.add(m);m.needsUpdate=true;applied++;
+   m.customProgramCacheKey=()=>key+'|'+tag+(hullLight?'/sub':'');patched.add(m);m.needsUpdate=true;applied++;
   }
  });
  return applied;

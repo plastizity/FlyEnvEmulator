@@ -577,6 +577,7 @@ function deck(M,isAir){
   }
   line(b,cx-.035,y-.02,cx-.009,y-.02,.004,z+.008,'#ffe3a4');line(b,cx+.009,y-.02,cx+.035,y-.02,.004,z+.008,'#ffe3a4');
   const g=b.done(),mark=new Batch('Live roll needle');line(mark,-.063,0,.063,0,.0036,0,'#bde0d3');
+  g.userData.panelCover=isAir?[1.21,.85,.223,.232]:[1.04,.85,.257,.50];
   const needle=mark.done();needle.position.set(cx,y-.029,z+.007);g.add(needle);return {g,needle,rest:needle.position.y};
 }
 /** Return a self-contained procedural static/dynamic airframe, not an aircraft loading or physics API. */

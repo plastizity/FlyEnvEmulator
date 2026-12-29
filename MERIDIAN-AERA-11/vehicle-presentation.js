@@ -12,6 +12,7 @@ export class VehiclePresentation{
   #radial;
   #factory;
   #groundLobe;
+  #hullLight;
   #cabin={value:0};
   #record=null;
   #closed=false;
@@ -19,9 +20,10 @@ export class VehiclePresentation{
   #lastFrame=0;
   #viewportHeightPx=720;
   #counts={prepared:0,modelPoses:0,cockpitPoses:0,modelUpdates:0,lodUpdates:0,externalDecorations:0,observationHides:0};
-  constructor(scene,radialUniform,factory=createVehicleAsset,groundLobe=undefined){
+  constructor(scene,radialUniform,factory=createVehicleAsset,groundLobe=undefined,hullLight=null){
     if(!scene?.isScene||!radialUniform?.value?.isVector3||typeof factory!=='function')throw TypeError('Invalid VehiclePresentation resources');
     this.#scene=scene;this.#radial=radialUniform;this.#factory=factory;this.#groundLobe=groundLobe;
+    this.#hullLight=hullLight;
     this.select('business');
   }
   get model(){return this.#record?.model??null;}
@@ -69,7 +71,8 @@ export class VehiclePresentation{
       record.resources=this.#resources(m);
       if(this.#record){const old=this.#record;this.#record=null;const failures=[];this.#release(old,failures);
         if(failures.length)throw new AggregateError(failures,'Previous vehicle release failed');}
-      applyVehicleFinish(m.plane,this.#radial,{groundLobe:this.#groundLobe,cabin:this.#cabin});
+      applyVehicleFinish(m.plane,this.#radial,{groundLobe:this.#groundLobe,cabin:this.#cabin,
+        hullLight:id==='sub'?this.#hullLight:null});
       // Only the exterior opaque batches participate in the small airframe
       // shadow map. Lights, prop discs, glass overlays and wakes stay clear.
       m.plane.traverse(o=>{

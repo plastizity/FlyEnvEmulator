@@ -6,7 +6,7 @@
 // and camera ride the hull. `surfaceRelativeDepth` references the local swell.
 import {Vector3 as V,Quaternion as Q,Matrix4} from './vendor/three.module.min.js';
 import {R} from './terrain.js';
-import {oceanDepth,findOceanSpawn} from './ocean-floor.js';
+import {oceanDepth,findOceanSpawn,reefClearDepth} from './ocean-floor.js';
 import {sampleHullWaves,sampleOceanWaves,oceanWaveGain,createSeaEnvironment,sampleSeaEnvironment,configureSea} from './ocean-waves.js';
 
 const K=1852/3600,DEG=180/Math.PI,UP=new V(0,1,0),EPS=1e-7;
@@ -89,10 +89,16 @@ export class MarineState{
   // this is not a watertight mesh/hydrodynamic collision model.
   const d=this.profile.length*.5/R,b=this.profile.span*.5/R;
   const lateral=this._beam.crossVectors(t,u).normalize(),q=this._probe,f=this._sample;
-  return Math.min(centerDepth,wet(f,q.copy(u).addScaledVector(t,d).normalize()),
+  let bed=Math.min(centerDepth,wet(f,q.copy(u).addScaledVector(t,d).normalize()),
    wet(f,q.copy(u).addScaledVector(t,-d).normalize()),
    wet(f,q.copy(u).addScaledVector(lateral,b).normalize()),
    wet(f,q.copy(u).addScaledVector(lateral,-b).normalize()));
+  if(this.profile.id!=='sub'||f!==oceanDepth)return bed;
+  // The narrow skids can straddle a ridge. Sample the corners as well
+  // as the centreline before reserving room for the reef and outcrops.
+  for(let i=-1;i<=1;i+=2)for(let j=-1;j<=1;j+=2)
+    bed=Math.min(bed,wet(f,q.copy(u).addScaledVector(t,d*.79*i).addScaledVector(lateral,b*.83*j).normalize()));
+  return reefClearDepth(bed);
  }
  reset(unitDir,headingDeg=90,altitudeMSL=this.profile.spawnAltitude){
   if(!unitDir||![unitDir.x,unitDir.y,unitDir.z,headingDeg,altitudeMSL].every(Number.isFinite))throw new TypeError('Invalid marine reset');
@@ -148,7 +154,9 @@ export class MarineState{
   const ratio=clamp(this._speed/vmax,0,1);
   // All variants keep small stopped steering to escape the shoreline guard.
   const turn=this._turn*h;side.crossVectors(t,u).normalize();
-  t.multiplyScalar(Math.cos(turn)).addScaledVector(side,Math.sin(turn)).normalize();
+  // Keep the last cleared orientation until the trial translation or a
+  // stationary pivot passes its own support probes.
+  const turned=side.multiplyScalar(Math.sin(turn)).addScaledVector(t,Math.cos(turn)).normalize();
   const dz=isSub?p.climbRate:0;
   this._vr=near(this._vr,isSub?vert*dz:0,1.9,h);
   const raw=this.depth-this._vr*h;
@@ -157,12 +165,19 @@ export class MarineState{
   // Integrate along a great circle and parallel-transport its tangent; there is
   // no longitude-dependent tangent plane or discontinuity at the date line.
   const angle=this._speed*h/(R-.5*(newDepth+this.depth)),co=Math.cos(angle),si=Math.sin(angle);
-  uc.copy(u).multiplyScalar(co).addScaledVector(t,si).normalize();
-  tc.copy(t).multiplyScalar(co).addScaledVector(u,-si).normalize();
+  uc.copy(u).multiplyScalar(co).addScaledVector(turned,si).normalize();
+  tc.copy(turned).multiplyScalar(co).addScaledVector(u,-si).normalize();
   const ahead=wet(this._sample,uc),keel=this._keel(uc,tc,ahead);this.blockedBy=null;
   const required=p.clearance+Math.max(0,-this.heave);
   if(keel<=required+EPS||(isSub&&newDepth>keel-p.clearance+EPS)){
    this.blockedBy=keel<=required+EPS?'shore':'floor';this._speed=0;
+   if(!isSub||this._sample!==oceanDepth)t.copy(turned);
+   else if(turn!==0){
+    const pivot=this._keel(u,turned,this.waterDepth);
+    if(pivot>required+EPS&&newDepth<=pivot-p.clearance){
+     t.copy(turned);this._keelDepth=pivot;
+    }
+   }
   }else{
    u.copy(uc);t.copy(tc);this.waterDepth=ahead;this._keelDepth=keel;newDepth=Math.min(newDepth,Math.max(0,keel-p.clearance));
   }

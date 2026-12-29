@@ -183,7 +183,7 @@ export function scatterLayer(q,N,coarse,kind){
     variant=16;stature=16;width=.71;
    }
    const height=stature*(edge?1.38:1)*(.76+.78*random(seed+4))*(.74+.26*chance);
-   out.push(root.x,root.y,root.z,normal.x,normal.y,normal.z,height,variant,random(seed+5),width*(edge?1.38:1));
+   out.push(root.x,root.y,root.z,normal.x,normal.y,normal.z,height,variant,random(seed+5),width*(edge?1.38:1)*(.87+.26*random(seed+16)));
  }
  return out.length?new Float32Array(out):null;
 }
@@ -200,10 +200,15 @@ const parameters=`
  // The caster and its projection share the individual crown and handedness.
  float crownSide(){return tree.y+(tree.y>=${REDWOOD}.&&tree.z>.5?4.:0.);}
  float crownMirror(){return fract(tree.z*3.)<.5?-1.:1.;}
- vec2 crownUV(float tile){
+ vec2 atlasUV(float tile,vec2 uv){
    float row=floor(tile/${ATLAS_COLUMNS}.);
-   return vec2((tile-row*${ATLAS_COLUMNS}.+.5+crownMirror()*.988*position.x)/${ATLAS_COLUMNS}.,
-               (row+.004+.992*position.y)/${ATLAS_ROWS}.);
+   return (vec2(tile-row*${ATLAS_COLUMNS}.,row)+uv)/vec2(${ATLAS_COLUMNS}.,${ATLAS_ROWS}.);
+ }
+ vec2 crownUV(float tile){
+   return atlasUV(tile,vec2(.5+crownMirror()*.988*position.x,.004+.992*position.y));
+ }
+ vec3 standEast(){
+   return normalize(cross(uUp,abs(uUp.y)<.999?vec3(0.,1.,0.):vec3(1.,0.,0.)));
  }
  uniform vec2 uGroundRange;
  float plantFade(float k,float d){
@@ -236,45 +241,60 @@ const canopyAir=PLANET_LIGHT_GLSL+LOW_MIST_GLSL+TERRAIN_HORIZON_GLSL+`
  }`;
 const leafVS=parameters+leafPalette+canopyAir+`
  uniform vec4 uCrownBase[${CROWN_TYPES.length}],uCrownTop[${CROWN_TYPES.length}];
+ varying vec2 vCrownPlane;
  void main(){
   vec3 eye=cameraPosition-(modelMatrix*vec4(root,1.)).xyz;
   float d=max(1.,length(eye)),t=position.y;
   float farFade=plantFade(tree.y,d);
+  if(farFade<=0.){gl_Position=vec4(2.,2.,2.,1.);return;}
   vec3 V=eye/d,right=cross(uUp,V);
-  right=length(right)<.001?vec3(viewMatrix[0].x,viewMatrix[1].x,viewMatrix[2].x):normalize(right);
-  vec3 vertical=normalize(mix(uUp,cross(V,right),smoothstep(.27,.91,dot(uUp,V))));
+  right=dot(right,right)<.000001?standEast():normalize(right);
   float h=tree.x*farFade;
   float gust=sin(tree.z*8.+1.54*uOceanTime)+.45*sin(2.33*uOceanTime+tree.z);
   bool giant=tree.y>=${REDWOOD}.;
   float shortPlant=(tree.y==4.||tree.y==5.||tree.y==8.||tree.y==10.||tree.y==11.||tree.y==15.||(tree.y>=21.&&tree.y<=23.))?1.:0.;
   vec3 lean=uFlowAlong*min(.043,uBreeze*.0022)*(.57+.38*gust)*(1.+2.6*shortPlant);
-  vec3 stem=uUp*.37+vertical*(t-.37)+lean*t*t;
-  float tile=crownSide();
-  vPlan=vec2(0.);
-  if(giant){
-   // Tall trunks stand vertically. Looking down from above the treetop,
-   // blend into a plan view centred on the crown, scaled by its diameter.
-   float above=dot(uUp,eye)-.78*h;
-   vPlan.x=(tree.y+${CROWN_TYPES.length-REDWOOD}.-tile)/${ATLAS_COLUMNS}.;
-   vPlan.y=smoothstep(.69,.94,above/max(1.,length(eye-.78*h*uUp)));
-   vec3 upright=uUp*t+.27*lean*t*t;
-   vec3 plan=.78*uUp+cross(V,right)*(t-.5)*tree.w+.16*lean;
-   stem=mix(upright,plan,vPlan.y);
+  if(giant)lean*=.27;
+  float tile=crownSide(),mirror=crownMirror();
+  vec3 stem=uUp*t+lean*t*t+right*position.x*tree.w;
+  float across=dot(right,uSun);
+  vPlan=vec2(0.);vCrownPlane=vec2(0.);
+  if(shortPlant>0.||tree.y==6.||tree.y==7.||tree.y==20.){
+   vec3 vertical=normalize(mix(uUp,cross(V,right),smoothstep(.27,.91,dot(uUp,V))));
+   stem+=(vertical-uUp)*(t-.37);
+  }else if(dot(uUp,V)>.43){
+   // Keep trunks upright on approach. Reuse the two plan views for
+   // pointed and spreading crowns, sized and coloured by species.
+   bool spire=tree.y<2.||tree.y==16.||tree.y==${REDWOOD}.;
+   float center=giant?.78:spire?.57:.68;
+   vec3 toEye=eye-h*center*uUp;
+   float elevation=dot(uUp,toEye)/max(1.,length(toEye));
+   float plan=smoothstep(giant?.66:.43,giant?.92:.81,elevation);
+   if(plan>0.){
+    float width=tree.w*(giant?1.:spire?.79:tree.y==13.?.84:1.);
+    vec3 offsetXZ=position.x*right+(t-.5)*cross(uUp,right);
+    stem=mix(stem,center*(uUp+center*lean)+width*offsetXZ,plan);
+    // Anchor the texture and the horizontal normal axes to the stand.
+    // At nadir the view-facing square may turn, the crown does not.
+    vec3 E=standEast(),N=cross(uUp,E);
+    vCrownPlane=vec2(mirror*dot(offsetXZ,E),dot(offsetXZ,N));
+    vPlan=vec2(dot(N,uSun),plan);
+    across=mix(across,dot(E,uSun),plan);
+   }
   }
-  vec3 p=root+h*(position.x*tree.w*right+stem);
+  vec3 p=root+h*stem;
   gl_Position=projectionMatrix*modelViewMatrix*vec4(p,1.);
   #include <logdepthbuf_vertex>
-  float mirror=crownMirror();
   vLeaf=vec3(crownUV(tile),t);
   vBase=uCrownBase[int(tree.y)];
   vTip=uCrownTop[int(tree.y)];
   float ds=dot(uUp,uSun);
-  vLight=vec3(mirror*dot(right,uSun),ds,dot(uSun,V));
+  vLight=vec3(mirror*across,ds,dot(uSun,V));
   vec2 light=terrainLight(normalize(uUp+root/6371000.));
   vTint=vec4(tree.z,light.x*smoothstep(-.025,.24,ds),d,tree.y);
   // The stand is local to the eye. Use the same air as the ground, evaluated
   // at each end of the tree so a tall crown can stand clear of valley haze.
-  canopyLight(eye,d,h*t);
+  canopyLight(eye,d,h*dot(stem,uUp));
  }`;
 const leafFS=leafPalette+`
  ${PLANET_LIGHT_GLSL}
@@ -283,6 +303,9 @@ const leafFS=leafPalette+`
  uniform sampler2D uCrown;
  uniform float uSpeed;
  uniform float uWeatherHaze,uRange,uWeatherVisibility;
+ #ifndef TIMBER
+ varying vec2 vCrownPlane;
+ #endif
  varying vec3 vLeaf;
  varying vec3 vLight;
  varying vec4 vTint;
@@ -290,20 +313,35 @@ const leafFS=leafPalette+`
   // Reduce the negative LOD bias for fine blades and narrow palm fronds.
   // Footprints wider than a leaf then integrate into a stable crown.
   float lodBias=mix(vTint.w>=24.?-.84:vTint.w>3.5?-.52:-1.02,-.13,smoothstep(70.,215.,uSpeed));
-  vec4 leaf=texture2D(uCrown,vLeaf.xy,lodBias);
-  if(vPlan.y>0.){
-    vec2 plan=vLeaf.xy+vec2(vPlan.x,0.);
-    leaf=mix(leaf,texture2D(uCrown,plan,lodBias),vPlan.y);
-  }
   #ifdef TIMBER
-    if(vPlan.x<0.)leaf=vec4(.5,.5,.63,1.);
+    vec4 leaf=vPlan.x<0.?vec4(.5,.5,.63,1.):texture2D(uCrown,vLeaf.xy,lodBias);
+  #else
+    vec4 leaf=texture2D(uCrown,vLeaf.xy,lodBias);
+    if(vPlan.y>0.){
+      bool spire=vTint.w<2.||vTint.w==16.||vTint.w==${REDWOOD}.;
+      float col=spire?${CROWN_TYPES.length%ATLAS_COLUMNS}.:${(CROWN_TYPES.length+1)%ATLAS_COLUMNS}.;
+      vec2 uv=(vec2(col,1.)+.5+.98*clamp(vCrownPlane,-.5,.5))/vec2(${ATLAS_COLUMNS}.,${ATLAS_ROWS}.);
+      vec4 cap=texture2D(uCrown,uv,lodBias);
+      cap*=1.-smoothstep(.228,.25,dot(vCrownPlane,vCrownPlane));
+      leaf=mix(leaf,cap,vPlan.y);
+    }
   #endif
   if(leaf.a<.39)discard;
   #include <logdepthbuf_fragment>
   leaf.rgb/=max(.56,leaf.a);
   vec2 slope=2.*leaf.rg-1.;
   float day=smoothstep(-.116,.163,vLight.y);
-  float sun=clamp(.19+.87*dot(slope,vLight.xy)+.44*vLight.z,.0,1.);
+  vec2 projected=mix(vLight.yz,vec2(vPlan.x,vLight.y),vPlan.y);
+  float sun=clamp(.19+.87*dot(slope,vec2(vLight.x,projected.x))+.44*projected.y,.0,1.);
+  #ifdef TIMBER
+    if(vPlan.x<0.){
+      // Shade bark from its radial normal. Fade longitudinal furrows
+      // below pixel scale to avoid shimmer during a pass.
+      float grain=dot(vLeaf.xy,vec2(22.,35.))+1.5*sin(16.*vLeaf.z);
+      leaf.b*=.91+.14*sin(grain)*(1.-smoothstep(.78,3.,fwidth(grain)));
+      sun=clamp(.16+.84*vLight.x,0.,1.);
+    }
+  #endif
   float t=mix(vLeaf.z,1.,vPlan.y);
   float blend=vBase.w<0.?(vBase.w< -1.5?t*t:t):smoothstep(vBase.w,vTip.w,t);
   vec3 foliage=mix(vBase.rgb,vTip.rgb,blend);
@@ -317,6 +355,9 @@ const leafFS=leafPalette+`
   // through the outer sprays and thin edges, even on the shaded side.
   float edge=clamp(dot(slope,slope)+1.-leaf.a,0.,1.);
   float through=smoothstep(.08,.94,-vLight.z)*smoothstep(.22,.67,t);
+  #ifdef TIMBER
+    if(vPlan.x<0.)through=0.;
+  #endif
   float sky=.38+.62*t;
   vec3 shade=vec3(.132,.189,.264)*sky+beam*vTint.y*(1.-.82*uWeatherHaze)*
     (sun*(.58+1.36*t)+through*(.12+1.28*edge)*vec3(1.34,1.,.58));
@@ -330,9 +371,11 @@ const leafFS=leafPalette+`
   #include <colorspace_fragment>
  }`;
 const shadeVS=parameters+TERRAIN_HORIZON_GLSL+`
+ varying vec2 vFoot;
  void main(){
   float d=length(cameraPosition-(modelMatrix*vec4(root,1.)).xyz);
   float fade=(1.-smoothstep(870.,2450.,d))*plantFade(tree.y,d);
+  if(fade<=0.){gl_Position=vec4(2.,2.,2.,1.);return;}
   // Project the vertical stem along the solar ray into its supporting
   // triangle. Limit oblique projections before the local plane breaks down.
   float beam=dot(face,uSun);
@@ -342,8 +385,13 @@ const shadeVS=parameters+TERRAIN_HORIZON_GLSL+`
   vec3 side=normalize(cross(fall,face));
   float width=tree.w,depth=min(2.3,reach);
   float spread=width*.54/(1.+depth);
-  vec3 p=root+.14*face+tree.x*fade*(side*position.x*width+fall*(position.y*(depth+spread)-.21*spread));
-  vLeaf=vec3(crownUV(crownSide()),position.y);
+  // Extend the same quad under the bole, including the sunward half
+  // of its diffuse contact patch. Preserve the profile's projected UV.
+  float along=mix(-.21*width,depth+.79*spread,position.y);
+  float t=(along+.21*spread)/(depth+spread);
+  vec3 p=root+min(.12,.016*tree.x)*face+tree.x*fade*(side*position.x*width+fall*along);
+  vLeaf=vec3(atlasUV(crownSide(),vec2(.5+.988*crownMirror()*position.x,.004)),t);
+  vFoot=vec2(along/width,fade*(1.-smoothstep(250.,740.,d)));
   vec2 horizon=terrainLight(normalize(uUp+root/6371000.));
   float direct=horizon.x*smoothstep(.0,.21,dot(uUp,uSun))*smoothstep(.04,.38,beam);
   vLight=vec3(position.x*2.,fade*(1.-.81*uWeatherHaze)*direct,1.-smoothstep(420.,1200.,d));
@@ -356,145 +404,124 @@ const shadeFS=`
  uniform sampler2D uCrown;
  varying vec3 vLeaf;
  varying vec3 vLight;
+ varying vec2 vFoot;
  void main(){
   #include <logdepthbuf_fragment>
   vec2 uv=vec2(vLight.x,2.*vLeaf.z-1.);
   float soft=1.-smoothstep(.04,1.,dot(uv,uv));
-  float shape=texture2D(uCrown,vLeaf.xy,1.32).a;
+  vec2 shadowUV=vLeaf.xy+vec2(0.,.992*max(0.,vLeaf.z)/${ATLAS_ROWS}.);
+  float shape=texture2D(uCrown,shadowUV,1.32).a*step(0.,vLeaf.z);
   float shade=mix(.43*soft,.68*shape+.11*soft,vLight.z);
-  gl_FragColor=vec4(.006,.014,.024,shade*vLight.y);
+  float contact=.29*vFoot.y*(1.-smoothstep(.001,.044,.25*vLight.x*vLight.x+vFoot.x*vFoot.x));
+  gl_FragColor=vec4(.006,.014,.024,mix(shade*vLight.y,1.,contact));
  }`;
 
-// A second level of detail for the nearest redwoods and sequoias. Each
-// instance grows a spiral of crossing boughs with real depth and parallax.
-// The underlying silhouette remains as the inner crown at all distances.
-export const BOUGH_LIMIT=76;
-const boughVS=parameters+leafPalette+canopyAir+`
- uniform vec4 uCrownTop[${CROWN_TYPES.length}];
- attribute vec4 limb; // height fraction, azimuth, reach, flutter phase
- void main(){
-   vec3 eye=cameraPosition-(modelMatrix*vec4(root,1.)).xyz;
-   float d=max(1.,length(eye));
-   float nearTree=(1.-smoothstep(205.,440.,d))*(1.-smoothstep(105.,188.,uSpeed));
-   float layer=limb.x,tip=position.x;
-   float base=tree.y==${REDWOOD}.?.295:.386;
-   base+=.086*step(.5,tree.z)+.048*fract(tree.z*7.);
-   float t=mix(base,.952,layer);
-   float angle=limb.y+tree.z*6.2831853;
-   // The two species live away from the poles. Keep this frame fixed to
-   // the stand across camera rolls, wind changes and floating-origin shifts.
-   vec3 E=normalize(cross(uUp,vec3(0.,1.,0.)));
-   vec3 radial=E*cos(angle)+cross(uUp,E)*sin(angle);
-   vec3 side=cross(radial,uUp);
-   float taper=tree.y==${REDWOOD}.?1.-.794*layer:1.-.63*layer*layer;
-   float reach=tree.w*limb.z*taper*nearTree;
-   float flicker=sin(1.87*uOceanTime+limb.w+tree.z*8.);
-   float gust=sin(tree.z*8.+1.54*uOceanTime)+.45*sin(2.33*uOceanTime+tree.z);
-   vec3 lean=uFlowAlong*min(.043,uBreeze*.0022)*.27*(.57+.38*gust);
-   vec3 branch=tip*radial+side*position.z+uUp*(position.y+.18*tip*(layer-.63));
-   branch+=uFlowAlong*(tip*flicker*min(.09,uBreeze*.003));
-   vec3 p=root+tree.x*(t*uUp+lean*t*t+reach*branch);
-   gl_Position=projectionMatrix*modelViewMatrix*vec4(p,1.);
-   #include <logdepthbuf_vertex>
-   float species=${BOUGH_START}.+step(.5,limb.w);
-   vec2 local=vec2(tip,.5+position.y/.59+position.z/.87);
-   vLeaf=vec3((vec2(mod(species,${ATLAS_COLUMNS}.),1.)+.005+.99*local)/vec2(${ATLAS_COLUMNS}.,${ATLAS_ROWS}.),t);
-   vPlan=vec2(0.);
-   float facing=dot(radial,uSun),ds=dot(uUp,uSun);
-   float lit=terrainLight(normalize(uUp+root/6371000.)).x;
-   float ambient=.74+.29*tip+.21*facing;
-   vBase=vTip=vec4(uCrownTop[int(tree.y)].rgb*ambient,-1.);
-   vLight=vec3(facing,ds,dot(uSun,eye/d));
-   vTint=vec4(tree.z,lit*smoothstep(-.025,.24,ds)*(.78+.52*tip+.31*facing),d,tree.y);
-   canopyLight(eye,d,tree.x*t);
- }`;
-
-// Fold each spray along its midrib. Unlike the inner atlas silhouette,
-// the stem and twigs use a terrain-fixed frame, even in a steep bank.
-export const WOOD_LIMIT=192;
+// The two nearest layers share a terrain-fixed trunk and folded branch
+// shader. Large trees add a ring of flared roots and higher, longer boughs.
+export const BOUGH_LIMIT=76,WOOD_LIMIT=192;
 const woodVS=parameters+leafPalette+canopyAir+`
  uniform vec4 uCrownTop[${CROWN_TYPES.length}];
- uniform float uWoodRange;
+ uniform float uWoodRange,uBoughRange;
  attribute vec4 limb; // layer (negative for bark), angle, reach, atlas cell
  void main(){
    vec3 eye=cameraPosition-(modelMatrix*vec4(root,1.)).xyz;
    float d=max(1.,length(eye)),layer=limb.x;
-   float fade=(1.-smoothstep(.54*uWoodRange,uWoodRange,d))*(1.-smoothstep(85.,156.,uSpeed));
+   #ifdef GIANT
+    float fade=(1.-smoothstep(.47*uBoughRange,uBoughRange,d))*(1.-smoothstep(105.,188.,uSpeed));
+   #else
+    float fade=(1.-smoothstep(.54*uWoodRange,uWoodRange,d))*(1.-smoothstep(85.,156.,uSpeed));
+   #endif
+   if(fade<=0.){gl_Position=vec4(2.,2.,2.,1.);return;}
    float a=limb.y+tree.z*6.2831853;
-   vec3 east=normalize(cross(uUp,abs(uUp.y)<.999?vec3(0.,1.,0.):vec3(1.,0.,0.)));
+   vec3 east=standEast();
    vec3 radial=east*cos(a)+cross(uUp,east)*sin(a);
    float gust=sin(tree.z*8.+1.54*uOceanTime)+.45*sin(2.33*uOceanTime+tree.z);
    vec3 lean=uFlowAlong*min(.043,uBreeze*.0022)*(.57+.38*gust);
+   #ifdef GIANT
+    lean*=.27;
+    bool coast=tree.y==${REDWOOD}.;
+    float base=(coast?.295:.386)+.086*step(.5,tree.z)+.048*fract(tree.z*7.);
+   #else
+    bool spire=tree.y<2.||tree.y==16.;
+    bool flatTop=tree.y==12.||tree.y==19.;
+    float base=spire?.17:flatTop?.61:.32;
+   #endif
    float facing=dot(radial,uSun),ds=dot(uUp,uSun),tip=position.x;
    bool bark=layer<0.;
    vec3 offset,tint;
    float t;
    if(bark){
-     t=position.y;
-     offset=radial*position.x*(.88+.32*tree.z);
-     tint=tree.y==13.?vec3(.39,.35,.264):vec3(.135,.078,.044);
+     // Let the opaque inner crown take over above the first branches.
+     t=position.y==1.?base+.069:position.y;
+     #ifdef GIANT
+      offset=radial*position.x*tree.w;
+      tint=coast?vec3(.126,.060,.036):vec3(.163,.080,.049);
+      tint*=.64+.36*limb.z+.16*smoothstep(0.,.18,t);
+     #else
+      offset=radial*position.x*(.88+.32*tree.z);
+      tint=tree.y==13.?vec3(.39,.35,.264):vec3(.135,.078,.044);
+     #endif
      tint*=.72+.37*facing;
-     vLeaf=vec3(0.,0.,max(t,0.));
+     vLeaf=vec3(cos(a),sin(a),max(t,0.));
    }else{
-     bool spire=tree.y<2.||tree.y==16.;
-     bool flatTop=tree.y==12.||tree.y==19.;
-     float base=spire?.17:flatTop?.61:.32;
-     float spread=spire?1.-.82*layer:sqrt(max(.04,1.-pow(abs(1.46*layer-.57),2.)));
-     float reach=tree.w*limb.z*spread;
-     float rise=spire?-.064:flatTop?.046:.101;
-     t=mix(base,.883,layer)+tip*rise+abs(position.z)*(spire?-.21:-.13);
-     offset=reach*(radial*tip+cross(radial,uUp)*position.z);
+     #ifdef GIANT
+      float spread=coast?1.-.794*layer:1.-.63*layer*layer;
+      float reach=tree.w*limb.z*spread;
+      float sway=sin(1.87*uOceanTime+limb.y+tree.z*8.)*min(.09,uBreeze*.003);
+      // A drooping fan, banked independently on either side of the
+      // leader. The raised midrib remains visible along a level sightline.
+      float fold=.18*tip*(layer-.63)-.54*abs(position.z)+position.z*position.y;
+      t=mix(base,.952,layer)+reach*fold;
+      offset=reach*(radial*tip+cross(radial,uUp)*position.z+uFlowAlong*(tip*sway));
+     #else
+      float spread=spire?1.-.82*layer:sqrt(max(.04,1.-pow(abs(1.46*layer-.57),2.)));
+      float reach=tree.w*limb.z*spread;
+      float rise=spire?-.064:flatTop?.046:.101;
+      t=mix(base,.883,layer)+tip*rise-abs(position.z)*(spire?.21:.13);
+      offset=reach*(radial*tip+cross(radial,uUp)*position.z);
+     #endif
      tint=uCrownTop[int(tree.y)].rgb*(.76+.25*tip+.17*facing);
-     vec2 local=vec2(tip,.5+position.z/.97);
-     vLeaf=vec3((vec2(mod(limb.w,${ATLAS_COLUMNS}.),floor(limb.w/${ATLAS_COLUMNS}.))+
-       .005+.99*local)/vec2(${ATLAS_COLUMNS}.,${ATLAS_ROWS}.),t);
+     vLeaf=vec3(atlasUV(limb.w,.005+.99*vec2(tip,.5+position.z/.97)),t);
    }
    vec3 p=root+tree.x*(uUp*t+lean*t*t+fade*offset);
    gl_Position=projectionMatrix*modelViewMatrix*vec4(p,1.);
    #include <logdepthbuf_vertex>
    vPlan=vec2(bark?-1.:0.,0.);
    vBase=vTip=vec4(tint,-1.);
-   vLight=vec3(facing,ds,bark?facing:dot(uSun,eye/d));
+   vLight=vec3(facing,ds,dot(uSun,eye/d));
    float lit=terrainLight(normalize(uUp+root/6371000.)).x;
    vTint=vec4(tree.z,lit*smoothstep(-.025,.24,ds),d,tree.y);
    canopyLight(eye,d,tree.x*t);
  }`;
 
-function makeWood(parent,uniforms){
+function makeBranches(parent,uniforms,giant){
  const p=[],index=[],limbs=[];
- for(let i=0;i<6;i++){
-   const a=i*Math.PI/3,k=i*2,j=(k+2)%12;
-   p.push(.023,-.026,0,.007,.69,0);
-   limbs.push(-1,a,0,0,-1,a,0,0);
-   index.push(k,j,k+1,k+1,j,j+1);
+ const sides=giant?8:6,layers=giant?24:14;
+ const profile=giant?[[.15,-.036],[.085,.114],[.043,1]]:[[.023,-.026],[.007,1]];
+ for(let i=0;i<sides;i++){
+   const a=2*Math.PI*i/sides,foot=giant&&i%2?.69:1;
+   for(let j=0;j<profile.length;j++){
+     const [radius,t]=profile[j];
+     p.push(radius*(j?1:foot),t,0);
+     limbs.push(-1,a,foot,0);
+     if(j){
+       const k=profile.length*i+j-1,n=profile.length*((i+1)%sides)+j-1;
+       index.push(k,n,k+1,k+1,n,n+1);
+     }
+   }
  }
- for(let i=0;i<14;i++){
-   const n=p.length/3,a=i*2.399963+.39*random(i+364),r=.41+.18*random(i+85);
+ for(let i=0;i<layers;i++){
+   const n=p.length/3,a=i*2.399963+.39*random(i+364);
+   const r=giant?.41+.25*random(i+613):.41+.18*random(i+85);
+   const bank=giant?.86*(random(i+477)-.5):0;
    for(const z of [-.485,0,.485])for(const x of [0,1]){
-     p.push(x,0,z);
-     limbs.push(i/14,a,r,BOUGH_START+(i&1));
+     p.push(x,bank,z);
+     limbs.push(i/layers,a,r,BOUGH_START+(i&1));
    }
    for(let k=n;k<n+4;k+=2)index.push(k,k+1,k+2,k+1,k+3,k+2);
  }
- return makeBranches(parent,uniforms,p,index,limbs,WOOD_LIMIT,woodVS,'Forest / stems and folded branches');
-}
-
-function makeBoughs(parent,uniforms){
- const p=[],index=[],limbs=[];
- for(let i=0;i<36;i++){
-   const t=i/36,angle=2.399963*i+.47*random(971+i),size=.37+.32*random(613+i);
-   for(const profile of [true,false]){
-     const n=p.length/3;
-     for(const [x,y] of [[0,-.5],[1,-.5],[1,.5],[0,.5]]){
-       p.push(x,profile?.59*y:0,profile?0:.87*y);
-       limbs.push(t,angle,size,random(i+477));
-     }
-     index.push(n,n+1,n+2,n,n+2,n+3);
-   }
- }
- return makeBranches(parent,uniforms,p,index,limbs,BOUGH_LIMIT,boughVS,'Old growth / radial boughs');
-}
-function makeBranches(parent,uniforms,p,index,limbs,limit,vertexShader,name){
+ const limit=giant?BOUGH_LIMIT:WOOD_LIMIT;
+ const name=giant?'Old growth / radial boughs':'Forest / stems and folded branches';
  const g=new T.InstancedBufferGeometry();
  g.setIndex(index);
  g.setAttribute('position',new T.Float32BufferAttribute(p,3));
@@ -502,9 +529,11 @@ function makeBranches(parent,uniforms,p,index,limbs,limit,vertexShader,name){
  const instances=new T.InstancedInterleavedBuffer(new Float32Array(limit*10),10,1).setUsage(T.DynamicDrawUsage);
  for(const [name,n,k] of [['root',3,0],['face',3,3],['tree',4,6]])
    g.setAttribute(name,new T.InterleavedBufferAttribute(instances,n,k));
- const material=new T.ShaderMaterial({name,vertexShader,fragmentShader:leafFS,uniforms,side:T.DoubleSide,
-   defines:vertexShader===woodVS?{TIMBER:1}:{}});
+ const material=new T.ShaderMaterial({name,vertexShader:woodVS,fragmentShader:leafFS,uniforms,side:T.DoubleSide,
+   defines:giant?{TIMBER:1,GIANT:1}:{TIMBER:1}});
  const m=new T.Mesh(g,material);m.name=material.name;m.frustumCulled=false;
+ m.userData.distances=new Float32Array(limit);
+ m.userData.uploaded=0;
  g.instanceCount=0;m.visible=false;parent.add(m);
  return m;
 }
@@ -524,6 +553,7 @@ const groveVS=parameters+leafPalette+canopyAir+`
   float far=1.-smoothstep(uGroveRange*(.54+.27*tree.z),uGroveRange,d);
   float gaze=smoothstep(.16,.50,dot(V,uUp));
   float fade=near*far*(1.-gaze)*smoothstep(.0012,.0038,tree.x/d);
+  if(fade<=0.){gl_Position=vec4(2.,2.,2.,1.);return;}
   float young=tree.y<4.?1.:0.;
   vPlan=vec2(fade*(1.-young*.15),position.x);
   float width=min(tree.w,mix(3.08,3.60,young)*tree.x)*position.x;
@@ -671,12 +701,34 @@ class DistantStands{
  }
 }
 
-function uploadBranches(m,n,anchor,visible){
+// Keep the closest trees across tile boundaries. Cache travel margins
+// in the buffer so moving the camera only changes a draw count.
+function uploadBranches(m,roots,dst,anchor,uniform,range){
  if(!m)return;
- const buf=m.geometry.attributes.root.data;
- m.position.copy(anchor);m.geometry.instanceCount=n;
- m.visible=n>0&&visible;
- if(n){buf.clearUpdateRanges();buf.addUpdateRange(0,n*10);buf.needsUpdate=true;}
+ const buf=m.geometry.attributes.root.data,distances=m.userData.distances;
+ const n=m.userData.uploaded=Math.min(distances.length,roots.length);
+ if(!n)return;
+ const dist2=i=>dst[i]**2+dst[i+1]**2+dst[i+2]**2;
+ roots.sort((a,b)=>dist2(a)-dist2(b));
+ uniform.value=roots.length>n?Math.min(range,.96*Math.sqrt(dist2(roots[n]))):range;
+ for(let i=0;i<n;i++){
+   distances[i]=dist2(roots[i]);
+   for(let j=0;j<10;j++)buf.array[i*10+j]=dst[roots[i]+j];
+ }
+ m.position.copy(anchor);
+ buf.clearUpdateRanges();buf.addUpdateRange(0,n*10);buf.needsUpdate=true;
+}
+function drawBranches(m,enabled,range){
+ const {distances,uploaded}=m.userData;
+ let n=0,end=enabled?uploaded:0;
+ const r2=range*range;
+ while(n<end){
+   const mid=(n+end)>>>1;
+   if(distances[mid]<r2)n=mid+1;
+   else end=mid;
+ }
+ m.geometry.instanceCount=n;
+ m.visible=n>0;
 }
 
 export class ForestDisplay{
@@ -687,7 +739,8 @@ export class ForestDisplay{
   this.plants={canopy:0,shrubs:0,grass:0,palms:0,redwoods:0,sequoias:0};
   this.anchor=new T.Vector3();this.d=new T.Vector3();this.mobile=false;
   this.clipPlanes=Array.from({length:4},()=>new T.Vector3());this.clipped=false;
-  this.wood=null;this.nearTrees=[];this.boughs=null;this.geometry=null;this.count=0;this.selected=[];this.lastEye=new T.Vector3();
+  this.wood=null;this.nearTrees=[];this.boughs=null;this.nearGiants=[];
+  this.geometry=null;this.count=0;this.selected=[];this.lastEye=new T.Vector3();
   this.lastFocus=new T.Vector3();this.shadeCount=0;
  }
  init(parent){
@@ -704,7 +757,7 @@ export class ForestDisplay{
   const uniforms=this.uniforms={uUp:{value:this.anchor.clone().normalize()},uHeight:u.uHeight??{value:0},uSun:u.uSun,uOceanTime:u.uOceanTime,
    uMist:u.uMist??{value:0},uDetail:u.uDetail??{value:null},
    uChartNorth:u.uChartNorth,uChartEast:u.uChartEast,uHorizon:u.uHorizon,uReliefMap:u.uReliefMap,
-   uFlowAlong:u.uFlowAlong??{value:new T.Vector3()},uRange:{value:4800},uWoodRange:{value:245},uBreeze:{value:0},
+   uFlowAlong:u.uFlowAlong??{value:new T.Vector3()},uRange:{value:4800},uWoodRange:{value:245},uBoughRange:{value:440},uBreeze:{value:0},
    uGroundRange:{value:this.mobile?new T.Vector2(265,76):new T.Vector2(480,132)},uSpeed:{value:0},
    ...crownPalette(),uCrown:{value:this.atlas},uWeatherHaze:u.uWeatherHaze,uWeatherVisibility:u.uWeatherVisibility??{value:1e8}};
   // The shadow shader fades to zero at 2450 m. Reuse the same GPU buffer,
@@ -724,13 +777,10 @@ export class ForestDisplay{
   this.shade=build('Forest / local shade',shadeVS,shadeFS,true);
  }
  _woodView(eye){
-  const m=this.wood;
-  if(!m)return;
-  // The sorted batch includes a travel margin. A normal high pass may
-  // have a few guarded roots but no branches within shader range.
+  if(!this.wood&&!this.boughs)return;
   const travel=this.anchor.distanceTo(eye);
-  m.visible=!this.mobile&&this.speed<156&&m.geometry.instanceCount>0&&
-    this.woodNearest<this.uniforms.uWoodRange.value+travel;
+  if(this.wood)drawBranches(this.wood,!this.mobile&&this.speed<156,this.uniforms.uWoodRange.value+travel);
+  if(this.boughs)drawBranches(this.boughs,!this.mobile&&this.speed<188,this.uniforms.uBoughRange.value+travel);
  }
  _shadows(eye){
   const g=this.shade.geometry;
@@ -743,8 +793,8 @@ export class ForestDisplay{
   const h=eye.length()-R,speed=this.speed;
   const clear=()=>{
     if(this.leaves)this.leaves.visible=this.shade.visible=false;
-    for(const m of [this.boughs,this.wood])if(m){m.visible=false;m.geometry.instanceCount=0;}
-    this.nearTrees.length=0;
+    for(const m of [this.boughs,this.wood])if(m){m.visible=false;m.geometry.instanceCount=m.userData.uploaded=0;}
+    this.nearTrees.length=this.nearGiants.length=0;
     this.count=0;this.selected=[];this.shortBatches=[];
     this.plants.canopy=this.plants.shrubs=this.plants.grass=this.plants.palms=this.plants.redwoods=this.plants.sequoias=0;
   };
@@ -754,14 +804,13 @@ export class ForestDisplay{
     this.uniforms.uSpeed.value=speed;
   }
   if(this.count)this._shadows(eye);
-  if(this.boughs)this.boughs.visible=!this.mobile&&speed<188&&this.boughs.geometry.instanceCount>0;
   this._woodView(eye);
   // Cache against the actual uploaded view. A change of FOV or bank can
   // move a side plane even with an unchanged forward direction.
   const planes=frustum?.planes;
   const stale=(this.selected.length||this.shortBatches.length)&&(this.clipped!==!!planes||
-    planes&&(this.anchor.distanceToSquared(eye)>110**2||
-    this.clipPlanes.some((p,i)=>p.distanceToSquared(planes[i])>.06**2)));
+    this.anchor.distanceToSquared(eye)>110**2||
+    planes&&this.clipPlanes.some((p,i)=>p.distanceToSquared(planes[i])>.06**2));
   if(!stale&&this.timer++%(speed>180?9:6)&&this.lastEye.distanceToSquared(eye)<125**2&&
      this.lastFocus.dot(focus)>.998)return;
   this.lastEye.copy(eye);this.lastFocus.copy(focus);
@@ -832,9 +881,9 @@ export class ForestDisplay{
   // If the buffer fills first, roll off the last stands ahead of the
   // effective range. No sudden wall of missing trees over a dense valley.
   this.uniforms.uRange.value=reach;
-  let k=0,palms=0,redwoods=0,sequoias=0,near=0;this.shadeCount=0;
-  const dst=this.values,nearTrees=this.nearTrees;
-  nearTrees.length=0;
+  let k=0,palms=0,redwoods=0,sequoias=0;this.shadeCount=0;
+  const dst=this.values,nearTrees=this.nearTrees,nearGiants=this.nearGiants;
+  nearTrees.length=nearGiants.length=0;
   const append=(q,a,n)=>{
     const d=this.d.copy(q.center).sub(eye);
     for(let j=0;j<n*10&&k<dst.length;j+=10){
@@ -858,12 +907,7 @@ export class ForestDisplay{
       for(let i=3;i<10;i++)dst[k+i]=a[j+i];
       if(shadow)this.shadeCount=k/10+1;
       const type=a[j+7];
-      if(type>=REDWOOD&&!this.mobile&&near<BOUGH_LIMIT&&dist2<554**2){
-        const m=this.boughs??=makeBoughs(parent,this.uniforms);
-        const data=m.geometry.attributes.root.data.array;
-        for(let i=0;i<10;i++)data[near*10+i]=this.values[k+i];
-        near++;
-      }
+      if(type>=REDWOOD&&!this.mobile&&dist2<554**2)nearGiants.push(k);
       if(dist2<357**2&&!this.mobile&&(type<4||type===9||type>=12&&type<=14||type>=16&&type<=19))
         nearTrees.push(k);
       if(type===6||type===7)palms++;
@@ -882,20 +926,10 @@ export class ForestDisplay{
   for(const q of selected){const data=this.cache.get(q);append(q,data,data.length/10);}
   this.plants.canopy=k/10-shortCount;this.plants.palms=palms;
   this.plants.redwoods=redwoods;this.plants.sequoias=sequoias;
-  uploadBranches(this.boughs,near,this.anchor,!this.mobile&&speed<188);
-  // Keep the closest individual trees across tile boundaries. Fade out
-  // before the budget edge, leaving room for travel between uploads.
-  const n=Math.min(WOOD_LIMIT,nearTrees.length);
-  if(n){
-   const m=this.wood??=makeWood(parent,this.uniforms);
-   const data=m.geometry.attributes.root.data.array;
-   const dist2=i=>dst[i]**2+dst[i+1]**2+dst[i+2]**2;
-   nearTrees.sort((a,b)=>dist2(a)-dist2(b));
-   this.woodNearest=Math.sqrt(dist2(nearTrees[0]));
-   this.uniforms.uWoodRange.value=nearTrees.length>n?Math.min(245,.91*Math.sqrt(dist2(nearTrees[n]))):245;
-   for(let i=0;i<n;i++)for(let j=0;j<10;j++)data[i*10+j]=dst[nearTrees[i]+j];
-  }
-  uploadBranches(this.wood,n,this.anchor,false);
+  if(nearGiants.length)this.boughs??=makeBranches(parent,this.uniforms,true);
+  if(nearTrees.length)this.wood??=makeBranches(parent,this.uniforms,false);
+  uploadBranches(this.boughs,nearGiants,dst,this.anchor,this.uniforms.uBoughRange,440);
+  uploadBranches(this.wood,nearTrees,dst,this.anchor,this.uniforms.uWoodRange,245);
   this._woodView(eye);
   this.buffer.clearUpdateRanges();
   if(k){this.buffer.addUpdateRange(0,k);this.buffer.needsUpdate=true;}
@@ -909,7 +943,7 @@ export class ForestDisplay{
    for(const m of [this.boughs,this.wood])if(m){
      m.removeFromParent();m.material.dispose();m.geometry.dispose();
    }
-   this.nearTrees.length=0;
+   this.nearTrees.length=this.nearGiants.length=0;
    this.distant.dispose();this.atlas.dispose();this.cache=new WeakMap();this.understory=[];this.shortBatches.length=0;this.selected.length=this.rows.length=0;
  }
 }

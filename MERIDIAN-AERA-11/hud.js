@@ -183,7 +183,7 @@ function commandList(layout,id) {
     return [r('左 / 右转',keys('←','→')+' 或 '+keys(az?'Q':'A','D')),
       ...(id==='sub'?[r('上浮 / 下潜',keys('↑','↓')+' 或 '+keys(az?'Z':'W','S'))]:[]),
       r('增减动力',keys('Shift','Ctrl')),r('减速','按住 '+keys('B')),
-      r('切换视角',keys('C')),r('环绕视角','拖动旋转'),r('镜头远近','电脑滚轮 / 手机滑块'),r('地图','点按小地图展开'),
+      r('视角 / 电影跟拍',keys('C','K')),r('环绕视角','拖动旋转'),r('镜头远近','电脑滚轮 / 手机滑块'),r('地图','点按小地图展开'),
       r('重新出航',keys('R')),r('时间倍率',keys('T')+' · 1 / 10 / 100×'),
       r('暂停 / 继续',keys('P')),r('海面天气',keys('H')),r('性能诊断',keys('O'))].join('');
   }
@@ -297,7 +297,8 @@ function terrainPicker(departure){
    const buttons=ids.map(id=>`<button type="button" data-terrainsite="${id}" aria-pressed="${id===now}">${TERRAIN_SITES[id]}</button>`).join('');
    return '<strong>'+title+'</strong>'+reset+buttons;
  }).join('');
- return `<details class="fh-guide fh-world"><summary>起飞点 <b>${TERRAIN_SITES[now]} · ${Math.round(departure?.altitudeMSL||0)} 米</b><span>更换地点</span></summary><div class="fh-quality-choices fh-terrain-choices">${groups}</div><p class="fh-note" id="fh-terrain-status">切换地点将重新载入。飞机从周围 6 公里内估算最高点上方 100 米起飞，船艇从海岸水域出发。</p></details>`;
+ return `<details id="fh-terrain-picker" class="fh-guide fh-world"><summary>起飞点 <b>${TERRAIN_SITES[now]} · ${Math.round(departure?.altitudeMSL||0)} 米</b><span>更换地点</span></summary><div class="fh-quality-choices fh-terrain-choices">${groups}</div><p class="fh-note" id="fh-terrain-status">切换地点将重新载入。飞机从周围 6 公里内估算最高点上方 100 米起飞，船艇从海岸水域出发。</p></details>
+   <details id="fh-sea-start" class="fh-guide fh-world" hidden><summary>出发点 <b id="fh-berth"></b><span>操控提示</span></summary><p class="fh-note fh-sea-hint"></p></details>`;
 }
 function siteTag(d){
  if(!d||!Number.isFinite(d.lat)||!Number.isFinite(d.lon))return '';
@@ -373,17 +374,18 @@ function weatherPage(){
         ${[['renderCandidates','预算裁剪前候选'],['renderSubmitted','已提交局部云组'],['renderCap','本档预算'],['renderSteps','基础步数'],['renderStormSteps','积雨云步数上限'],['localCorePass','相机处局部密度'],['measuredDirect','方向光强度'],['measuredAmbient','环境光强度'],['shadowGain','地表云影系数']].map(([k,n])=>`<div><dt>${n}</dt><dd data-wxfield="${k}">—</dd></div>`).join('')}</dl>
         <p class="fh-motion-status" data-wxfield="renderSummary">等待渲染数据…</p><p class="fh-wx-caption">局部云组不包括远景云层；提交不保证进入视锥或贡献屏幕像素。光强是场景参数，云影系数不是画面暗度。</p></div>
       <details class="fh-wx-raw"><summary>复现或更换天气种子</summary>
-      <form data-wxseed-form="1" novalidate><label>天气种子（独立于地形）<input data-wxseed-input="1" type="text" inputmode="numeric" autocomplete="off" value=""></label><div class="fh-seed-controls"><button type="submit">载入种子并重新起飞</button><button data-wxseed-random="1" type="button">随机新天气</button></div><p data-wxseed-status="1" class="fh-note" role="status">相同天气种子重现初始分布；对照时也应保持观察位置、模拟时刻及画质相同。</p></form></details>
+      <form data-wxseed-form="1" novalidate><label>天气种子（独立于地形）<input data-wxseed-input="1" type="text" inputmode="numeric" autocomplete="off" value=""></label><div class="fh-seed-controls"><button type="submit">载入天气种子</button><button data-wxseed-random="1" type="button">随机新天气</button></div><p data-wxseed-status="1" class="fh-note" role="status">相同天气种子重现初始分布；对照时也应保持观察位置、模拟时刻及画质相同。</p></form></details>
     </details>
     <details class="fh-guide fh-wx-instruments"><summary>风、雨及其他天气参数</summary><dl class="fh-wx-grid">${fields(Object.keys(WX_FIELDS).filter(k=>!hdr.includes(k)))}</dl></details>`;
 }
 function motionPanel(){
-  return `<section class="fh-motion-box" aria-label="手机体感操纵"><div class="fh-page-lead"><small>MOTION CONTROL</small><h3>自动输入与体感操纵</h3><p>默认自动：手机起飞时尝试启用真实体感，授权或数据不可用时保留触控；电脑使用键盘。可以随时手动切换；诊断不会驱动飞机。</p></div>
-    <p class="fh-motion-status" data-motstat="message" role="status">体感未启用；可用左手摇杆。</p>
-    <div class="fh-motion-actions"><button type="button" data-motcmd="auto" aria-pressed="true">自动选择</button><button type="button" data-motcmd="enable" aria-pressed="false">体感 / 重试</button><button type="button" data-motcmd="disable" aria-pressed="false">触控</button><button type="button" data-motcmd="keyboard" aria-pressed="false">键盘</button><button type="button" data-motcmd="diagnostic">仅测传感器</button><button type="button" data-motcmd="center" disabled>校准中位</button><button type="button" data-motcmd="fullscreen">尝试全屏横屏</button></div>
-    <label class="fh-sense">灵敏度 <input type="range" data-motrng="sensitivity" min="0.5" max="2" step="0.1" value="1" aria-label="体感灵敏度"><output data-motstat="sens">1.0×</output></label>
-    <label class="fh-stick-choice">触屏方向控制 <select class="fh-stick-mode" aria-label="触屏方向控制"><option value="stick">虚拟摇杆</option><option value="keys">方向按键</option></select></label>
-    <p class="fh-note">无需授权也可用摇杆。按住右侧推力＋／−调速，刹车另设；键盘始终可用。若传感器不可用，尝试在 Chrome / Safari 中直接打开；网页预览或文件查看器可能限制体感权限。</p><details class="fh-mobile-diag"><summary>Android / iOS 实时传感器诊断 <b data-motdiag="controlMode">等待检测</b></summary><dl>${[['deviceClassification','设备分类'],['deviceCapabilities','操作能力 / API'],['inputPreference','输入偏好'],['sensorStage','传感器阶段'],['orientationAdvice','方向建议'],['orientation','屏幕方向 / 锁定'],['fullscreen','全屏状态'],['viewport','实际可用视口 / 画布'],['visualViewport','visualViewport / 偏移'],['touchLayout','触控矩形越界'],['browser','浏览器 UA'],['secureContext','安全上下文 / 协议'],['sensorAPI','传感器 API'],['permission','权限汇总'],['permissionOrientation','方向授权'],['permissionMotion','加速度授权'],['policy','权限策略'],['permissionsQuery','浏览器权限查询'],['listenerState','监听器'],['orientationEvents','deviceorientation 计数'],['orientationRaw','方向 α / β / γ'],['absoluteEvents','deviceorientationabsolute 计数'],['absoluteRaw','绝对方向原始值'],['motionEvents','devicemotion 计数'],['motionRaw','加速度原始值'],['sensorData','有效事件'],['lastValid','最后有效事件时间'],['availableSource','近期有效通道'],['source','当前控制数据源'],['calibration','校准状态'],['pitchRoll','相对中位俯仰 / 滚转'],['normalizedPitchRoll','控制器目标 P/R'],['motionCommand','体感归一化输出'],['flightInput','最终游戏控制输入'],['fallbackReason','回退原因']].map(([k,label])=>`<div><dt>${label}</dt><dd data-motdiag="${k}">—</dd></div>`).join('')}</dl><button type="button" class="fh-motion-copy" data-motcmd="report">生成 / 复制当前诊断</button><p class="fh-note" data-motstat="reportMessage">所有传感器数据仅在本机。倾斜手机几次后生成报告，可复制或截图发给开发者。</p><textarea class="fh-motion-report" data-motreport readonly rows="5" aria-label="传感器诊断报告" hidden></textarea></details></section>`;
+  return `<section class="fh-motion-box" aria-label="手机体感操纵"><div class="fh-page-lead" data-boat-input="1" hidden><small>MARINE CONTROL</small><h3>键盘与触屏操纵</h3><p class="fh-sea-hint"></p></div>
+    <div class="fh-page-lead" data-air-input="1"><small>MOTION CONTROL</small><h3>自动输入与体感操纵</h3><p>默认自动：手机起飞时尝试启用真实体感，授权或数据不可用时保留触控；电脑使用键盘。可以随时手动切换；诊断不会驱动飞机。</p></div>
+    <p class="fh-motion-status" data-air-input="1" data-motstat="message" role="status">体感未启用；可用左手摇杆。</p>
+    <div class="fh-motion-actions"><button type="button" data-motcmd="auto" aria-pressed="true">自动选择</button><button type="button" data-air-input="1" data-motcmd="enable" aria-pressed="false">体感 / 重试</button><button type="button" data-motcmd="disable" aria-pressed="false">触控</button><button type="button" data-motcmd="keyboard" aria-pressed="false">键盘</button><button type="button" data-motcmd="diagnostic">仅测传感器</button><button type="button" data-air-input="1" data-motcmd="center" disabled>校准中位</button><button type="button" data-motcmd="fullscreen">尝试全屏横屏</button></div>
+    <label data-air-input="1" class="fh-sense">灵敏度 <input type="range" data-motrng="sensitivity" min="0.5" max="2" step="0.1" value="1" aria-label="体感灵敏度"><output data-motstat="sens">1.0×</output></label>
+    <label data-air-input="1" class="fh-stick-choice">触屏方向控制 <select class="fh-stick-mode" aria-label="触屏方向控制"><option value="stick">虚拟摇杆</option><option value="keys">方向按键</option></select></label>
+    <p data-air-input="1" class="fh-note">无需授权也可用摇杆。按住右侧推力＋／−调速，刹车另设；键盘始终可用。若传感器不可用，尝试在 Chrome / Safari 中直接打开；网页预览或文件查看器可能限制体感权限。</p><details class="fh-mobile-diag"><summary>Android / iOS 实时传感器诊断 <b data-motdiag="controlMode">等待检测</b></summary><dl>${[['deviceClassification','设备分类'],['deviceCapabilities','操作能力 / API'],['inputPreference','输入偏好'],['sensorStage','传感器阶段'],['orientationAdvice','方向建议'],['orientation','屏幕方向 / 锁定'],['fullscreen','全屏状态'],['viewport','实际可用视口 / 画布'],['visualViewport','visualViewport / 偏移'],['touchLayout','触控矩形越界'],['browser','浏览器 UA'],['secureContext','安全上下文 / 协议'],['sensorAPI','传感器 API'],['permission','权限汇总'],['permissionOrientation','方向授权'],['permissionMotion','加速度授权'],['policy','权限策略'],['permissionsQuery','浏览器权限查询'],['listenerState','监听器'],['orientationEvents','deviceorientation 计数'],['orientationRaw','方向 α / β / γ'],['absoluteEvents','deviceorientationabsolute 计数'],['absoluteRaw','绝对方向原始值'],['motionEvents','devicemotion 计数'],['motionRaw','加速度原始值'],['sensorData','有效事件'],['lastValid','最后有效事件时间'],['availableSource','近期有效通道'],['source','当前控制数据源'],['calibration','校准状态'],['pitchRoll','相对中位俯仰 / 滚转'],['normalizedPitchRoll','控制器目标 P/R'],['motionCommand','体感归一化输出'],['flightInput','最终游戏控制输入'],['fallbackReason','回退原因']].map(([k,label])=>`<div><dt>${label}</dt><dd data-motdiag="${k}">—</dd></div>`).join('')}</dl><button type="button" class="fh-motion-copy" data-motcmd="report">生成 / 复制当前诊断</button><p class="fh-note" data-motstat="reportMessage">所有传感器数据仅在本机。倾斜手机几次后生成报告，可复制或截图发给开发者。</p><textarea class="fh-motion-report" data-motreport readonly rows="5" aria-label="传感器诊断报告" hidden></textarea></details></section>`;
 }
 function flowPanel(){
  return `<section class="fh-flow" aria-label="气流特效">
@@ -417,13 +419,13 @@ function introSwitches(){
     <fieldset class="fh-env-quality"><legend>电影跟拍</legend>
       <div class="fh-quality-choices fh-shot-list">${Object.entries(SHOTS).map(([id,[name]])=>
        `<button type="button" data-shot="${id}">${name}</button>`).join('')}</div>
-      <p>选择场景后会重新载入起点、机型和天气。起飞后拖动取景，轻点画面或按 K 退出跟拍。</p>
+      <p>选择场景会重新载入起点、机型和天气。飞行或航行中可按 K 跟拍，拖动取景，轻点画面退出。</p>
     </fieldset>
     <div class="fh-settings">${[['weather','区域天气','开启'],['airflow','气流显示','开启'],['scale','渲染分辨率','自动']].map(([k,label,d])=>`<button type="button" data-preaction="${k}"><span>${label}</span><b data-prestatus="${k}">${d}</b></button>`).join('')}</div>${flowPanel()}${environmentQualityControls()}`;
 }
 export class HUD {
   constructor(callbacks={}) {
-    this.cb=callbacks;this.started=false;this.dead=false;this.help=false;this.layout='qwerty';this.paused=false;
+    this.cb=callbacks;this.openDive=callbacks.openDive===true;this.started=false;this.dead=false;this.help=false;this.layout='qwerty';this.paused=false;
     this.activeAircraft='business';this.pendingAircraft='business';this.pages={intro:1,help:1};this.stickMode='stick';this.stickPointer=null;this.wxUpdated=-Infinity;this.lastMotionView='';
     this.lastUi=-1e9;this.mapLast=-1e9;this.mapDirty=true;this.track=[];this.presses=new Map();this.lastTime=performance.now();this.elapsed=0;this.cache=new Map();this._listeners=[];
     const root=this.root=document.createElement('div');root.id='fh-shell';root.dataset.state='intro';root.dataset.domain='air';
@@ -496,7 +498,7 @@ export class HUD {
     </section>`;
     document.body.appendChild(root);
     const id=x=>root.querySelector('#fh-'+x);this.nodes={};
-    for(const key of ['heading','heading-cardinal','speed','alt','vs','agl','power','fps','lat','lon','status','camera','alert','boost-tag','descend-tag','time-tag','pause-tag','airflow-tag','crash-coord','crash-time','aircraft-tag','weather-label','atmo-band','weather-tag','ab-tag','mach','thrust','ab-light','command-label','perf-tag','scale-tag','scale-live','perf-data','primary-name','help-title','start-label','start-note','help-note','speed-title','alt-title','vs-title','agl-title','speed-unit','alt-unit','vs-unit','agl-unit','aero-alpha','aero-limit','aero-separation','aero-eas','aero-authority','aero-load','wave-height','vessel-heave','solar-local'])this.nodes[key]=id(key);
+    for(const key of ['heading','heading-cardinal','speed','alt','vs','agl','power','fps','lat','lon','status','camera','alert','boost-tag','descend-tag','time-tag','pause-tag','airflow-tag','crash-coord','crash-time','aircraft-tag','weather-label','atmo-band','weather-tag','ab-tag','mach','thrust','ab-light','command-label','perf-tag','scale-tag','scale-live','perf-data','primary-name','help-title','start-label','start-note','berth','help-note','speed-title','alt-title','vs-title','agl-title','speed-unit','alt-unit','vs-unit','agl-unit','aero-alpha','aero-limit','aero-separation','aero-eas','aero-authority','aero-load','wave-height','vessel-heave','solar-local'])this.nodes[key]=id(key);
     const seedInput=id('seed-input'),seedStatus=id('seed-status');
     const seedMessage=(message,invalid=false)=>{
       seedInput.setAttribute('aria-invalid',String(invalid));seedStatus.textContent=message;
@@ -506,7 +508,7 @@ export class HUD {
       try{
         const loc=window.location,href=urlForWorldSeed(loc.href,seed);
         if(!href){seedMessage('当前预览不支持换图，请用浏览器打开下载的 HTML 文件。');return;}
-        if(href===loc.href){seedMessage('已经是这张地图，点击「起飞」即可出发。');return;}
+        if(href===loc.href){seedMessage('已经是这张地图，可直接出发。');return;}
         seedMessage('正在载入地图 '+seed+'…');
         loc.assign(href);
       }catch{seedMessage('当前预览未能切换地图，请用浏览器打开下载的 HTML 文件。');}
@@ -529,10 +531,11 @@ export class HUD {
     for(const form of root.querySelectorAll('[data-wxseed-form]')){
       const input=form.querySelector('[data-wxseed-input]'),status=form.querySelector('[data-wxseed-status]'),random=form.querySelector('[data-wxseed-random]');
       if(Number.isInteger(callbacks.weatherSeed))input.value=String(callbacks.weatherSeed);
-      const load=seed=>{if(seed===null){status.textContent='请输入 0–4294967295 的整数。';input.focus();return;}const loc=window.location,href=urlForWeatherSeed(loc?.href,seed);if(!href){status.textContent='请在实际浏览器中打开下载的 HTML 文件。';return;}if(href===loc.href){status.textContent='已是该天气种子；正在重新起飞。';loc.reload?.();return;}status.textContent='重新载入天气 '+seed+'…';loc.assign(href);};
+      const load=seed=>{if(seed===null){status.textContent='请输入 0–4294967295 的整数。';input.focus();return;}const loc=window.location,href=urlForWeatherSeed(loc?.href,seed);if(!href){status.textContent='请在实际浏览器中打开下载的 HTML 文件。';return;}if(href===loc.href){status.textContent='天气种子相同，正在重新载入。';loc.reload?.();return;}status.textContent='重新载入天气 '+seed+'…';loc.assign(href);};
       this.listen(form,'submit',e=>{e.preventDefault();load(parseWorldSeedInput(input.value));});
       this.listen(random,'click',()=>{let seed=(Math.random()*0x100000000)>>>0;if(seed===callbacks.weatherSeed)seed=(seed+1)>>>0;input.value=String(seed);load(seed);});
     }
+    this.terrainPicker=id('terrain-picker');this.seaStart=id('sea-start');
     this.waterline=id('waterline');this.sunRow=id('sun-row');
     this.aeroBox=id('aero');this.aeroFill=id('aero-fill');this.aeroLegend=id('aero-legend');
     this.aeroSlots={eas:id('aero-eas-slot'),authority:id('aero-authority-slot'),load:id('aero-load-slot')};
@@ -711,7 +714,30 @@ export class HUD {
       if(field.textContent!==text)field.textContent=text;
     }
   }
-  syncLayout(){this.root.querySelectorAll('.fh-layout').forEach(s=>s.value=this.layout);this.root.querySelectorAll('.fh-keylist').forEach(ul=>ul.innerHTML=commandList(this.layout,this.activeAircraft));}
+  syncLayout(){
+    this.root.querySelectorAll('.fh-layout').forEach(s=>s.value=this.layout);
+    this.root.querySelectorAll('.fh-keylist').forEach(ul=>ul.innerHTML=commandList(this.layout,this.activeAircraft));
+    if(isMarine(this.activeAircraft)){
+      const sub=this.activeAircraft==='sub',az=this.layout==='azerty';
+      const steer='← → 或 '+(az?'Q':'A')+' / D 转向。';
+      const dive=sub?'↑ / '+(az?'Z':'W')+' 上浮，↓ / S 下潜。':'';
+      const keys=steer+dive+'Shift / Ctrl 调节动力，按住 B 减速。';
+      const touch='触屏用左侧方向键'+(sub?'转向和升降':'转向')+'，右侧调速。按 C 或点按 ◎ 切换视角。按 K 跟拍，轻点画面退出。';
+      for(const hint of this.root.querySelectorAll('.fh-sea-hint'))hint.textContent=keys+touch;
+      this.set('help-note',keys+'切换载具会结束当前航段。');
+    }
+  }
+  berthName(id){return id==='sub'&&!this.openDive?'珊瑚礁':'开阔海域';}
+  showBerth(id,vessel){
+    // Direct links select the vehicle before its first frame. Show the
+    // requested site immediately, then read the resolved spawn once.
+    const sub=id==='sub',depth=vessel?.depth??-MARINE_PROFILES[id].spawnAltitude;
+    // A failed reef search returns the open-water berth (over 45 m deep).
+    if(sub&&vessel?.waterDepth>45)this.openDive=true;
+    const name=this.berthName(id);
+    this.set('berth',name+(vessel?' · 水深 '+NUM(vessel.waterDepth)+' 米':''));
+    this.set('start-note',sub?name+' · 水下 '+NUM(depth)+' 米':id==='lun'?'持续加速掠海 · 减速回落':'动力就绪 · 开阔水面');
+  }
   showAircraft(where){
     const id=where==='help'?this.pendingAircraft:this.activeAircraft,h=this.hangars[where],skin=isSkin(id),base=skin?PROFILES[SKIN_BASE[id]]:null,sea=isMarine(id),p=PROFILES[id]||MARINE_PROFILES[id]||AEROSTATS[id]||base||{},cls=FLEET[id][0];
     const put=(sel,text)=>{h.querySelector(sel).textContent=text;};
@@ -761,8 +787,8 @@ export class HUD {
     }
     if(where==='help'){
       const go=h.querySelector('[data-do="switchAircraft"]');go.disabled=id===this.activeAircraft;
-      go.textContent=sea?'更换载具并重新出航':'更换机型并重新起飞';
-      put('.fh-switch-note',sea?'将结束当前航段，回到安全水域。':'将结束当前航段，从本次起点重新开始。');
+      go.textContent=id==='sub'?'更换载具并开始潜航':sea?'更换载具并重新出航':'更换机型并重新起飞';
+      put('.fh-switch-note',sea?'将结束当前航段，从'+this.berthName(id)+'出发。':'将结束当前航段，从本次起点重新开始。');
     }
   }
   setActiveAircraft(id){
@@ -781,14 +807,23 @@ export class HUD {
     // No previous hull readings on an intervening aircraft/sub frame.
     this.waterline.hidden=true;this.hideAero();this.aeroLegend.hidden=!civilAeroID(id);
     this.nodes.mach.setAttribute('title',scenic?'名义游戏视觉速度 M40–M60；不表示实际气体中的马赫数':'马赫数；100 公里以上不显示');
+    this.terrainPicker.hidden=sea;this.seaStart.hidden=!sea;
+    for(const n of d.querySelectorAll('[data-air-input]'))n.hidden=sea;
+    for(const n of d.querySelectorAll('[data-boat-input]'))n.hidden=!sea;
+    for(const n of d.querySelectorAll('.fh-motion-box'))n.setAttribute('aria-label',sea?'航海操纵':'手机体感操纵');
+    d.querySelector('[data-do="mode"]').setAttribute('title','切换外部、'+(sub?'观察舱':sea?'驾驶台':'座舱')+'与自由环绕视角 (C)');
     this.syncLayout();this.nodes.mach.hidden=sea||isAerostat(id);
     for(const k of ['boost','descend','airflow'])d.querySelector('[data-do="'+k+'"]').hidden=sea||isAerostat(id)||scenic;
     d.querySelector('[data-do="time"]').hidden=scenic;
     for(const item of this.flowPanels)item.state.closest('.fh-flow')?.toggleAttribute('hidden',scenic);
     this.set('primary-name',sub?'潜航仪表':id==='lun'?'掠海仪表':sea?'航海仪表':'飞行仪表');
     this.set('help-title',sea?'航海控制':'飞行控制');this.set('start-label',sub?'开始潜航':sea?'出航':'起飞');
-    this.set('start-note',sub?'观测舱就绪 · 海面以下':id==='lun'?'持续加速掠海 · 减速回落':sea?'动力就绪 · 开阔水面':((this.cb.departure?.randomized?'随机起飞 · ':'起飞点 · ')+(TERRAIN_SITES[this.cb.terrainSite]||'海岸上空')));
-    this.set('help-note',sea?(sub?'↑ / W 上浮，↓ / S 下潜。':'← / → 转舵。')+' Shift / Ctrl 调节动力，B 减速。切换载具会结束当前航段。':'打开控制面板时自动暂停，返回仪表会恢复原状态。升轨和返航辅助互斥：前者爬升至约 400 km 并加速入轨，后者逐步回到离地约 100 m。');
+    this.awaitBerth=sea&&!this.started;
+    if(sea)this.showBerth(id);
+    else{
+      this.set('start-note',(this.cb.departure?.randomized?'随机起飞 · ':'起飞点 · ')+(TERRAIN_SITES[this.cb.terrainSite]||'海岸上空'));
+      this.set('help-note','打开控制面板时自动暂停，返回仪表会恢复原状态。升轨和返航辅助互斥：前者爬升至约 400 km 并加速入轨，后者逐步回到离地约 100 m。');
+    }
     for(const [key,title,unit] of sea?[
       ['speed','航速','km/h'],['alt',sub?'当前深度':id==='lun'?'离水高度':'水域深度','M'],['vs',sub?'垂直速度':'航向',sub?'M/S':'°'],['agl',sub?'距海床':'航行时间',sub?'M':'MIN:SEC']
     ]:[['speed','真空速','km/h'],['alt','海拔','FT MSL'],['vs','升降率','FT/MIN'],['agl','离地','FT AGL']]){
@@ -942,7 +977,12 @@ export class HUD {
     }
     if(!this.started){const wx=weatherEnabled?'开启':'关闭',air=airflowEnabled?'开启':'关闭';if(this.preStatus.weather.textContent!==wx)this.preStatus.weather.textContent=wx;if(this.preStatus.airflow.textContent!==air)this.preStatus.airflow.textContent=air;}
     this.paused=paused;this.timeScale=timeScale;if(aircraftId&&aircraftId!==this.activeAircraft)this.setActiveAircraft(aircraftId);
-    if(!this.started)return;
+    if(!this.started){
+      if(this.awaitBerth&&flight.marine&&flight.profile?.id===this.activeAircraft&&Number.isFinite(flight.waterDepth)){
+        this.showBerth(this.activeAircraft,flight);this.awaitBerth=false;
+      }
+      return;
+    }
     const changedCrash=!!flight.crashed!==!!this.crashed;
     if(now-this.lastUi<54 && !changedCrash)return;
     this.lastUi=now; const t=instruments(flight);

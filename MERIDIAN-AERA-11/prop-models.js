@@ -586,6 +586,7 @@ function cabin(f,twin){
    dial(.424,dash,.059,2);dialAt=[.424,dash,.044];
  }
  const g=b.finish(twin?'Aster / glass flight deck':'L-11 / analogue flight deck');
+ g.userData.panelCover=[.95,.68,.226,.281];
  const [xx,yy,rr]=dialAt;
  const pointer=new T.Mesh(geom([-.002,-.006,0, .002,-.006,0, .001,rr,0, -.001,rr,0],[0,1,2,0,2,3]),new T.MeshBasicMaterial({name:'Live needle',color:'#f6b671',side:T.DoubleSide}));
  pointer.name=twin?'Twin torque dial':'Indicated airspeed needle';pointer.position.set(xx,yy,lens+.012);g.add(pointer);

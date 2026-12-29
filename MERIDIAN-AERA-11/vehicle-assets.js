@@ -335,7 +335,7 @@ function buildCockpit(){
   for(let v=0;v<=8;v++)for(let x=0;x<=32;x++){const fine=x/32;
     sw.copy(shA).lerp(shB,.24+.56*Math.sin(v*Math.PI/8)+.13*(1-(fine*2-1)**2));shade.push(sw.r,sw.g,sw.b);}
   shield.setAttribute('color',new T.Float32BufferAttribute(shade,3));b.add(shield,shell);
-  const skinFront=gridPatch((u,v)=>{const x=(u-.5)*2.21,y=edge(x)-.48*v;return [x,y,front(x)+.027*Math.sin(v*Math.PI)];},28,3);
+  const skinFront=gridPatch((u,v)=>{const x=(u-.5)*2.21,y=edge(x)-.48*v;return [x,y,front(x)+.027*Math.sin(v*Math.PI)];},32,3);
   b.add(skinFront,shell,undefined,undefined,undefined,'#2c363a');
   const wire=(pts,r,mat,color)=>{const curve=new T.CatmullRomCurve3(pts.map(p=>A(...p)),false,'centripetal');
     b.add(new T.TubeGeometry(curve,Math.max(16,pts.length*5),r,8,false),mat,undefined,undefined,undefined,color);};
@@ -428,6 +428,9 @@ function buildCockpit(){
     for(let k=0;k<4;k++)box(cx+(k-1.5)*.030,cy,-.999,.017,.021,.009,shell,k===2?'#9d8c70':'#737f7c');
   }
   const g=b.finish();g.name='MR-07 glass flight deck';
+  // Inscribed silhouette in camera slopes (right / forward, down / forward).
+  // Half-width, lower edge, top intercept and quadratic drop across the shield.
+  g.userData.panelCover=[.98,.805,.222,.39];
   // A single persistent buffer paints a clipped attitude display, magnetic
   // compass and thrust needle. No canvas textures, per-frame meshes or uploads
   // when in either exterior view. Bank/pitch are presentation only.
