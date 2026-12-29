@@ -17,9 +17,11 @@
 
 [快艇出航](Planet-Flight-Offline.html?seed=893&terrainSite=coast&weatherSeed=893&aircraft=speedboat&sunHour=15.85) · [珊瑚礁潜航](Planet-Flight-Offline.html?seed=893&terrainSite=coast&weatherSeed=893&aircraft=sub&sunHour=13.4) · [夜潜跟拍](Planet-Flight-Offline.html?seed=893&terrainSite=coast&weatherSeed=893&aircraft=sub&sunHour=22.5&cinema=1) · [深水泊位](Planet-Flight-Offline.html?seed=893&terrainSite=coast&weatherSeed=893&aircraft=sub&dive=open)
 
-船艇用 **A / D** 转舵，**Shift / Ctrl** 调节动力。转弯后回看船尾，白沫会沿来路逐渐散开。潜航器优先从浅礁附近的水下 12 米处出发，按 **C** 进入驾驶舱，**W** 上浮，**S** 下潜。**K** 开关电影跟拍，**P** 暂停，**R** 回到本次起点。
+船艇用 **A / D** 转舵，**Shift / Ctrl** 调节动力。转弯后回看船尾，白沫会沿来路逐渐散开。潜航器优先从浅礁附近的水下 12 米处出发，按 **C** 进入驾驶舱，**W** 上浮，**S** 下潜。**K** 开关电影跟拍，**P** 暂停，**R** 重新出发，世界时钟继续走。
 
-[六组同机位对照](review-aera-11/marine.html) · [参考资料、深度误差与绘制开销](docs/OCEAN-11.md)
+试试[迎向雨带](Planet-Flight-Offline.html?seed=893&terrainSite=coast&weatherSeed=35&aircraft=yacht&sunHour=16.4&sea=front)或[风暴涌浪](Planet-Flight-Offline.html?seed=893&terrainSite=coast&weatherSeed=35&aircraft=earthrace&sunHour=13.4&sea=storm)。按 **H** 切换天气，留意海面反光和涌浪回落的时间差。这两条航线在重新出发时按当前风暴位置寻找起点，仍需手动掌舵避岸。
+
+[风浪与潜航对照](review-aera-11/sailing.html) · [光影、波形与性能检查](docs/SAILING-11.md) · [早期航迹与礁区图集](review-aera-11/marine.html) · [电影、游戏、实拍与纪录片参考](docs/OCEAN-11.md)
 
 ## 山脊与林地
 
@@ -114,7 +116,7 @@
 
 - `main.js` 负责组装和输入。`render-pipeline.js` 拥有主渲染器，相机和原生 WebGL 2 提交路径。`render-budget.js` 分配环境画幅、近景和后台地形工作的时间。`flight-layers.js` 在同一次显示提交内绘制环境，再按深度合成载具和近身特效。画质等级不会改变天气种子、船体浮力或其他机型的飞行参数。
 - `natural-light.js`、`radiation-display.js` 和 `solar-state.js` 提供太阳、月亮和大气透射。`cloud-optics.js` 生成液态云厚度、坡向、冰晶云丝与近景三维细节纹理。`atmosphere.js`、`global-cloud-display.js`、`cloud-volumes.js` 和 `cloud-shadow.js` 负责云层、近处体积云与云影。
-- `terra-display.js` 将地表和海面合在同一次地表绘制中。`hydrosphere-display.js` 维护水面波谱，`marine-environment.js` 负责艇尾泡沫及水下表现。地表起伏、云场、波纹均程序生成。
+- `terra-display.js` 合并地表与远海绘制。船艇在开阔水面航行时，`vessel-surface.js` 用一次额外绘制细化近处海浪。`ocean-waves.js` 为船体和海面提供同一组波，`marine-light.js` 计算太阳穿云后的光强。`marine-environment.js` 负责航迹与水下环境。
 - `departure.js` 只负责选择起点和估算当地最高点。`terrain.js` 统一提供地形高度，机体、地表、遮光和地图共用一套地形。
 - `vegetation-atlas.js` 生成共用的植被图集。`forest-display.js` 按地块缓存植被，优先提交树冠，再利用剩余实例容量绘制灌木和草丛。远景林群单独合批。`terrain-horizon.js` 将局部山影和谷地遮蔽分帧写入双缓冲纹理。太阳方向改变时可复用高程，飞机移动时只补算网格中新进入的区域，切换网格尺度时重采样。
 - [飞行模型和启动性能测量](docs/FLIGHT-PERFORMANCE-11.md)记录云端软件渲染对照、验证方法和适用范围。

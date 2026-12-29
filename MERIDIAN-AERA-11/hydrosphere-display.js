@@ -3,7 +3,7 @@
 // visible wave-frame shader binding, not authoritative ocean/vehicle physics.
 import * as T from './vendor/three.module.min.js';
 import {R} from './terrain.js';
-import {createSeaEnvironment,sampleSeaEnvironment,configureSea,createOceanWaveFrame,writeOceanWaveFrame} from './ocean-waves.js';
+import {createSeaEnvironment,sampleSeaEnvironment,mixSeaHistory,configureSea,createOceanWaveFrame,writeOceanWaveFrame} from './ocean-waves.js';
 import {RegionalSeaDisplay} from './regional-ocean.js';
 import {seaIceCoverage} from './cryosphere.js';
 import {CRYOSPHERE_GLSL} from './cryosphere-display.js';
@@ -77,9 +77,18 @@ export const marineWaveGLSL=`
  }
  float marineHeight(vec2 xz){if(uWGerstner<.5)return dot(uWAmp,sin(marinePhase(xz)));
   vec3 sa,sb,ca,cb,J;meridianGerstnerInverse(xz,sa,sb,ca,cb,J);return dot(uWAmp,sa)+dot(uWAmpB,sb);}
- vec2 marineSlope(vec2 xz){if(uWGerstner<.5){vec3 a=uWAmp*cos(marinePhase(xz));return vec2(dot(a,uWKX),dot(a,uWKZ));}
+ // One chart inversion supplies both elevation and the Eulerian gradient.
+ vec3 marineProfile(vec2 xz,out float compression){compression=0.;if(uWGerstner<.5){vec3 phase=marinePhase(xz),a=uWAmp*cos(phase);
+   return vec3(dot(uWAmp,sin(phase)),dot(a,uWKX),dot(a,uWKZ));}
   vec3 sa,sb,ca,cb,J;meridianGerstnerInverse(xz,sa,sb,ca,cb,J);vec3 a=uWAmp*ca,b=uWAmpB*cb;
-  vec2 g=vec2(dot(a,uWKX)+dot(b,uWKXB),dot(a,uWKZ)+dot(b,uWKZB));return vec2(J.z*g.x-J.y*g.y,J.x*g.y-J.y*g.x)/max(.05,J.x*J.z-J.y*J.y);}
+  vec2 g=vec2(dot(a,uWKX)+dot(b,uWKXB),dot(a,uWKZ)+dot(b,uWKZB));
+  float jacobian=J.x*J.z-J.y*J.y;
+  compression=max(0.,1.-jacobian);
+  return vec3(dot(uWAmp,sa)+dot(uWAmpB,sb),vec2(J.z*g.x-J.y*g.y,J.x*g.y-J.y*g.x)/max(.05,jacobian));}
+ vec3 marineProfile(vec2 xz){float compression;return marineProfile(xz,compression);}
+ // Linear tangent of the three longer trains beyond the displaced grid.
+ vec2 marineFarSlope(vec2 xz){vec3 a=uWAmp*cos(marinePhase(xz));return vec2(dot(a,uWKX),dot(a,uWKZ));}
+ vec2 marineSlope(vec2 xz){return marineProfile(xz).yz;}
 
 `;
 export function makeOceanWaveUniforms(){const u={uWGerstner:{value:0}};for(const k of ['uWPhase','uWKX','uWKZ','uWAmp','uWAxisX','uWAxisZ','uWPhaseB','uWKXB','uWKZB','uWAmpB','uWChop','uWChopB'])u[k]={value:new T.Vector3()};return u;}
@@ -90,10 +99,26 @@ export function transportOceanWaves(wu,f,gain=1){const active=f.count===6;wu.uWG
 // Local approximation to the broken reflection of a waterline and the
 // shade it casts on short waves. Only the vessel variant pays for it.
 // XYZ are expressed in the current floating origin, dimensions in metres.
-const hullOpticsGLSL=`
+export const waterSkyGLSL=`
+ vec3 waterSky(float elevation,float raySun,float mu,float day){
+   float h=clamp(elevation,0.,1.),band=exp(-4.1*h),toward=pow(max(0.,raySun),3.);
+   float low=(1.-smoothstep(.018,.34,mu))*smoothstep(-.16,-.035,mu);
+   vec3 top=mix(vec3(.035,.072,.154),vec3(.056,.152,.293),smoothstep(-.02,.42,mu));
+   vec3 edge=mix(vec3(.32,.445,.551),mix(vec3(.255,.267,.352),vec3(.85,.354,.154),toward),low);
+   vec3 radiance=mix(vec3(.0018,.0045,.011),mix(top,edge,band),day);
+   radiance*=mix(.52,1.,smoothstep(-.17,.09,elevation));
+   return mix(radiance,mix(vec3(.007,.012,.023),vec3(.32,.38,.435),day),uWeatherHaze*.64);
+ }
+`;
+const vesselBindings=`
 #define MERIDIAN_WATERLINE
+uniform vec4 uWaterGrid,uWaterShelf,uSeaLight;
+`;
+export const hullOpticsGLSL=vesselBindings+`
 uniform vec4 uHullPosition,uHullHeading,uHullShape;
 uniform vec3 uHullPaint;
+uniform vec4 uSeaSky,uSeaBreeze;
+uniform sampler2D uSeaDome;
 vec2 hullIntercept(vec3 q,vec3 mirror,vec3 sun,vec3 size){
  vec3 r=normalize(mirror/size),s=normalize(sun/size);
  vec3 v=q/size;
@@ -150,7 +175,11 @@ export function useMarineSurfaceShader(mat,on,uniforms){
   const vert=mat.vertexShader,frag=mat.fragmentShader;
   const mVert=marineWaveGLSL+CRYOSPHERE_GLSL+vert.replace('gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.);',`
    vec3 loc=position;float nearSq=dot(vEye,vEye);
-   if(aShelf<0.&&nearSq<490000.){
+   bool displace=aShelf<0.&&nearSq<490000.;
+   #ifdef MERIDIAN_WATERLINE
+    displace=displace&&uWaterGrid.w<=0.;
+   #endif
+   if(displace){
     float shore=(1.-smoothstep(-.00012,0.,aShelf))*(uWGerstner>.5?1.:1.-meridianSeaIce(aRadial.y));
     float dh=marineHeight(marineXY(wp.xyz))*shore*(1.-smoothstep(140.,700.,sqrt(nearSq)));
     loc+=aRadial*dh;vEye-=aRadial*dh;
@@ -162,12 +191,17 @@ export function useMarineSurfaceShader(mat,on,uniforms){
    float waterWeight=0.;
    if(vShelf<0.&&dist<700.){
     waterWeight=(1.-smoothstep(-.00012,0.,vShelf))*(uWGerstner>.5?1.:1.-ice)*(1.-smoothstep(140.,700.,dist));
-    vec2 slope=marineSlope(marineXY(cameraPosition-vEye));
+    vec2 slope;
+    #ifdef MERIDIAN_WATERLINE
+     if(uWaterGrid.w>0.)slope=marineFarSlope(marineXY(cameraPosition-vEye));else
+    #endif
+    slope=marineSlope(marineXY(cameraPosition-vEye));
     seaNormal=normalize(N-waterWeight*(slope.x*uWAxisX+slope.y*uWAxisZ));
     n=normalize(mix(seaNormal,vNorm,land));
    }
    float steep=`);
-  v={vert,frag,mVert,mFrag,vesselFrag:hullOpticsGLSL+mFrag,on:false};waterVariants.set(mat,v);
+  const vesselVert=vesselBindings+mVert;
+  v={vert,frag,mVert,mFrag,vesselVert,vesselFrag:hullOpticsGLSL+mFrag,on:false};waterVariants.set(mat,v);
  }
  if(v.on===!!on&&(!on||v.bound===uniforms))return;
  if(v.bound)for(const [key,record] of Object.entries(v.bound)){
@@ -177,7 +211,7 @@ export function useMarineSurfaceShader(mat,on,uniforms){
  if(on)Object.assign(mat.uniforms,uniforms);
  const fragment=on?(uniforms.uHullPosition?v.vesselFrag:v.mFrag):v.frag;
  if(mat.fragmentShader!==fragment){
-  mat.vertexShader=on?v.mVert:v.vert;mat.fragmentShader=fragment;mat.needsUpdate=true;
+  mat.vertexShader=on?(uniforms.uHullPosition?v.vesselVert:v.mVert):v.vert;mat.fragmentShader=fragment;mat.needsUpdate=true;
  }
 }
 // A terminal receiver will not draw again. Retire only the exact native
@@ -187,7 +221,7 @@ function retireMarineSurfaceShader(mat){
  const v=waterVariants.get(mat);if(!v)return;
  waterVariants.delete(mat);
  if(!v.on)return;
- if(mat.vertexShader===v.mVert)mat.vertexShader=v.vert;
+ if(mat.vertexShader===v.mVert||mat.vertexShader===v.vesselVert)mat.vertexShader=v.vert;
  if(mat.fragmentShader===v.mFrag||mat.fragmentShader===v.vesselFrag)mat.fragmentShader=v.frag;
  for(const [key,record] of Object.entries(v.bound??{}))if(mat.uniforms[key]===record)delete mat.uniforms[key];
 }
@@ -199,8 +233,8 @@ export class HydrosphereDisplay {
     surface:Object.freeze({uOceanTime:{value:0},uSeaChart01:{value:new T.Vector4()},uSeaChart2:{value:new T.Vector2()},uSeaRipple:{value:new T.Vector2()},uSeaRun:{value:new T.Vector3()},uSeaReach:{value:new T.Vector3()},uSeaOffset:{value:new T.Vector2()},uSeaAtlas:{value:makeOceanAtlas()},uSeaState:{value:.35},uSeaWind:{value:new T.Vector3()},uSeaQuality:{value:1}}),
     regional:this.#regional.uniforms
   });
-  this._driftOrigin=new T.Vector3();this._driftOffset=new T.Vector3();this._driftDelta=new T.Vector3();
-  this._seaReady=false;this._opticSea=createSeaEnvironment();this._seaTransit=createSeaEnvironment();this._seaFromDir=new T.Vector3();this._seaSwitch=NaN;this._seaWeatherFlag=null;this._airSpectrum=this._opticSea;this._seaVessel=null;this._airWaveUniforms=makeOceanWaveUniforms();this._airWaveFrame=createOceanWaveFrame();this._airWaveRad=new T.Vector3();this._airSurfaceActive=false;this._seaVesselPos=null;this.oceanState=this._opticSea;this._unit=new T.Vector3();this._seaAt=new T.Vector3();this._seaMean=new T.Vector3();this._seaLastPoint=new T.Vector3(Infinity,0,0);this._seaProbeTime=-Infinity;this._seaLastTime=NaN;this._seaTarget=.35;this._seaEnabled=null;
+  this._driftOrigin=new T.Vector3();this._driftEye=new T.Vector3(Infinity,0,0);this._driftOffset=new T.Vector3();this._driftDelta=new T.Vector3();
+  this._seaReady=false;this._opticSea=createSeaEnvironment();this._seaTransit=createSeaEnvironment();this._seaFrom=createSeaEnvironment();this._seaSwitch=NaN;this._seaWeatherFlag=null;this._airSpectrum=this._opticSea;this._seaVessel=null;this._airWaveUniforms=makeOceanWaveUniforms();this._airWaveFrame=createOceanWaveFrame();this._airWaveRad=new T.Vector3();this._airSurfaceActive=false;this._seaVesselPos=null;this.oceanState=this._opticSea;this._unit=new T.Vector3();this._seaAt=new T.Vector3();this._seaMean=new T.Vector3();this._seaLastPoint=new T.Vector3(Infinity,0,0);this._seaProbeTime=-Infinity;this._seaLastTime=NaN;this._seaTarget=.35;this._seaEnabled=null;
   this.#retire=()=>this.dispose();
   this.#wakeBindings=Object.freeze({
    waveUniforms:this._airWaveUniforms,
@@ -254,20 +288,25 @@ export class HydrosphereDisplay {
  _setOceanConditions(weather,enabled,eye,t=0,quality='standard'){
   this._seaReady=true;const u=this.material.uniforms;t=Number.isFinite(t)?t:0;u.uOceanTime.value=t;u.uSeaQuality.value=quality==='low'?0:1;
   const valid=!!(enabled&&weather&&eye&&eye.lengthSq()<(R+110000)*(R+110000));
-  const reset=valid!==this._seaEnabled||!Number.isFinite(this._seaLastTime)||t<this._seaLastTime;
-  const dt=reset?0:Math.max(0,t-this._seaLastTime);this._seaLastTime=t;this._seaEnabled=valid;
+  const rewind=!Number.isFinite(this._seaLastTime)||t<this._seaLastTime;
+  const reset=valid!==this._seaEnabled||rewind;
+  const dt=rewind?0:t-this._seaLastTime;this._seaLastTime=t;this._seaEnabled=valid;
 
   const changed=this._seaWeatherFlag!==null&&!!enabled!==this._seaWeatherFlag;
-  if(changed){this._seaFromStrength=this._airSpectrum.strength;this._seaFromDir.copy(this._airSpectrum.seaWind);this._seaSwitch=t;}
+  if(changed){mixSeaHistory(this._seaFrom,this._airSpectrum,this._airSpectrum,0);this._seaSwitch=t;}
   this._seaWeatherFlag=!!enabled;
-  let jump=false;const vessel=this._seaVessel&&this._seaVesselPos&&eye&&this._seaVesselPos.distanceToSquared(eye)<4000000?this._seaVessel:null;
-  if(valid){this._seaAt.copy(eye).setLength(R+10);const dx=this._seaLastPoint.distanceToSquared(this._seaAt);jump=dx>400000000;
+  // A boat supplies its own spectrum, so the cached flight probe may
+  // remain at infinity. Detect teleports from successive rendered eyes.
+  const jump=!!eye&&this._driftEye.distanceToSquared(eye)>400000000;
+  if(eye)this._driftEye.copy(eye);
+  const vessel=this._seaVessel&&this._seaVesselPos&&eye&&this._seaVesselPos.distanceToSquared(eye)<4000000?this._seaVessel:null;
+  if(valid){this._seaAt.copy(eye).setLength(R+10);const dx=this._seaLastPoint.distanceToSquared(this._seaAt);
    if(!vessel&&(reset||dx>160000||t-this._seaProbeTime>.8)){sampleSeaEnvironment(weather,true,this._seaAt,t,this._opticSea);this._seaLastPoint.copy(this._seaAt);this._seaProbeTime=t;}
   }else if(!vessel&&reset){sampleSeaEnvironment(weather,false,eye||this._seaAt.set(1,0,0),t,this._opticSea);}
   this._airSpectrum=this._opticSea;const age=t-this._seaSwitch;
   if(jump&&!changed)this._seaSwitch=NaN;
-  if((!jump||changed)&&age>=0&&age<9){const src=this._opticSea,dst=this._seaTransit,z=sm(0,9,age);dst.strength=mix(this._seaFromStrength,src.strength,z);dst.seaWind.lerpVectors(this._seaFromDir,src.seaWind,z);
-   dst.windSpeed=src.windSpeed;dst.gust=src.gust;dst.storm=src.storm;dst.fetchKm=src.fetchKm;dst.durationProxy=src.durationProxy;configureSea(dst,eye||this._seaAt,src.seed);this._airSpectrum=dst;}
+  if((!jump||changed)&&age>=0&&age<9){const src=this._opticSea,dst=this._seaTransit,z=sm(0,9,age);mixSeaHistory(dst,this._seaFrom,src,z);
+   configureSea(dst,eye||this._seaAt,src.seed);this._airSpectrum=dst;}
   this.oceanState=vessel||this._airSpectrum;this._seaTarget=this.oceanState.strength;this._seaMean.copy(this.oceanState.seaWind);
   const a=vessel||!this._seaWeatherFlag||Number.isFinite(this._seaSwitch)&&age<=9||reset||jump?1:1-Math.exp(-Math.min(dt,60)/6.8);
   u.uSeaState.value=mix(u.uSeaState.value,this._seaTarget,a);u.uSeaWind.value.lerp(this._seaMean,a);
@@ -275,17 +314,20 @@ export class HydrosphereDisplay {
   // Keep its basis fixed in a region. Only accumulated phase is transported
   // as the wind veers. It never moves the six physical buoyancy waves.
   const run=u.uSeaRun.value,reach=u.uSeaReach.value;
-  if(eye&&(reset||jump||!run.lengthSq()||eye.distanceToSquared(this._driftOrigin)>90000**2)){
-    this._driftOrigin.copy(eye);this._driftOffset.set(0,0,0);
-    const normal=this._driftDelta.copy(eye).normalize();
+  if(eye&&(rewind||jump||(!vessel&&reset)||!run.lengthSq()||eye.distanceToSquared(this._driftOrigin)>90000**2)){
+    this._driftOrigin.copy(vessel?this._seaVesselPos:eye);this._driftOffset.set(0,0,0);
+    const normal=this._driftDelta.copy(this._driftOrigin).normalize();
     run.copy(this._seaMean).addScaledVector(normal,-normal.dot(this._seaMean));
     if(run.lengthSq()<.01){
       run.set(normal.z,0,-normal.x);
       if(run.lengthSq()<1e-5)run.set(1,0,0);
     }
     run.normalize();reach.crossVectors(normal,run).normalize();
-  }else if(valid&&dt>0){
-    this._driftOffset.addScaledVector(this._seaMean,Math.min(dt,60)*this.oceanState.windSpeed*.63);
+  }else if((valid||vessel)&&dt>0){
+    // The wind skin responds before the long swell. Integrate the
+    // instantaneous vector so a veer never rotates a kilometre of texture.
+    if(vessel)this._driftOffset.addScaledVector(vessel.instantaneousWind,Math.min(dt,60)*.76);
+    else this._driftOffset.addScaledVector(this._seaMean,Math.min(dt,60)*this.oceanState.windSpeed*.63);
   }
   const sceneAtSea=eye&&eye.lengthSq()<(R+110000)*(R+110000);
   const wxBlend=Number.isFinite(this._seaSwitch)&&age>=0&&age<9?(enabled?sm(0,9,age):1-sm(0,9,age)):(enabled?1:0);
@@ -311,6 +353,13 @@ export class HydrosphereDisplay {
   const ou=this.material.uniforms,ot=ou.uOceanTime.value;
   const delta=this._driftDelta.copy(origin).sub(this._driftOrigin).sub(this._driftOffset);
   ou.uSeaOffset.value.set(delta.dot(ou.uSeaRun.value),delta.dot(ou.uSeaReach.value));
+  if(ou.uSeaWash){
+   // The thin aerated film travels much more slowly than a gust.
+   // Accumulate 3.04% of the wind speed, not 76% as for the stress map.
+   // Reuse the integrated drift so a change in wind doesn't snap the foam.
+   delta.addScaledVector(this._driftOffset,.96);
+   ou.uSeaWash.value.set(delta.dot(ou.uSeaRun.value),delta.dot(ou.uSeaReach.value));
+  }
   fillOceanChart(ou.uSeaChart01.value,0,OCEAN_CHARTS[0],origin,ot);fillOceanChart(ou.uSeaChart01.value,2,OCEAN_CHARTS[1],origin,ot);
   fillOceanChart(ou.uSeaChart2.value,0,OCEAN_CHARTS[2],origin,ot);
   fillOceanChart(ou.uSeaRipple.value,0,OCEAN_CHARTS[3],origin,ot);

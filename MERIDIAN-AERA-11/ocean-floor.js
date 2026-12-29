@@ -2,6 +2,7 @@
 // shoreline as the visible planet. This is not a real bathymetry dataset.
 import {Vector3} from './vendor/three.module.min.js';
 import {R,landMask,COAST_SPAWN} from './terrain.js';
+import {createSeaEnvironment,sampleSeaHistory} from './ocean-waves.js';
 
 const smooth=(a,b,x)=>{const t=Math.max(0,Math.min(1,(x-a)/(b-a)));return t*t*(3-2*t);};
 export function oceanDepth(unit){return shelfDepth(unit,null,true);}
@@ -75,11 +76,33 @@ function shelfDepth(unit,out,detail){
    const sand=(1-bench)*(1-.73*spur);
    const change=spur*(1.2-.97*bench)-cut*(2.78+.68*bend)+1.53*head
                 -sand*(.47*fissure+.25*grain);
-   depth-=zone*change;
+   // Scalloped notches below the lip, loose talus just below the
+   // notch. Follow the geological contours so relief stays continuous
+   // and sand in adjoining grooves does not grow a checkerboard of humps.
+   const lobes=.5+.5*Math.sin(.31*b-.116*a+1.72*bend+.58*grain);
+   const lip=smooth(-.32,.34,ridge)*(1-smooth(.35,.74,ridge));
+   const undercut=lip*(.17+.76*lobes)*(.4+.60*spur);
+   const apron=smooth(-.71,-.32,ridge)*(1-smooth(-.32,.17,ridge))*(1-.89*channel);
+   const detritus=apron*(.19+.18*grain+.32*lobes);
+   depth-=zone*(change+detritus-undercut+.46*head*spur+.21*spur*fissure);
    if(out){
     const hard=rock*(1-.96*cut);
-    rock+=zone*(smooth(.08,.86,hard+(1-hard)*(.53*spur+head))-rock);
+    rock+=zone*(smooth(.08,.86,hard+(1-hard)*(.53*spur+head+.28*undercut+.34*detritus))-rock);
    }
+ }
+ // Incised outer shelf. Broader than the shallow spurs, with smooth
+ // sediment-filled axes and stepped rock shoulders on the channel walls.
+ // Support fades before the shelf break can change a shallow-water spawn.
+ if(detail&&depth>62){
+   const weight=smooth(62,87,depth);
+   const cross=Math.sin(.033*a-.012*b+.89*Math.sin(.043*b+.26*warp)+.18*warp);
+   const lateral=Math.abs(cross+.061*grain);
+   const channel=1-smooth(.03,.42,lateral);
+   const ledge=smooth(.25,.54,lateral)*(1-smooth(.68,.97,lateral));
+   const ramp=.54+.46*Math.sin(.038*b+.021*a+warp);
+   depth+=weight*(channel*(4.9+2.75*ramp)-ledge*(2.05+1.52*ramp)
+                  -.46*ledge*grain+.78*channel*bank*relief);
+   if(out)rock+=(smooth(.06,.92,rock+.55*ledge)*(1-.88*channel)-rock)*weight;
  }
  if(out){
    out.rock=rock;
@@ -156,6 +179,32 @@ export function findReefDive(berth=findOceanSpawn()){
   return {unit,heading};
  }
  return {unit:berth.clone(),heading:COAST_SPAWN.heading};
+}
+
+// An optional departure on the moving coastal front. Search only on
+// entry, never steer the craft or force a storm to follow the camera.
+// The front option sails towards rain from a navigable break in the squall.
+export function findSeaFront(weather,time=0,core=false){
+ const centre=weather.frontDirection(1,time),east=new Vector3(centre.z,0,-centre.x).normalize();
+ const north=new Vector3().crossVectors(centre,east),p=new Vector3(),env=createSeaEnvironment();
+ let unit=null,score=Infinity;
+ if(!core){
+  for(const radius of [6100,8100,4700,9800]){
+   for(let i=0;i<16;i++){
+    const a=i*Math.PI/8;
+    p.copy(centre).addScaledVector(east,Math.sin(a)*radius/R).addScaledVector(north,Math.cos(a)*radius/R).normalize();
+    if(!isSafe(p))continue;
+    sampleSeaHistory(weather,true,p,time,env);
+    // Prefer the edge of a rain band, with enough wind to build a sea.
+    const cost=Math.abs(env.rainRate-10)/28+Math.abs(env.strength-.68)+.11*Math.max(0,11-env.windSpeed);
+    if(cost<score){score=cost;unit=p.clone();}
+   }
+  }
+ }
+ unit??=findOceanSpawn(centre);
+ if(centre.distanceToSquared(unit)<1e-14)return {unit,heading:COAST_SPAWN.heading};
+ east.set(unit.z,0,-unit.x).normalize();north.crossVectors(unit,east);
+ return {unit,heading:(360+Math.atan2(centre.dot(east),centre.dot(north))/d2r)%360};
 }
 
 export function findOceanSpawn(preferred=home){

@@ -2,7 +2,8 @@
 // A few convex proxies sample a genuine small 3D density field, never a full-screen
 // march. Mid/upper sheets remain the independent planet-scale representation.
 import * as T from './vendor/three.module.min.js';
-import {createCloudBillows} from './cloud-optics.js';
+import {stormPenumbra} from './cloud-column.js';
+import {CLOUD_INVERSION_GLSL,createCloudBillows} from './cloud-optics.js';
 import {PLANET_LIGHT_GLSL,lunarDirectionAtTime} from './natural-light.js';
 import {CLOUD_TYPES,CLOUD_SPECIES,CLOUD_FEATURES,cloudGenusForConvective} from './cloud-taxonomy.js';
 import {NX,NY,NZ,COLS,ROWS,TW,TH,HUMILIS,atlasIndex,bakeCloudAtlas} from './cloud-atlas.js';
@@ -66,12 +67,13 @@ const FRAG=`
 #include <logdepthbuf_pars_fragment>
 varying vec3 vBox;varying float vExitZ;
 ${PLANET_LIGHT_GLSL}
+${CLOUD_INVERSION_GLSL}
 uniform float uProxyMSL,uAerialEyeMSL;uniform vec4 uMorph,uMoonLocal;uniform vec2 uAc;
 uniform vec3 uGroundReturn;
 uniform mat3 uGroundLocal;
 uniform vec3 uEye,uDims,uSunLocal;uniform vec2 uShear;uniform vec2 uLean;uniform sampler2D uVolume;
 uniform sampler2D uFineField;uniform float uErode;
-uniform float uKind,uTemplate,uShallow,uOpacity,uSteps,uMistGain;
+uniform float uKind,uTemplate,uShallow,uOpacity,uSteps,uMistGain,uStormCover;
 uniform vec4 uMistHead,uMistMid,uMistEnd,uEvolution;
 // Artistic, transient clear-air pocket. Coordinates are already eye-relative
 // in metres in this cloud's basis, so no subtraction of planetary GPU floats.
@@ -352,7 +354,7 @@ void main(){
    float diffuse=smoothstep(-.51,.94,dot(normal,uSunLocal));
    diffuse=mix(diffuse,.32+.41*openness,.72*splitDepth);
    vec3 incident=meridianSolarTransmission(alt,sun);
-   float direct=meridianSolarVisibility(sun,alt);
+   float direct=meridianSolarVisibility(sun,alt)*(1.-uStormCover);
    float beam=0.;
    if(direct>.001){
      vec3 L=sunStep*lightStride;
@@ -468,6 +470,7 @@ void main(){
     vec2 lateral=normal.xz;float litSide=dot(lateral,uSunLocal.xz);
     // Geocentric altitude is proxy base + sample height (not camera AGL).
     float disc=sun>.005?1.:(sun<-.09?0.:meridianSolarVisibility(sun,meridianProxyHeight(traceEye+dir*ts)));
+    disc*=1.-uStormCover;
     // Directional optical depth through this exact evolving field toward the
     // real world sun. Nearby samples catch cauliflower self-shadowing, longer
     // taps distinguish a translucent ice edge from a roof over an opaque tower.
@@ -585,6 +588,14 @@ void main(){
  // Recover unassociated radiance before fading the distant coverage.
  // Dividing by attenuated alpha made receding banks brighten unnaturally.
  vec3 frontColor=meridianAerialPath(sum/alpha,len*scatterT,uAerialEyeMSL,meridianProxyHeight(uEye+scatterT*dir),sun,dot(toExit,uSunLocal));
+ // The first extinction sample can be just in front of a fogged cliff.
+ // Fade the visible volume through that same air column, not at its box.
+ float veil=meridianInversion(len*scatterT,toExit.y);
+ if(veil>.001){
+  vec3 air=meridianWeatherAir(sun,uAerialEyeMSL,dot(toExit,uSunLocal),smoothstep(-.10,.17,sun));
+  frontColor=mix(frontColor,air,veil);
+  alpha*=1.-.68*veil;
+ }
  alpha*=mix(1.,.81,smoothstep(14500.,48000.,len*scatterT));
  gl_FragColor=vec4(frontColor,alpha);
  #include <tonemapping_fragment>
@@ -878,7 +889,7 @@ export class CloudVolumes{
   this._column2=support;
   this.g=new T.BoxGeometry(1,1,1);this.g.deleteAttribute('normal');this.g.deleteAttribute('uv');
   const ind=this.g.index.array;for(let i=0;i<ind.length;i+=3){const t=ind[i+1];ind[i+1]=ind[i+2];ind[i+2]=t;} // Exit faces, single pass, also inside.
-  this.g.clearGroups();this._v=V();this._point=V();this._m=new T.Matrix4();this._local=V();this._rad=V();this._chunk='';this._fairChunk='';this._fair=[];this._global=[];this._near=[];this._live=[];
+  this.g.clearGroups();this._v=V();this._point=V();this._occluders=Array.from({length:6},()=>new T.Vector4());this._m=new T.Matrix4();this._local=V();this._rad=V();this._chunk='';this._fairChunk='';this._fair=[];this._global=[];this._near=[];this._live=[];
   this._home=V().set(Math.cos(30.87*Math.PI/180)*Math.cos(17.30*Math.PI/180),Math.sin(30.87*Math.PI/180),-Math.cos(30.87*Math.PI/180)*Math.sin(17.30*Math.PI/180));
   this._homeEast=V().set(this._home.z,0,-this._home.x).normalize();const north=V().crossVectors(this._home,this._homeEast);
   this._forward=north.clone().multiplyScalar(-Math.SQRT1_2).addScaledVector(this._homeEast,Math.SQRT1_2);
@@ -892,7 +903,7 @@ export class CloudVolumes{
   this.ownsBillows=!options?.billows;
   this.billows=this.trilinear?(options?.billows??createCloudBillows()):null;
   for(let i=0;i<QUAL.high[0];i++){
-   const m=new T.ShaderMaterial({uniforms:{uGroundLocal:{value:new T.Matrix3().multiplyScalar(0)},uGroundReturn:{value:V().set(.09,.091,.104)},uEye:{value:V()},uDims:{value:V()},uSunLocal:{value:V()},uProxyMSL:{value:0},uAerialEyeMSL:{value:0},uMorph:{value:new T.Vector4(1,1,0,0)},uAc:{value:new T.Vector2(0,0)},uMoonLocal:{value:new T.Vector4(0,-1,0,0)},uVolume:{value:this.atlas},uFineField:{value:options?.cloudTile??this.atlas},uShear:{value:new T.Vector2()}, uErode:{value:options?.cloudTile?1:0},uKind:{value:0},uTemplate:{value:0},uShallow:{value:0},uLean:{value:new T.Vector2()},uOpacity:{value:0},uSteps:{value:8},uEvolution:{value:new T.Vector4()},uMistGain:{value:0},uMistHead:{value:new T.Vector4()},uMistMid:{value:new T.Vector4()},uMistEnd:{value:new T.Vector4()}},
+   const m=new T.ShaderMaterial({uniforms:{uDeckFog:options?.deckFog??{value:new T.Vector4(0,1e8,0,0)},uStormCover:{value:0},uGroundLocal:{value:new T.Matrix3().multiplyScalar(0)},uGroundReturn:{value:V().set(.09,.091,.104)},uEye:{value:V()},uDims:{value:V()},uSunLocal:{value:V()},uProxyMSL:{value:0},uAerialEyeMSL:{value:0},uMorph:{value:new T.Vector4(1,1,0,0)},uAc:{value:new T.Vector2(0,0)},uMoonLocal:{value:new T.Vector4(0,-1,0,0)},uVolume:{value:this.atlas},uFineField:{value:options?.cloudTile??this.atlas},uShear:{value:new T.Vector2()}, uErode:{value:options?.cloudTile?1:0},uKind:{value:0},uTemplate:{value:0},uShallow:{value:0},uLean:{value:new T.Vector2()},uOpacity:{value:0},uSteps:{value:8},uEvolution:{value:new T.Vector4()},uMistGain:{value:0},uMistHead:{value:new T.Vector4()},uMistMid:{value:new T.Vector4()},uMistEnd:{value:new T.Vector4()}},
     vertexShader:VERT,fragmentShader:FRAG,transparent:true,side:T.FrontSide,depthTest:true,depthWrite:false});
    if(this.trilinear){
     // Keep the define order stable across tier changes and slot re-use.
@@ -1217,6 +1228,20 @@ export class CloudVolumes{
    // scales relative to its body, continuously in simulation seconds.
    u.uShear.value.set((time*.00061+.18*o.leanX)%1,(time*.00094+.13*o.leanZ)%1);
    u.uSunLocal.value.set(this.sun.dot(o.x),this.sun.dot(o.up),this.sun.dot(o.z));u.uProxyMSL.value=o.proxyBase;u.uAerialEyeMSL.value=h;
+  }
+  // Small cumulus banks can sit below another volume's storm shelf.
+  // Screen only their direct illumination. Do not change density, the
+  // immersion field, or the seeded visibility/lifecycle of either cloud.
+  const [c0,a0,d0,c1,a1,d1]=this._occluders;
+  const storms=this.writeStormShadowFootprints(c0,a0,d0,c1,a1,d1);
+  for(let i=0;i<this._live.length;i++){
+   const o=this._live[i],u=children[i].material.uniforms.uStormCover;
+   u.value=0;
+   if(!storms||o.kind||o.up.dot(this.sun)<-.09)continue;
+   const height=.5*(o.base+o.top);
+   const f=stormPenumbra(this._point,o.up,this.sun,c0,a0,d0,height);
+   const g=stormPenumbra(this._point,o.up,this.sun,c1,a1,d1,height);
+   u.value=1-Math.exp(-2.42*(f+g-f*g));
   }
   this.group.visible=!!this._live.length;st.visibleCells=this._live.length;for(const o of this._live)st.cloudObjects+=o.tmpl===2?HUMILIS.length:1;st.immersion=this.sampleDensity(eye);
   this.passage.update(passageWorld,eye,origin,time);return st.immersion;

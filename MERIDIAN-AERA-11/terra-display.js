@@ -6,7 +6,8 @@ import {ViewFrustum} from './view-frustum.js';
 import {RiverDisplay} from './river-display.js';
 import {ForestDisplay} from './forest-display.js';
 import {TerrainHorizon,TERRAIN_HORIZON_GLSL} from './terrain-horizon.js';
-import {oceanConstants} from './hydrosphere-display.js';
+import {oceanConstants,waterSkyGLSL} from './hydrosphere-display.js';
+import {VesselSurface} from './vessel-surface.js';
 import {REGIONAL_OCEAN_GLSL,WATER_COLUMN_GLSL} from './regional-ocean.js';
 import {CRYOSPHERE_GLSL,createCryoMaterialGLSL} from './cryosphere-display.js';
 import {LOW_MIST_GLSL,PLANET_LIGHT_GLSL} from './natural-light.js';
@@ -171,15 +172,7 @@ function makeMat(sun,hydroBindings) {
  // Cheap angular sky reflection shared between both ocean LOD paths. Like the
  // sky it has a cool zenith and a grazing optical path: the warm lobe sits
  // only on the solar side, not all around the horizon. No extra pass/texture.
- vec3 waterSky(float elevation,float raySun,float mu,float day){
-   float h=clamp(elevation,0.,1.),band=exp(-4.1*h),toward=pow(max(0.,raySun),3.);
-   float low=(1.-smoothstep(.018,.34,mu))*smoothstep(-.16,-.035,mu);
-   vec3 top=mix(vec3(.035,.072,.154),vec3(.056,.152,.293),smoothstep(-.02,.42,mu));
-   vec3 edge=mix(vec3(.32,.445,.551),mix(vec3(.255,.267,.352),vec3(.85,.354,.154),toward),low);
-   vec3 radiance=mix(vec3(.0018,.0045,.011),mix(top,edge,band),day);
-   radiance*=mix(.52,1.,smoothstep(-.17,.09,elevation));
-   return mix(radiance,mix(vec3(.007,.012,.023),vec3(.32,.38,.435),day),uWeatherHaze*.64);
- }
+ ${waterSkyGLSL}
  // At orbital distance a statistical facet lobe replaces unresolved normals.
  vec3 farOcean(vec3 base,vec3 N,vec3 V,float day,float ds,float flow,vec3 beam){
    float v=clamp(dot(N,V),0.,1.),f=1.-v;
@@ -203,6 +196,14 @@ function makeMat(sun,hydroBindings) {
       gl_FragColor=vec4(0.,0.,0.,1.);return;
     }
   }
+  #ifdef MERIDIAN_WATERLINE
+   // The local surface eases onto the ocean datum before this cut.
+   // Only skip ocean fragments inside the guaranteed wet disk.
+   if(uWaterGrid.w>0.&&vShelf<0.){
+    vec2 gap=marineXY(cameraPosition-vEye-uWaterGrid.xyz);
+    if(dot(gap,gap)<.79*uWaterGrid.w*uWaterGrid.w)discard;
+   }
+  #endif
   vec3 N=normalize(vRad);
   float dist=length(vEye);vec3 V=vEye/max(.1,dist);
   // Pixel reconstruction of the *actual* signed zero contour, not an
@@ -439,6 +440,13 @@ function makeMat(sun,hydroBindings) {
   vec3 sunBeam=exactLight?meridianSurfaceSolarBeam(max(0.,vSurfaceMSL),ds):vDirect;
   float sunThroughCloud=meridianDirectTransmission(ds,uWeatherHaze,dist)*vTerrainLight.x;
   sunThroughCloud*=aircraftTransmission(vEye,uSun);
+  #ifdef MERIDIAN_WATERLINE
+   // Continue the vessel's shaded water into the coarser ring. The
+   // distant terrain has its own shadow map, so ease back into that
+   // estimate instead of multiplying two estimates of cloud extinction.
+   float localWater=(1.-land)*(1.-smoothstep(230.,1750.,dist));
+   sunThroughCloud=mix(sunThroughCloud,min(uSeaSky.y,sunThroughCloud),localWater);
+  #endif
   // Local valleys receive less sky. Indirect light survives direct occlusion.
   float skyView=1.;
   vec3 skyFill=mix(vec3(.109,.155,.222),vec3(.234,.261,.289),.70*uWeatherHaze);
@@ -485,6 +493,9 @@ function makeMat(sun,hydroBindings) {
   if(openWater>.0001 && dist>=155000.){col=mix(col,farOcean(col,N,V,day,ds,sunThroughCloud,sunBeam),openWater);}
   else if(openWater>.0001){
     float face0=max(.012,abs(dot(N,V))), footprint=dist/(440.*face0);
+    #ifdef MERIDIAN_WATERLINE
+     footprint*=1.-.69*(1.-smoothstep(.04,.43,face0))*(1.-smoothstep(270.,1650.,dist));
+    #endif
     float broad=(1.-smoothstep(125.,670.,footprint))*(1.-smoothstep(65000.,155000.,dist));
     float mid=(1.-smoothstep(18.,105.,footprint))*(1.-smoothstep(21000.,70000.,dist));
     float fine=(1.-smoothstep(1.4,12.,footprint))*(1.-smoothstep(1500.,13500.,dist))*mix(.78,1.,uSeaQuality);
@@ -991,8 +1002,8 @@ export class RidgeOcclusion{
   this.strand=new Float64Array(bins);
   this.forward=new T.Vector3();this.side=new T.Vector3();this.front=[];
  }
- cull(tiles,eye,up,focus,alt){
-  if(alt<60||alt>15500||tiles.size<112||Math.abs(up.dot(focus))>.83)return 0;
+ cull(tiles,eye,up,focus,alt,atSea=false){
+  if(alt<(atSea?1:60)||alt>15500||tiles.size<112||Math.abs(up.dot(focus))>.83)return 0;
   const side=this.side.crossVectors(focus,up).normalize();
   const f=this.forward.crossVectors(up,side);
   const front=this.front,horizon=this.horizon,depth=this.depth;
@@ -1027,6 +1038,9 @@ export class RidgeOcclusion{
     if(hidden){q.mesh.visible=false;culled++;continue;}
    }
    if(!q.g.userData.hasLand||q.l<8||q.l>15)continue;
+   // The wet disk may replace geometry near the boat. Only opaque
+   // land well outside that disk can establish a new marine skyline.
+   if(atSea&&min<750)continue;
    const p=q.g.attributes.position.array,c=q.center;
    const ox=c.x-eye.x,oy=c.y-eye.y,oz=c.z-eye.z;
    // A whole row can descend from a ridge to the valley floor. Bound
@@ -1079,6 +1093,7 @@ export class TerraDisplay {
    scene.add(this.group);
    this.#ownedMaterial=this.material=makeMat(sunDir,hydroBindings);
    this.#detailTexture=this.material.uniforms.uDetail.value;
+   this.vesselSurface=new VesselSurface(this.group,this.material);
    this.aircraftShadow=new AircraftShadow();
    Object.assign(this.material.uniforms,this.aircraftShadow.uniforms);
    this.forest=new ForestDisplay(this.material,N);
@@ -1127,10 +1142,12 @@ export class TerraDisplay {
  }
  // Receive one camera direction and a budget tier. Keep private display
  // resources and the choice of detail inside the surface domain.
- setViewPolicy(camera,profile,visualSpeed=0,cinema=false,height=0,cockpit=null,viewport=null){
+ setViewPolicy(camera,profile,visualSpeed=0,cinema=false,height=0,cockpit=null,viewport=null,native=false){
   const cover=this.material.uniforms.uPanelCover.value;
   const panel=cockpit?.visible&&cockpit.userData?.panelCover;
-  const w=viewport?.environmentWidth,h=viewport?.environmentHeight;
+  // Submerged views bypass the split-resolution flight compositor.
+  const w=native?viewport?.widthPx:viewport?.environmentWidth;
+  const h=native?viewport?.heightPx:viewport?.environmentHeight;
   if(panel&&!cinema&&w>=120&&h>=120&&camera.near<.8){
    // Inset by six environment pixels for derivatives, MSAA and both
    // reconstruction taps. The cockpit is rigid in the camera frame.
@@ -1316,15 +1333,32 @@ export class TerraDisplay {
   // the integer per-tile centre on the CPU (Float64) before uploading each
   // camera-relative world matrix, exactly as center - origin used to do.
   this.group.position.copy(origin).negate();
+  const clip=this.frustum.set(viewStamp)?this.frustum:null;
+  this.stats.waveTriangles=this.vesselSurface.update(cameraWorld,origin,clip?.forward??this.focus,clip?viewStamp:null,
+    this.forest.mobile||this.material.uniforms.uSeaQuality?.value<.5);
+  // Horizon distance on a sphere of radius R-4 m, leaving room for
+  // mesh chords, skirts and rounding. A whole tile can be rejected if
+  // even its nearest point is farther than the two tangent segments.
+  // An upper bound on radial height protects mountain peaks and islands.
+  const marineCut=!!(this.stats.waveTriangles&&clip&&this.active.size>40);
+  const reach=marineCut?Math.sqrt(2*R*(Math.max(0,alt)+4)+alt*alt)+40:Infinity;
+  this.stats.hiddenSea=this.stats.behindHorizon=0;
   // Test actual displaced vertices (including skirts) before Three processes
   // the mesh. Keep off-camera tiles in the cut for instant turns and reuse.
-  const clip=this.frustum.set(viewStamp)?this.frustum:null;
   for(const q of this.active){
     const c=q.center;
     q.mesh.visible=!clip||clip.intersects(q.g.boundingBox,
       c.x-cameraWorld.x,c.y-cameraWorld.y,c.z-cameraWorld.z,4);
+    if(q.mesh.visible&&marineCut&&q.l>=7){
+     const b=q.g.boundingSphere,h=q.g.userData.highest;
+     const limit=reach+Math.sqrt(2*R*(h+4)+h*h)+b.radius;
+     if(this.delta.addVectors(c,b.center).distanceToSquared(cameraWorld)>limit*limit){
+      q.mesh.visible=false;this.stats.behindHorizon++;
+      if(!q.g.userData.hasLand)this.stats.hiddenSea++;
+     }
+    }
   }
-  this.stats.occluded=clip?this.ridges.cull(this.active,cameraWorld,U,this.focus,alt):0;
+  this.stats.occluded=clip?this.ridges.cull(this.active,cameraWorld,U,this.focus,alt,marineCut):0;
   this.stats.trimmed=this.submissions.update(this.active,cameraWorld,clip?.planes);
   if(!this._terra?.glInvalid)this.forest.update(this.group,this.active,cameraWorld,this.focus,clip);
  }
@@ -1341,7 +1375,7 @@ export class TerraDisplay {
   this.roots.length=0;this.active.clear();this.cacheTiles=0;
   const detail=this.#detailTexture,material=this.#ownedMaterial,group=this.#ownedGroup;
   this.#detailTexture=null;this.#ownedMaterial=null;this.#ownedGroup=null;
-  attempt(()=>this.rivers?.dispose());attempt(()=>this.forest?.dispose());attempt(()=>this.horizon?.dispose());
+  attempt(()=>this.vesselSurface?.dispose());attempt(()=>this.rivers?.dispose());attempt(()=>this.forest?.dispose());attempt(()=>this.horizon?.dispose());
   attempt(()=>material?.uniforms.uLand.value.dispose());attempt(()=>detail?.dispose());attempt(()=>material?.dispose());attempt(()=>group?.removeFromParent());
   if(failures.length)throw new AggregateError(failures,'Terra display cleanup failed');
  }

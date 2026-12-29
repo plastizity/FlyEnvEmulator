@@ -4,11 +4,14 @@ import assert from 'node:assert/strict';
 import * as T from '../vendor/three.module.min.js';
 import {createVehicleAsset} from '../vehicle-assets.js';
 
-const scale=640,width=2*scale*1.25;
-for(const id of ['business','trainer','turboprop','airliner','fighter']){
+const scale=640;
+for(const id of ['business','trainer','turboprop','airliner','fighter',
+ 'speedboat','yacht','earthrace','seashadow','zumwalt','lun','sub']){
  const {model}=createVehicleAsset(id);
  const g=model.cockpit,cover=g.userData.panelCover;
- const [half,bottom,top,bend]=cover,rows=Math.ceil(bottom*scale)+1;
+ const [half,bottom,top,bend]=cover,shift=id==='sub'?Math.ceil(1.47*scale):0;
+ const rows=shift?shift*2+1:Math.ceil(bottom*scale)+1;
+ const width=Math.ceil(scale*(shift?1.9:1.25))*2;
  const hit=new Uint8Array(width*rows);
  g.updateMatrixWorld(true);
  const local=new T.Matrix4(),p=new T.Vector3();
@@ -32,7 +35,7 @@ for(const id of ['business','trainer','turboprop','airliner','fighter']){
   local.copy(o.matrixWorld);
   const verts=Array.from({length:position.count},(_,i)=>{
    p.fromBufferAttribute(position,i).applyMatrix4(local);
-   return p.z<-.19&&p.z> -2?{x:width/2-scale*p.x/p.z,y:scale*p.y/p.z}:null;
+   return p.z<-.19&&p.z> -2?{x:width/2-scale*p.x/p.z,y:shift+scale*p.y/p.z}:null;
   });
   for(let i=0;i<indices.length;i+=3)mark(verts[indices[i]],verts[indices[i+1]],verts[indices[i+2]]);
  }
@@ -40,8 +43,16 @@ for(const id of ['business','trainer','turboprop','airliner','fighter']){
  for(let i=0;i<width;i++){
   const x=(i-width/2)/scale;if(Math.abs(x)>half)continue;
   for(let j=Math.ceil(scale*(top+bend*x*x));j<=scale*bottom;j++){
-   if(!hit[j*width+i])miss++;
+   if(!hit[(shift+j)*width+i])miss++;
    tested++;
+  }
+ }
+ if(shift){
+  // Include the top and side regions outside the sub's clear aperture.
+  for(let i=0;i<width;i++)for(let j=0;j<rows;j++){
+   const x=(i-width/2)/scale,y=(j-shift)/scale+.018;
+   if((x/.851)**2+(y/.666)**2<=1||(x/1.846)**2+(y/1.435)**2>=1)continue;
+   if(!hit[j*width+i])miss++;tested++;
   }
  }
  assert(tested>150000);

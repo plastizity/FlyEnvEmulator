@@ -309,7 +309,7 @@ function speedboat(p){const st=surf.speedboat;runHull(p);bowSalon(p);
  // Broad aft-facing banquette and padded rolled corners join the cockpit to
  // the transom. Deck walkover and cushion seams are decorative only.
  for(const side of [-1,1]){cushion(p,'#dfcfb4',[side*.919,.55,1.22],[.208,.097,.48],.62,20);cushion(p,'#dac6a8',[side*1.065,.652,1.22],[.077,.163,.49],.60,20);}
- return {seat:[.48,1.44,.24],chase:[2.3,3.05,9.5],look:[0,.43,-2.25],orbitDistance:12.2};}
+ return {sightPitch:-.064,seat:[.48,1.44,.24],chase:[2.3,3.05,9.5],look:[0,.43,-2.25],orbitDistance:12.2};}
 // A single raked wraparound wheelhouse and a shallow crowned hardtop, with
 // open negative space under its aft cantilever. Unlike the older dark bimini,
 // the cabin, windshield and roof describe one long, low express-cruiser gesture.
@@ -423,7 +423,7 @@ function yacht(p){const st=surf.yacht;gtHull(p);
  p.rod('#e2e4dc',[0,3.097,1.58],[0,3.259,1.58],.353,'h',24,.324);
  p.rod('#788486',[0,3.178,1.58],[0,3.204,1.58],.344,'m',24);
  p.ell('#e2e4dc',[0,3.247,1.58],[.324,.078,.324],'h',16);
- return {seat:[.52,2.27,-1.16],chase:[3.55,5.3,17.8],look:[0,.68,-3.90],orbitDistance:20.5};}
+ return {sightPitch:-.068,seat:[.52,2.27,-1.16],chase:[3.55,5.3,17.8],look:[0,.68,-3.90],orbitDistance:20.5};}
 // Civil sightseeing craft, as exterior artwork only. The old round can with
 // six portholes is replaced by a wide low cradle and one raised observation
 // sphere. No access, controls, equipment layout or real vessel design is
@@ -693,7 +693,7 @@ function research(p){
    }
   }
  }
- return {seat:[0,.12,-.95],chase:[1.73,1.50,6.36],look:[0,.035,-.81],orbitDistance:7.45};}
+ return {sightPitch:-.183,seat:[0,.12,-.95],chase:[1.73,1.50,6.36],look:[0,.035,-.81],orbitDistance:7.45};}
 // One signed tag per blade vertex survives the ordinary static LOD path.
 // The fittings use vertex colours, leaving their UV channel available.
 function subPropulsors(plane){
@@ -734,12 +734,291 @@ function subPropulsors(plane){
   spin.value.set(Math.cos(angle)-1,Math.sin(angle));
  };
 }
-function helm(id){const p=painter(),sub=id==='sub',motor=id==='speedboat',brass='#aa916b',dark='#283d42';
- const forward=-1.04,fr=-.982;const top=motor?-.338:sub?-.37:-.33;
+// Eye-space trim for the four other surface hulls. Z limits fall on
+// complete source rings in earthrace.js, lun.js and faceted-ships.js.
+const bridgeStyle={
+ earthrace:{name:'Earthrace • wraparound helm',top:-.344,sill:-1.41,
+  panel:'#273640',pad:'#35424a',edge:'#9cb1b9',light:'#74d6ee',
+  speedX:0,courseX:.194,powerX:-.191,maxSpeed:24.7,
+  deckZ:-1.98,deckY:.78,drop:.41},
+ seashadow:{name:'Sea Shadow • faceted pilothouse',top:-.337,sill:-1.25,
+  panel:'#324048',pad:'#1c2933',edge:'#596973',light:'#b8e0a7',
+  speedX:-.234,courseX:-.044,powerX:.147,maxSpeed:12.35},
+ zumwalt:{name:'Zumwalt • raised bridge',top:-.366,sill:-1.16,
+  panel:'#63747e',pad:'#414e57',edge:'#a0afb1',light:'#87dbcd',
+  speedX:-.162,courseX:.021,powerX:.205,maxSpeed:13.89,
+  deckZ:-18,deckY:4.15,drop:0},
+ lun:{name:'Lun • flight deck',top:-.345,sill:-1.32,
+  panel:'#397678',pad:'#2e454b',edge:'#91b0aa',light:'#ffca85',
+  speedX:-.143,courseX:.052,powerX:.244,maxSpeed:50.42,
+  deckZ:-18.61,deckY:1.42,drop:.34}
+};
+function bridgeForedeck(p,id,style,plane,mount,strip){
+ // The two catamaran bows lie below and well outside the pilot's view.
+ if(id==='seashadow')return;
+ const [sx,sy,sz]=mount.seat;
+ // Preserve the source stations, crown, hatch, normals and vertex paint.
+ // Sink the cut edges of low noses behind the sill. The camera and seat
+ // stay fixed. Only the visible cap is copied, once, before exterior LOD.
+ const eye=new T.Vector3(sx,sy+style.drop,sz);
+ const orient=new T.Quaternion().setFromAxisAngle(new T.Vector3(1,0,0),-mount.sightPitch);
+ const inset=eye.clone().negate().applyQuaternion(orient).toArray();
+ const station=new Map(),ship=id==='zumwalt',flight=id==='lun';
+ const local=(x,y,z)=>new T.Vector3(x,y,z).sub(eye).applyQuaternion(orient).toArray();
+ for(const part of plane.children){
+  const {position:v,normal:n,color:c}=part.geometry.attributes;
+  const remap=new Uint32Array(v.count),idx=part.geometry.index.array;
+  const pts=[],normals=[],colors=[],ix=[];
+  for(let i=0;i<v.count;i++){
+   const z=v.getZ(i),y=v.getY(i);
+   if(z>style.deckZ+.0001||y<style.deckY)continue;
+   const x=v.getX(i);
+   remap[i]=1+colors.length;
+   pts.push(x,y,z);
+   normals.push(n.getX(i),n.getY(i),n.getZ(i));
+   colors.push(new T.Color().fromBufferAttribute(c,i));
+   if(part===plane.children[0]&&x>=0&&n.getY(i)>.48){
+    if(!station.has(z))station.set(z,[]);
+    station.get(z).push([x,y,z]);
+   }
+  }
+  if(!colors.length)continue;
+  for(let i=0;i<idx.length;i+=3){
+   const a=remap[idx[i]],b=remap[idx[i+1]],d=remap[idx[i+2]];
+   if(a&&b&&d)ix.push(a-1,b-1,d-1);
+  }
+  if(!ix.length)continue;
+  const g=new T.BufferGeometry();
+  g.setAttribute('position',new T.Float32BufferAttribute(pts,3));
+  g.setAttribute('normal',new T.Float32BufferAttribute(normals,3));
+  g.setIndex(ix);
+  p.add(part.material.metalness>.25?'m':'h',colors,g,inset,ONE,orient);
+ }
+ // Use the positive half of each upper ring to fit both sides.
+ const rows=[...station.values()].map(row=>row.sort((a,b)=>a[0]-b[0]))
+  .sort((a,b)=>a[0][2]-b[0][2]);
+ if(ship){
+  // Walkways on the narrow reverse-raked foredeck, outside its two
+  // rectangular service covers. Ignore fastener rings on those covers.
+  const edge=rows.map(row=>row.at(-1)).filter(([x,y,z])=>x>2.1||z< -32);
+  if(edge.length<2)return;
+  const lane=u=>edge.map(([x,y,z])=>local(x*u,y+.018,z));
+  for(const s of [-1,1]){
+   strip(lane(s*.835),lane(s*.94),'#69797e');
+   strip(lane(s*.76),lane(s*.788),'#a7aeab');
+   for(const [x,y,z] of edge)if(z< -34&&x>.9){
+    p.rod('#67727a',local(s*x*.57,y,z),local(s*x*.57,y+.22,z),.124,'h',7,.087);
+    p.rod(steel,local(s*x*.57,y+.22,z),local(s*x*.57,y+.26,z),.147,'m',7);
+   }
+  }
+ }else{
+  // Fit the anti-glare patch on Lun and the fine shoulder joints on
+  // Earthrace to the existing chords between adjacent shell vertices.
+  const i=flight?0:4;
+  const crown=rows.filter(row=>row.length>i+1&&row[0][2]>(flight?-21.4:-11.3));
+  if(crown.length<2)return;
+  for(const s of [-1,1]){
+   const line=t=>crown.map((row,j)=>{
+    const [x,y,z]=row[i],[u,v]=row[i+1],k=flight?t*Math.min(1,(j+.4)*.32):t;
+    return local(s*lerp(x,u,k),lerp(y,v,k)+.005,z);
+   });
+   if(flight){
+    strip(line(0),line(.79),'#43545a');
+    strip(line(.82),line(.89),'#74898b');
+   }else{
+    strip(line(.18),line(.39),'#637684');
+    strip(line(.44),line(.84),'#97a8af');
+   }
+  }
+  if(flight){
+   // Carry the brow back to the glare shield so the driver cannot see
+   // through the open end of the cut fuselage into the ocean.
+   const section=crown.at(-1);
+   const lip=[...section.slice(1).reverse().map(([x,y,z])=>local(-x,y,z)),...section.map(v=>local(...v))];
+   strip(lip,lip.map(([x,y,z])=>[x,y-.034,z+.023]),'#839597','m');
+   strip(lip.map(([x,y,z])=>[x,y-.034,z+.023]),lip.map(([x,y,z])=>[x,y-.49,z+.11]),'#38494e');
+  }
+ }
+}
+function bridgeWindows(p,id,style,strip,curve){
+ const race=id==='earthrace',shadow=id==='seashadow',lun=id==='lun';
+ const roof=(x,dy=0,dz=0)=>{
+  const u=Math.abs(x);
+  const h=race?.78-.124*u*u:lun?.731-.101*Math.max(0,u-.42):shadow?.634-.012*u:.762;
+  const z=race?-1.27+.161*u*u:lun?-1.28+.173*Math.max(0,u-.55):shadow?-1.20:-1.318;
+  return [x,h+dy,z+dz];
+ };
+ const band=(h,z)=>Array.from({length:21},(_,i)=>roof((i-10)*.169,h,z));
+ strip(band(0,0),band(.024,.018),'#152229');
+ strip(band(.024,.018),band(.042,.04),style.edge,'m');
+ strip(band(.042,.04),band(.23,.174),style.pad);
+ // Narrow inner seals, angled metal returns and anchored foot plates.
+ const post=(foot,head,width,offset=0)=>{
+  const end=roof(head,.03,.022);
+  const point=(t,d,dx=0)=>[lerp(foot,head,t)+offset*4*t*(1-t)+dx,
+   lerp(curve(foot)-.026,end[1],t),lerp(style.sill+.077,end[2],t)+d];
+  const sections=offset===0?1:12;
+  const path=(dx,dz)=>Array.from({length:sections+1},(_,i)=>point(i/sections,dz,dx));
+  strip(path(-width-.011,0),path(-width,.019),'#12212a');
+  strip(path(-width,.019),path(-.68*width,.032),style.edge,'m');
+  strip(path(-.68*width,.032),path(.72*width,.032),style.panel);
+  strip(path(.72*width,.032),path(width,.016),style.edge,'m');
+  strip(path(width,.016),path(width+.011,0),'#1d292e');
+  for(const t of lun?[.083,.31,.57,.79,.93]:[.066,.956]){
+   p.rod('#9eaaa5',point(t,.029),point(t,.038),.009,'m',6);
+  }
+  p.box(style.pad,point(.026,.021),[width*3.5,.05,.073]);
+ };
+ for(const s of [-1,1]){
+  if(race)post(s*.958,s*.659,.034,s*.079);
+  else if(lun){post(s*.972+.039,s*.676+.036,.041);post(s*1.23,s*1.13,.033);}
+  else if(shadow){post(s*.732,s*.593,.036);post(s*1.217,s*1.044,.041);}
+  else{post(s*.653,s*.744,.038);post(s*1.193,s*1.363,.035);}
+ }
+ if(shadow){
+  // A short folded apron under the seven sloping panes. The shell falls
+  // away here, leaving open water directly ahead through the centre pane.
+  const sill=(h,z)=>[-1.72,-1.09,-.61,.61,1.09,1.72].map(x=>[x,h-.055*Math.abs(x),z+.055*Math.abs(x)]);
+  strip(sill(-.371,-1.86),sill(-.351,-1.61),'#39484f');
+  strip(sill(-.351,-1.61),sill(-.321,-1.29),'#222e37');
+  strip(sill(-.321,-1.29),sill(-.345,-1.22),'#748387','m');
+  for(const sign of [-1,1]){
+   const at=(a,b,c)=>[sign*a,b-.055*a,c+.055*a];
+   for(const x of [.44,.89,1.34])p.quad('#1f2d36',at(x,-.368,-1.827),at(x+.016,-.368,-1.827),at(x+.016,-.319,-1.29),at(x,-.319,-1.29));
+  }
+ }
+}
+function bridgeStation(p,id,s,{gy,fr,plate,face,word}){
+ const race=id==='earthrace',shadow=id==='seashadow',lun=id==='lun';
+ const center=shadow?-.039:lun?.054:0,width=shadow?.604:.584;
+ const trim=race?'#8ea9b5':lun?'#697b79':s.edge;
+ const back=lun?'#395f5c':shadow?'#26333b':'#17262f';
+ plate(center,gy,width,.172,fr,trim,back);
+ for(const sign of [-1,1])for(const t of [-1,1]){
+  const x=center+sign*(width/2-.021);
+  p.rod('#919b95',[x,gy+t*.065,fr],[x,gy+t*.065,fr+.008],.006,'m',6);
+ }
+ const x=s.courseX,y=gy+.003;
+ face(x,y,.149,.119,'#0c161b',fr+.006);
+ face(x,y,.138,.107,lun?'#352c24':'#142931',fr+.01);
+ word('HDG',x-.027,y+.047,.020,s.light);
+ for(const side of [-1,1])face(x+side*.046,y+.036,.024,.003,s.edge,fr+.012);
+ const u=s.powerX;
+ face(u,gy,.128,.116,'#0b191d',fr+.008);
+ word('PWR',u-.052,gy+.045,.019,s.light);
+ for(let i=0;i<5;i++)face(u-.051+i*.025,gy-.04,.002,.009,'#a0b8b5',fr+.013);
+ // Mechanical controls are part of the same opaque castings. Grips
+ // have raised end buttons, inset gates and contrasting graduations.
+ const levers=(x,count,step,col)=>{
+  const z=-.94,y=gy-.017;
+  plate(x,y,count*step+.05,.14,z,s.edge,'#2a393e');
+  for(let i=0;i<count;i++){
+   const xx=x+(i-(count-1)/2)*step;
+   face(xx,y,.019,.108,'#162428',z+.006);
+   p.rod(steel,[xx,y-.027,z],[xx,y+.05,z+.058],.008,'m',7);
+   p.rod(col,[xx-.38*step,y+.052,z+.06],[xx+.38*step,y+.052,z+.06],.018,'h',9);
+   p.rod('#b5c3b8',[xx-.15*step,y+.055,z+.06],[xx+.15*step,y+.055,z+.06],.0195,'m',9);
+  }
+  for(let i=-2;i<=2;i++)face(x+count*step/2+.009,y+i*.022,.012,.004,'#cbc89e',z+.009);
+ };
+ const switches=(x,n,lit)=>{
+  plate(x,gy,n*.036+.04,.129,-.95,s.edge,s.pad);
+  for(let j=0;j<n;j++){
+   const xx=x+(j-(n-1)*.5)*.036;
+   p.box('#1d292f',[xx,gy-.013,-.938],[.028,.071,.017]);
+   p.rod('#b4bdb7',[xx,gy,-.937],[xx,gy-.013,-.915],.006,'m',6);
+   face(xx,gy+.04,.018,.007,j===0?'#f3ae69':lit,-.931);
+  }
+ };
+ if(race){
+  // Compact D-shaped steering rim with an index stripe.
+  const x=-.436,y=gy-.025,z=-.861;
+  const at=a=>[x+.147*Math.sin(a),y+.12*Math.max(-.74,Math.cos(a)),z];
+  const rim=Array.from({length:33},(_,j)=>at(j*TAU/32));
+  bent(p,'#18282e',rim,.016,'h',7,.011);
+  p.rod('#77becd',at(-.077),at(.077),.017,'m',8);
+  for(const a of [-1.24,1.24,PI])p.rod(s.edge,[x,y,z-.019],at(a),.019,'m',7,.01);
+  p.rod('#26343b',[x,y,-1.04],[x,y,z],.05,'h',12,.039);
+  p.rod(s.edge,[x,y,z],[x,y,z+.012],.032,'m',12,.024);
+  p.rod('#224248',[x,y,z+.012],[x,y,z+.015],.017,'h',10);
+  levers(.499,2,.083,'#18262e');
+  switches(.729,2,s.light);
+ }else if(lun){
+  // Control column and symmetric horns below the pilot's speed dial.
+  const x=-.476,y=gy-.066,z=-.855;
+  p.rod('#395156',[x,y-.13,z-.059],[x,y,z],.037,'m',9);
+  for(const k of [-1,1]){
+   const pt=(u,v)=>[x+k*u,y+v,z-.02*u];
+   bent(p,'#25343a',[pt(0,0),pt(.115,.026),pt(.146,.126)],.021,'h',8,.04);
+   p.rod('#62817e',pt(.138,.099),pt(.148,.137),.028,'h',8);
+   p.rod('#be7348',pt(.146,.137),pt(.146,.147),.014,'m',7);
+  }
+  p.rod(s.edge,[x,y,z-.014],[x,y,z+.025],.037,'m',10,.03);
+  levers(.553,4,.054,'#363f43');
+  switches(-.809,3,s.light);
+  for(const sign of [-1,1]){
+   const x=sign*.97;
+   p.rod('#273738',[x,gy,fr],[x,gy,fr+.028],.044,'h',12,.04);
+   p.rod(s.edge,[x,gy,fr+.027],[x,gy,fr+.032],.032,'m',12);
+   for(let j=-1;j<=1;j++)p.box('#284146',[x,gy+j*.013,fr+.036],[.051,.007,.012]);
+  }
+ }else{
+  // Wide flat bridge desks, inset switch panels and an outer grab rail.
+  const hand=shadow?-1:1;
+  if(shadow){
+   // Raised instrument shade with two returned cheeks.
+   p.quad(s.pad,[-.36,gy+.1,fr-.022],[.28,gy+.1,fr-.022],[.255,gy+.101,fr+.051],[-.335,gy+.101,fr+.051]);
+   p.box('#708482',[-.04,gy+.097,fr+.051],[.59,.009,.01],'m');
+   for(const sign of [-1,1]){
+    const x=center+sign*.32;
+    p.quad('#354147',[x,gy+.1,fr-.022],[x-sign*.025,gy+.101,fr+.051],[x-sign*.025,gy+.039,fr+.051],[x,gy-.065,fr-.022]);
+   }
+  }
+  levers(hand*.488,shadow?1:2,.073,shadow?'#a77a4a':'#253947');
+  switches(-hand*.486,shadow?6:4,s.light);
+  for(const sign of [-1,1]){
+   const end=(a,d)=>[sign*a,gy-.014,-1.04+d];
+   bent(p,shadow?'#47555b':'#a2b4b3',[end(.695,0),end(.722,.071),end(.97,.071),end(1,0)],.014,'m',8,.035);
+   for(let i=0;i<4;i++)p.box('#19292d',[sign*.848,gy+.028-i*.014,-1.035],[.171,.008,.013]);
+  }
+ }
+}
+function helm(id,plane,mount){const p=painter(),sub=id==='sub',motor=id==='speedboat',brass='#aa916b';
+ const bridge=bridgeStyle[id];
+ const forward=-1.04,fr=-.982;const top=bridge?.top??(motor?-.338:sub?-.37:-.33);
  // Keep central glass genuinely unobstructed: no opaque tint over the scene.
- const q=(x,y,w,h,c,z=fr)=>p.quad(c,[x-w/2,y-h/2,z],[x+w/2,y-h/2,z],[x+w/2,y+h/2,z],[x-w/2,y+h/2,z],'l');
+ const face=(x,y,w,h,c,z=fr)=>p.quad(c,[x-w/2,y-h/2,z],[x+w/2,y-h/2,z],[x+w/2,y+h/2,z],[x-w/2,y+h/2,z],'l');
  const tick=(a,b,w,c,z=fr+.012)=>{const dx=b[0]-a[0],dy=b[1]-a[1],l=Math.hypot(dx,dy)||1,x=-dy*w/(2*l),y=dx*w/(2*l);p.quad(c,[a[0]+x,a[1]+y,z],[b[0]+x,b[1]+y,z],[b[0]-x,b[1]-y,z],[a[0]-x,a[1]-y,z],'l');};
- for(let i=0;i<8;i++){const x=-1.28+i*.32,x2=x+.32,curve=k=>top-Math.abs(k)**1.7*.060;p.quad(sub?'#222c2f':motor?'#625646':'#3f4748',[x,curve(x),forward],[x2,curve(x2),forward],[x2,-.94,forward],[x,-.94,forward]);p.quad(sub?'#394343':motor?'#82705c':'#575b55',[x,curve(x),forward],[x,curve(x)+.008,forward-.35],[x2,curve(x2)+.008,forward-.35],[x2,curve(x2),forward]);}
+ // Join two parallel runs into one continuous rolled surface. Reuse
+ // the enamel and metal batches for seals, edge returns and deck seams.
+ const strip=(a,b,c,l='h')=>{
+  const v=[],ix=[];
+  for(let j=0;j<a.length;j++){
+   const k=2*j;v.push(...a[j],...b[j]);
+   if(j)ix.push(k-2,k-1,k,k,k-1,k+1);
+  }
+  p.add(l,c,meshGeo(v,ix));
+ };
+ const curve=x=>top-.060*Math.abs(x)**1.7;
+ const lip=(h,z)=>Array.from({length:17},(_,j)=>{
+  const x=(j-8)*.16;
+  return [x,curve(x)+h,z];
+ });
+ const dash=bridge?.panel??(sub?'#253335':motor?'#684635':'#273942');
+ strip(lip(0,forward),lip(-.64,forward),dash);
+ strip(lip(0,forward),lip(.008,bridge?.sill??forward-.35),bridge?.pad??(sub?'#394343':motor?'#82705c':'#575b55'));
+ strip(lip(0,forward),lip(.007,-1.022),bridge?.edge??(sub?'#718989':motor?'#af8861':'#627678'));
+ strip(lip(.007,-1.022),lip(-.002,-1.013),bridge?'#899c9f':sub?'#b79a69':motor?'#efd1a1':'#c2a37a','m');
+ strip(lip(-.002,-1.013),lip(-.022,forward),'#172630');
+ if(bridge){
+  bridgeWindows(p,id,bridge,strip,curve);
+  bridgeForedeck(p,id,bridge,plane,mount,strip);
+ }else if(!sub){
+  // Recessed waist with a continuous bright bead below the instruments.
+  strip(lip(-.18,forward),lip(-.195,-1.013),motor?'#8f6042':'#59453c');
+  strip(lip(-.195,-1.013),lip(-.202,-1.013),motor?'#d9b78c':'#b69569','m');
+  strip(lip(-.202,-1.013),lip(-.31,-1.010),motor?'#8e5e43':'#74503a');
+ }
  if(sub){
   // A recessed porthole with a seal, rolled bronze edge, fastened
   // flange and padded return. The far edge closes the cockpit corners.
@@ -764,21 +1043,120 @@ function helm(id){const p=painter(),sub=id==='sub',motor=id==='speedboat',brass=
    p.rod('#c1c3b3',[x,y,-1.008],[x,y,-.995],.017,'m',6,.014);
    p.rod('#243337',[x,y,-.997],[x,y,-.993],.006,'h',6);
   }
- }else{for(const side of [-1,1]){const a=[side*.91,top-.06,-1.11],b=[side*(motor?.78:.81),motor?.30:.83,-1.40];p.rod(motor?steel:ivory,a,b,motor?.019:.031,'m');if(!motor)p.rod('#8e9c99',[side*.84,.81,-1.4],[side*.15,.90,-1.48],.022,'m');}}
+ }else if(!bridge){
+  // The covered wheelhouse has a continuous crowned header. The open
+  // runabout has two lower swept returns outboard of the centre passage.
+  if(!motor){
+   const header=(dy,dz)=>Array.from({length:19},(_,i)=>{
+    const x=(i-9)*.208,k=Math.min(1.25,x*x);
+    return [x,.899-.126*k+dy,-1.49+.151*k+dz];
+   });
+   strip(header(-.017,0),header(.01,.009),'#27383b');
+   strip(header(.01,.009),header(.018,.018),'#bec3b6','m');
+   strip(header(.018,.018),header(.17,.14),'#58605e');
+  }
+  for(const side of [-1,1]){
+   const foot=[side*.908,curve(.908)-.02,-1.102],head=motor?[side*.796,.232,-1.397]:[side*.816,.826,-1.389];
+   const post=(off,dz)=>Array.from({length:6},(_,j)=>{
+    const t=j/5,k=4*t*(1-t);
+    return [lerp(foot[0],head[0],t)+side*(off-.014*k),lerp(foot[1],head[1],t),lerp(foot[2],head[2],t)+dz-.032*k];
+   });
+   const a=motor?.018:.027;
+   strip(post(-a-.007,0),post(-a,.014),'#223438');
+   strip(post(-a,.014),post(-a*.55,.024),steel,'m');
+   strip(post(-a*.55,.024),post(a,.014),motor?'#9aaca9':ivory,'m');
+   strip(post(a,.014),post(a+.007,-.012),'#33494d');
+   const anchor=(h,z)=>[foot[0],foot[1]+h,foot[2]+z];
+   p.rod('#364444',anchor(-.018,0),anchor(.04,-.025),.060,'h',8,.042);
+   p.rod(steel,anchor(.04,-.025),anchor(.048,-.028),.043,'m',8,.039);
+   const joint=d=>[head[0],head[1]-.006,head[2]+d];
+   p.rod(motor?'#8e9b97':'#c4c7b7',joint(-.009),joint(.029),.029,'m',10,.022);
+   p.rod(ink,joint(.029),joint(.032),.010,'h',6);
+   if(motor){
+    const rim=[head,[side*.857,.244,-1.37],[side*1.05,.214,-1.26],[side*1.236,.122,-1.15],
+      [side*1.31,-.017,-1.079],[side*1.25,curve(1.25)-.005,-1.078]];
+    bent(p,steel,rim,.019,'m',6,.045);
+    strip(rim.map(([x,y,z])=>[x,y+.004,z]),rim.map(([x,y,z])=>[x,y-.037,z-.005]),'#34484a');
+   }
+  }
+ }
  // In first person the near hull used to vanish completely, leaving a flat
  // dashboard in space. A small camera-relative copy of the visible FOREDECK
  // establishes scale and the siting of this particular helm. Only the deck in
  // front of the driver is drawn; the horizon and the centre glass stay clear.
- if(!sub){const st=surf[id],seat=motor?[.48,1.44,.24]:[.52,2.27,-1.16],z0=motor?-4.47:-7.37,z1=motor?-1.42:-3.57,sections=16;
+ if(!sub&&!bridge){const st=surf[id],seat=motor?[.48,1.44,.24]:[.52,2.27,-1.16],z0=motor?-4.47:-7.37,z1=motor?-1.42:-3.57,sections=16;
   const on=(z,u,dy=0)=>{const r=stAt(st,z);return [u*r[1]-seat[0],r[2]+.023*(1-Math.abs(u))-seat[1]+dy,r[0]-seat[2]];};
   for(let j=0;j<sections;j++){const lo=lerp(z0,z1,j/sections),hi=lerp(z0,z1,(j+1)/sections);for(let k=0;k<10;k++){
    const a=-1+.2*k,b=a+.2;let c=motor?['#8d6e54','#9a795a','#9e7e61','#95775a'][k%4]:['#cccac0','#d0d0c8','#c9cbc3','#d2d0c5'][k%4];const cut=(u,z)=>motor?Math.sign(a+b||1)*Math.max(Math.abs(u),bowOpen(z)):u;
    if(!motor||Math.max(Math.abs(a),Math.abs(b))>Math.min(bowOpen(lo),bowOpen(hi)))p.quad(c,on(lo,cut(a,lo)),on(hi,cut(a,hi)),on(hi,cut(b,hi)),on(lo,cut(b,lo)));
    if(motor&&Math.abs(a)>.06&&Math.abs(a)>=Math.max(bowOpen(lo),bowOpen(hi)))p.quad('#78624b',on(lo,a,.003),on(hi,a,.003),on(hi,a+.007,.003),on(lo,a+.007,.003));}}
   for(const side of [-1,1]){const outer=[];for(let j=0;j<=sections;j++)outer.push(on(lerp(z0,z1,j/sections),side,.01));bent(p,motor?'#bab6a6':'#aeb5ad',outer,.015,'m',6,.025);}
-  if(motor){bowSalon(p,seat);for(let j=1;j<=sections;j++){const a=lerp(z0,z1,(j-1)/sections),b=lerp(z0,z1,j/sections);for(const side of [-1,1]){const wet=(z)=>[side*bowOpen(z)*stAt(st,z)[1]*.84-seat[0],sole(z)-seat[1],z-seat[2]];const fa=wet(a),fb=wet(b);p.quad('#a08a6e',fa,fb,[-seat[0],sole(b)-seat[1],b-seat[2]],[-seat[0],sole(a)-seat[1],a-seat[2]]);}}}
-  if(!motor){for(const side of [-1,1]){const z=-4.48;p.ell('#95988b',on(z,side*.29,.041),[.38,.135,.84],'h',12);p.quad('#455359',[side*.82,.82,-1.40],[side*1.20,.78,-1.27],[side*1.20,.94,-1.13],[side*.82,.925,-1.12]);}}
- }else{
+  if(motor){
+   bowSalon(p,seat);
+   // Close the gap behind the seat backs all the way to the sole. Follow
+   // the exact cutout along both of the deck's inner edges at each station.
+   for(const side of [-1,1]){
+    const rim=[],foot=[],floor=[];
+    for(let j=0;j<=sections;j++){
+     const z=lerp(z0,z1,j/sections),edge=on(z,side*bowOpen(z));
+     rim.push(edge);
+     foot.push([lerp(edge[0],-seat[0],.16),sole(z)-seat[1],edge[2]]);
+     floor.push([-seat[0],sole(z)-seat[1],edge[2]]);
+    }
+    strip(rim,foot,'#98785b');
+    strip(foot,floor,'#a08a6e');
+   }
+  }
+  // Follow the camber of the foredeck, including the plinths at each
+  // stanchion. Thin caulk lines converge on the stem in perspective.
+  const deck=(u,h)=>Array.from({length:sections+1},(_,j)=>on(lerp(z0,z1,j/sections),u,h));
+  for(const side of [-1,1]){
+   strip(deck(.859*side,.014),deck(.932*side,.014),motor?'#855833':'#997957');
+   strip(deck(.932*side,.016),deck(.95*side,.016),'#d9cdaf');
+   if(motor){
+    for(const z of [-3.46,-2.63]){
+     const rail=(d,h)=>on(z+d,side*.905,h);
+     bent(p,steel,[rail(0,.008),rail(.061,.099),rail(.447,.099),rail(.522,.008)],.019,'m',6,.029);
+    }
+    p.rod(side<0?'#c16a48':'#7fa990',on(-2.84,side*.87,.02),on(-2.84,side*.87,.062),.053,'l',8,.04);
+   }else{
+    for(const u of [.2,.4,.6,.8])strip(deck(side*u,.007),deck(side*(u+.01),.007),'#948574');
+    const rail=(z,h)=>on(z,side*.91,h);
+    const run=[-7.16,-6.94,-6.6,-6.15,-5.6,-4.99,-4.37,-3.7];
+    const level=z=>.312+.048*(z+7.16);
+    const rim=run.map(z=>rail(z,level(z)));
+    rim.unshift(rail(-7.21,.017));
+    bent(p,steel,rim,.024,'m',7,.05);
+    const lower=run.slice(1).map(z=>rail(z,level(z)*.52));
+    lower.unshift(rail(-7.185,level(-7.16)*.52));
+    bent(p,'#81918f',lower,.013,'m',5,.03);
+    for(const j of [1,3,5,7]){
+     const z=run[j];
+     p.rod(steel,rail(z,0),rail(z,level(z)),.019,'m',6);
+     p.rod(ink,rail(z,.006),rail(z,.046),.053,'h',7,.035);
+    }
+    // Individually padded ribs keep visible seams on curved upholstery.
+    const [x,y,z]=on(-4.78,side*.31,.105);
+    for(let j=0;j<4;j++)
+     cushion(p,'#e3d6b8',[x+side*(j-1.5)*.22,y,z],[.113,.109,.81],.49,8);
+   }
+  }
+  // Stem cap and bow cleat on the runabout, larger capstan on the cruiser.
+  bent(p,steel,[on(z0,-1,.01),on(z0,0,.008),on(z0,1,.01)],.015,'m',6,.015);
+  if(motor){
+   const [x,y,z]=on(-4.28,0,.01);
+   p.rod(steel,[x-.116,y+.05,z],[x+.116,y+.05,z],.014,'m',7);
+   for(const s of [-1,1])p.rod('#839089',[x+s*.046,y-.02,z],[x+s*.034,y+.05,z],.019,'m',6,.013);
+  }else{
+   const [x,y,z]=on(-6.65,0,.02);
+   const spindle=(a,b,r,q,c)=>p.rod(c,[x,y+a,z],[x,y+b,z],r,'m',12,q);
+   spindle(-.069,.044,.19,.15,'#6b7b7a');
+   spindle(.044,.125,.101,.072,steel);
+   spindle(.125,.155,.072,.117,'#adb7b0');
+   spindle(.155,.17,.117,.099,steel);
+   spindle(.17,.18,.064,.06,'#4b6165');
+  }
+ }else if(sub){
   for(const side of [-1,1]){
    // Shaped side console with a continuous raised grab handle.
    const s=(x,y,z)=>[side*x,y,z];
@@ -795,6 +1173,10 @@ function helm(id){const p=painter(),sub=id==='sub',motor=id==='speedboat',brass=
    bent(p,'#a89574',lip,.006,'m',5,.012);
    bent(p,'#91a29b',[s(.68,-.473,-.956),s(.723,-.349,-.924),s(.843,-.271,-.942),s(.976,-.239,-1.044)],.021,'m',9,.058);
    bent(p,'#48595a',[s(.737,-.341,-.926),s(.785,-.309,-.932),s(.843,-.271,-.942)],.029,'h',9,.036);
+   // Grip sleeves terminate in steel lock collars bolted to the sill.
+   p.rod('#a6b6a9',s(.725,-.35,-.926),s(.74,-.339,-.927),.033,'m',10);
+   p.rod('#a6b6a9',s(.839,-.275,-.942),s(.854,-.269,-.951),.033,'m',10);
+   p.rod('#465e60',s(.683,-.49,-.978),s(.696,-.435,-.949),.042,'m',10,.035);
    for(let j=0;j<3;j++){
     const x=.575+.054*j;
     p.rod('#16272d',s(x,-.45,-1.02),s(x,-.391,-.952),.019,'h',9);
@@ -807,20 +1189,45 @@ function helm(id){const p=painter(),sub=id==='sub',motor=id==='speedboat',brass=
   for(const side of [-1,1])for(const y of [-.40,-.53])
    p.rod('#a3afa5',[side*.398,y,-1.018],[side*.398,y,-.973],.008,'m',7);
  }
- const gy=top-.076,gx=motor?-.185:sub?-.262:-.236;
- // Contrasting coaming lip and gentle shoulder return keep low-third shapes
- // readable; the centre glass is always clear. No extra transparent pass.
- const seam=Array.from({length:19},(_,j)=>{const x=-1.16+j*2.32/18;return [x,top-Math.abs(x)**1.7*.060+.004,-1.026];});
- p.line(sub?'#b79a69':motor?'#f0d6ac':'#c6a474',seam,.006,'h',4);
- const face=(x,y,w,hh,c,z)=>q(x,y,w,hh,c,z);
- function ring(x,y,r,c){bezel(p,c,[x,y,fr+.013],r,r,r*.058,'m',32);}
- function dial(x,y,r){face(x,y,r*2.25,r*2.25,sub?'#213434':'#1c3033',fr+.010);ring(x,y,r,motor?'#d2b68a':'#9fb1a9');
-  for(let j=0;j<17;j++){const a=(.73+1.54*j/16)*PI,L=j%4===0?.65:.79;tick([x+L*r*Math.cos(a),y+L*r*Math.sin(a)],[x+.90*r*Math.cos(a),y+.90*r*Math.sin(a)],j%4===0?.004:.002,cMark(j),fr+.019);}
+ // Keep the engraved scale and the live pointer on the same arc.
+ const needleStart=2.48,needleSweep=5.03;
+ const gy=sub?top-.076:top-.10,gx=bridge?.speedX??(motor?-.185:sub?-.262:-.236);
+ // Each instrument sits inside an actual stepped casting. The face and
+ // contrasting marks occupy the same three batches as the rest of the helm.
+ const plate=(x,y,w,h,z,metal,colour)=>{
+  const rim=(d,l)=>{
+   const a=w*.5+d,b=h*.5+d,r=.23*b;
+   const points=[[-a+r,-b],[a-r,-b],[a,-b+r],[a,b-r],[a-r,b],[-a+r,b],[-a,b-r],[-a,-b+r],[-a+r,-b]];
+   return points.map(([u,v])=>[x+u,y+v,z+l]);
+  };
+  const outer=rim(.013,-.021),crest=rim(.006,.004),inner=rim(0,0);
+  strip(rim(.013,forward-z),outer,'#1c2e34');
+  strip(outer,crest,metal,'m');strip(crest,inner,'#29383a');
+  const v=inner.slice(0,-1).flat(),ix=[];
+  for(let i=1;i<7;i++)ix.push(0,i,i+1);
+  p.add('h',colour,meshGeo(v,ix));
+ };
+ function dial(x,y,r){
+  const n=28,ring=(u,d)=>Array.from({length:n+1},(_,j)=>{
+   const a=TAU*(j%n)/n;
+   return [x+u*r*Math.cos(a),y+u*r*Math.sin(a),fr+d];
+  });
+  const base=ring(1.16,0),collar=ring(1.085,.021),rim=ring(1.00,.023),seat=ring(.94,.015);
+  strip(base,collar,'#3d4d51','m');
+  strip(collar,rim,motor?'#edcd96':'#c0c6bc','m');strip(rim,seat,'#678189','m');
+  const v=[x,y,fr+.015,...seat.slice(0,n).flat()],ix=[];
+  for(let j=0;j<n;j++)ix.push(0,j+1,1+(j+1)%n);
+  p.add('l',sub?'#152b31':'#11242b',meshGeo(v,ix));
+  for(let j=0;j<=32;j++){
+   const a=PI/2+needleStart-needleSweep*j/32,major=j%8===0,minor=j%2===1;
+   const at=u=>[x+u*r*Math.cos(a),y+u*r*Math.sin(a)];
+   tick(at(major?.65:minor?.83:.77),at(.91),major?.0042:minor?.0014:.0024,j>=28?'#e7a365':'#e0e3c9',fr+.019);
+  }
+  p.rod('#d7cdb0',[x,y,fr+.021],[x,y,fr+.029],.006,'m',7);
  }
- function cMark(j){return j>=14?'#e7a365':'#e0e3c9';}
  // A tiny vector alphabet for etched instrument legends. The glyphs are
  // batched faces, not a texture or a font download.
- const strokes={K:[[[0,0],[0,1]],[[.66,0],[0,.54],[.68,1]]],T:[[[0,0],[.72,0]],[[.36,0],[.36,1]]],
+ const strokes={W:[[[0,0],[.12,1],[.36,.53],[.61,1],[.72,0]]],K:[[[0,0],[0,1]],[[.66,0],[0,.54],[.68,1]]],T:[[[0,0],[.72,0]],[[.36,0],[.36,1]]],
   C:[[[.71,.12],[.52,0],[.18,0],[0,.22],[0,.78],[.17,1],[.55,1],[.71,.86]]],
   H:[[[0,0],[0,1]],[[.70,0],[.70,1]],[[0,.50],[.70,.50]]],
   A:[[[0,1],[.34,0],[.70,1]],[[.14,.64],[.54,.64]]],
@@ -830,36 +1237,78 @@ function helm(id){const p=painter(),sub=id==='sub',motor=id==='speedboat',brass=
   G:[[[.7,.14],[.52,0],[.18,0],[0,.24],[0,.78],[.18,1],[.52,1],[.7,.80],[.7,.56],[.39,.56]]]};
  const word=(str,x,y,sz,c)=>{let cur=x;for(const ch of str){
   for(const line of strokes[ch]||[])for(let i=1;i<line.length;i++){const aa=line[i-1],bb=line[i];tick([cur+aa[0]*sz,y-aa[1]*sz],[cur+bb[0]*sz,y-bb[1]*sz],sz*.12,c,fr+.024);}cur+=sz*.96;}};
- const cardW=motor?.36:sub?.76:.78,cx=motor?gx+.006:0;face(cx,gy-.009,cardW,.161,sub?'#688079':motor?'#bb9869':'#8b9b90',fr-.001);
- face(cx,gy-.009,cardW-.014,.148,sub?'#223b3c':'#26383e',fr+.002);dial(gx,gy,.064);word('KT',gx-.015,gy-.013,.018,'#e5d0a3');
+ if(bridge)bridgeStation(p,id,bridge,{gy,fr,plate,face,word});
+ else plate(0,gy-.005,motor?.685:sub?.75:.777,sub?.149:.174,fr,
+       sub?'#76938b':motor?'#bd9a6e':'#a6b3a6',sub?'#26403f':'#263c42');
+ dial(gx,gy,.064);
+ word('KT',gx-.015,gy-.013,.018,'#e5d0a3');
  if(motor){
-  dial(.154,gy-.005,.051);word('LOG',.131,gy-.014,.016,'#cccfbd');
-  tick([.154,gy-.005],[.174,gy+.022],.0035,'#eecb92',fr+.025);
-  for(let j=0;j<3;j++)p.ell(j===0?'#d6a169':'#96b4a8',[.265+j*.033,gy-.006,fr+.015],[.008,.008,.004],'l',8);
- }else{
-  const ux=sub?.016:.095,uy=gy+.004;face(ux,uy,.265,.114,'#4e6665',fr+.009);face(ux,uy,.254,.104,sub?'#203e41':'#2d5158',fr+.012);
+  dial(.168,gy,.058);word('LOG',.146,gy-.014,.016,'#cccfbd');
+  tick([.168,gy],[.188,gy+.027],.0035,'#eecb92',fr+.025);
+  // Recessed switch bank with a narrow pilot light over each rocker.
+  for(let j=-1;j<=1;j++){
+   const x=j*.044;
+   face(x,gy,.035,.088,'#0c181c',fr+.009);
+   p.box('#6c7a70',[x,gy-.012,fr+.017],[.026,.049,.015],'m');
+   face(x,gy+.027,.023,.009,j<0?'#e8a861':'#8bcab8',fr+.020);
+   face(x,gy-.023,.019,.004,'#a7b6a7',fr+.026);
+  }
+ }else if(!bridge){
+  const ux=sub?.016:.095,uy=gy+.004;
+  face(ux,uy,.269,.121,'#0b1a1d',fr+.009);
+  face(ux,uy,.254,.108,sub?'#163537':'#173b43',fr+.012);
   word(sub?'DEPTH':'CHART',ux-.114,uy+.042,.018,'#e2c68d');
-  // A lightly etched contour diagram rather than a false moving GPS map.
-  // Terrain-colour strokes remain visible without drawing over the horizon.
+  // Etched contours and faint graticule stay below the lettering.
+  for(let k=-3;k<=3;k++)face(ux+k*.034,uy-.012,.0014,.069,'#326064',fr+.014);
+  for(let k=-1;k<=1;k++)face(ux,uy-.012+k*.027,.234,.0014,'#326064',fr+.014);
   for(let k=0;k<3;k++){const pts=[];for(let j=0;j<9;j++){const a=j/8,yy=sub?-.024+.010*k+.015*Math.sin(a*5.7+k*.4):-.023+.010*k+.014*Math.sin(a*7.5+k*.3);pts.push([ux-.111+.221*a,uy+yy]);}
    for(let j=1;j<pts.length;j++)tick(pts[j-1],pts[j],.0022,k===1?'#c9b880':'#78aaa6',fr+.018);}
-  for(const side of [-1,1]){const ax=ux+side*.145;face(ax,uy+.01,.008,.028,'#c7b27f',fr+.016);face(ax,uy-.027,.008,.013,'#88a7a0',fr+.016);}
+  for(const side of [-1,1]){const ax=ux+side*.147;face(ax,uy+.01,.008,.028,'#c7b27f',fr+.016);face(ax,uy-.027,.008,.013,'#88a7a0',fr+.016);}
  }
- if(!sub){const wc=motor?-.393:.397,wy=motor?-.519:-.536,wz=-.855,rr=motor?.113:.122;p.tor(motor?'#7c5037':'#584c40',[wc,wy,wz],rr,.013,I,'h',28);
-  for(let j=0;j<3;j++){const a=PI/2+j*TAU/3;p.rod(brass,[wc,wy,wz],[wc+rr*.90*Math.cos(a),wy+rr*.90*Math.sin(a),wz],.0065);}
-  p.ell('#bda47b',[wc,wy,wz+.008],[.017,.017,.009],'m',10);}
- // Near-view helm furniture: a lever with a leather palm rest on the runabout,
- // twin warm-wood grips for the cruiser; rim detailing stays below the horizon.
- if(!sub){const z=-.988,x=motor?.572:-.566,y=top-.14;p.box('#394646',[x,y,z],[motor?.117:.173,.067,.043]);
-  for(const side of motor?[0]:[-1,1]){const xx=x+side*.040;p.rod('#c4baa1',[xx,y,z+.016],[xx,y+.083,z+.061],.008,'m',7);cushion(p,motor?'#744f3f':'#916847',[xx,y+.085,z+.062],[.018,.014,.029],.75,12);}}
- // Keep the 21 depth segments last in the existing emissive batch.
- // Only their colours change, and only when a whole metre changes.
- if(sub){
-  const x=.24,y=gy+.007;
-  face(x+.021,y,.139,.091,'#142c31',fr+.012);
-  const m=x+.061;
-  for(const [a,b,c,d] of [[0,0,0,1],[0,1,.4,.46],[.4,.46,.8,1],[.8,1,.8,0]])
-   tick([m+.021*a,y-.026+.021*b],[m+.021*c,y-.026+.021*d],.0026,'#d8c793',fr+.022);
+ if(!sub&&!bridge){
+  for(const side of [-1,1])for(const y of [gy-.063,gy+.055])
+   p.rod('#b6b6a8',[side*(motor?.32:.366),y,fr-.006],[side*(motor?.32:.366),y,fr+.008],.006,'m',6);
+  // Tapered spokes meet the metal hub behind the leather steering rim.
+  const wc=motor?-.427:.446,wy=-.478,wz=-.858,rr=motor?.136:.146;
+  bezel(p,motor?'#835338':'#634435',[wc,wy,wz],rr,rr,.017,'h',32);
+  for(let j=0;j<3;j++){
+   const a=.14+j*TAU/3;
+   const spoke=(r,w,d)=>[wc+Math.cos(a)*r-Math.sin(a)*w,wy+Math.sin(a)*r+Math.cos(a)*w,wz+d];
+   p.quad(['#6d7978','#c4ccbd','#899698','#526669'],spoke(.017,-.023,-.021),spoke(rr,-.011,0),spoke(rr,.011,0),spoke(.017,.023,-.021),'m');
+   p.quad('#344044',spoke(.038,-.005,-.014),spoke(rr*.77,-.003,-.002),spoke(rr*.77,.003,-.002),spoke(.038,.005,-.014),'h');
+  }
+  p.rod('#37454a',[wc,wy,forward],[wc,wy,wz-.043],.048,'h',10,.033);
+  p.rod('#bfbda7',[wc,wy,wz-.045],[wc,wy,wz+.008],.04,'m',14,.033);
+  p.rod('#1f3035',[wc,wy,wz+.006],[wc,wy,wz+.014],.025,'h',14);
+  tick([wc,wy+.012],[wc,wy-.01],.003,brass,wz+.016);
+  tick([wc-.011,wy],[wc+.011,wy],.003,brass,wz+.016);
+  // The throttles travel in individual slots in a raised metal gate.
+  const x=motor?.554:-.561,y=top-.134,z=-.946;
+  plate(x,y,motor?.125:.189,.127,z,'#9ba8a6','#354242');
+  for(const side of motor?[0]:[-1,1]){
+   const xx=x+side*.041;
+   face(xx,y,.027,.101,'#132326',z+.005);
+   for(let j=-2;j<=2;j++)face(xx+.026,y+j*.022,.010,.003,'#c2bca8',z+.008);
+   p.rod('#bdc8ba',[xx,y-.021,z],[xx,y+.058,z+.079],.009,'m',7);
+   cushion(p,motor?'#975d40':'#aa754d',[xx,y+.063,z+.081],[.027,.021,.037],.67,10);
+   p.rod('#c2b9a1',[xx,y+.063,z+.111],[xx,y+.063,z+.12],.012,'m',8,.009);
+  }
+ }
+ // Last lens vertices are the dynamic bars. Nothing else in the
+ // static shell or instrument cluster needs a buffer update in use.
+ if(bridge)for(let i=0;i<10;i++){
+  const x=bridge.powerX-.05+i*.011;
+  const h=.023+.0046*i;
+  face(x,gy-.029+h/2,.0078,h,'#26454a',fr+.016);
+ }
+ if(sub||bridge){
+  const x=sub?.24:bridge.courseX-.005,y=sub?gy+.007:gy-.011;
+  if(sub){
+   face(x+.021,y,.139,.091,'#142c31',fr+.012);
+   const m=x+.061;
+   for(const [a,b,c,d] of [[0,0,0,1],[0,1,.4,.46],[.4,.46,.8,1],[.8,1,.8,0]])
+    tick([m+.021*a,y-.026+.021*b],[m+.021*c,y-.026+.021*d],.0026,'#d8c793',fr+.022);
+  }
   const bars=[[0,1,.79,1],[.8,.95,.8,.05],[.8,-.05,.8,-.95],
    [0,-1,.79,-1],[0,-.95,0,-.05],[0,-.05,0,.95],[0,0,.79,0]];
   for(let i=0;i<3;i++)for(const [a,b,c,d] of bars){
@@ -867,26 +1316,40 @@ function helm(id){const p=painter(),sub=id==='sub',motor=id==='speedboat',brass=
    tick([dx+.024*a,y+.026*b],[dx+.024*c,y+.026*d],.0047,'#26454a',fr+.021);
   }
  }
- const obj=p.end(sub?'Research bubble observation seat':motor?'Open runabout helm':'Wheelhouse helm');
- const needle=new T.Mesh(meshGeo([-.0022,-.008,0,.0022,-.008,0,.001,.049,0,-.001,.049,0],[0,1,2,0,2,3]),new T.MeshBasicMaterial({name:'Marine instrument needle',color:'#f6bb81',side:T.DoubleSide}));needle.name='Live marine speed';needle.position.set(gx,gy,fr+.026);obj.add(needle);obj.userData.syncInstruments=state=>{let val=Number(state?.indicatedSpeed??state?.speed??0);if(!Number.isFinite(val))val=0;needle.rotation.z=2.48-5.03*lim(Math.abs(val)/(state?.profile?.maxSpeedKts*1852/3600||(motor?25:sub?3.65:9.3)),0,1);};
- if(sub){
+ const obj=p.end(bridge?.name??(sub?'Research bubble observation seat':motor?'Open runabout helm':'Wheelhouse helm'));
+ // A conservative interior of the opaque coaming in camera slopes.
+ // The curved edge is inset from every segment, even at wide aspect.
+ obj.userData.panelCover=[1.20,.88,-top/1.04+.009,.069];
+ obj.userData.marineHelm=true;
+ const needle=new T.Mesh(meshGeo([-.0022,-.008,0,.0022,-.008,0,.001,.049,0,-.001,.049,0],[0,1,2,0,2,3]),new T.MeshBasicMaterial({name:'Marine instrument needle',color:'#f6bb81',side:T.DoubleSide}));needle.name='Live marine speed';needle.position.set(gx,gy,fr+.026);obj.add(needle);obj.userData.syncInstruments=state=>{let val=Number(state?.indicatedSpeed??state?.speed??0);if(!Number.isFinite(val))val=0;needle.rotation.z=needleStart-needleSweep*lim(Math.abs(val)/(state?.profile?.maxSpeedKts*1852/3600||bridge?.maxSpeed||(motor?25:sub?3.65:9.3)),0,1);};
+ if(sub||bridge){
   const colors=obj.getObjectByName('Instrument and navigation lenses').geometry.attributes.color;
   const masks=[63,6,91,79,102,109,125,7,127,111],start=colors.count-21*4;
-  const on=new T.Color('#a7edda'),off=new T.Color('#26454a'),speed=obj.userData.syncInstruments;
-  let previous=-1;
+  const on=new T.Color(bridge?.light??'#a7edda'),off=new T.Color('#26454a'),speed=obj.userData.syncInstruments;
+  const bar=(i,c)=>{for(let k=0;k<4;k++)colors.setXYZ(i+k,c.r,c.g,c.b);};
+  let previous=-1,power=-1;
   obj.userData.syncInstruments=state=>{
    speed(state);
-   const depth=Number.isFinite(state?.depth)?lim(Math.round(state.depth),0,999):0;
-   if(depth===previous)return;
-   previous=depth;
-   for(let digit=0,place=100;digit<3;digit++,place/=10){
-    const mask=place>1&&depth<place?0:masks[Math.floor(depth/place)%10];
-    for(let j=0;j<7;j++){
-     const c=mask&(1<<j)?on:off;
-     for(let k=0;k<4;k++)colors.setXYZ(start+(digit*7+j)*4+k,c.r,c.g,c.b);
-    }
+   const reading=sub?(Number.isFinite(state?.depth)?lim(Math.round(state.depth),0,999):0):
+    Number.isFinite(state?.heading)?(Math.round(state.heading)%360+360)%360:-2;
+   const lever=state?.enginePower??state?.throttle;
+   const level=sub?-1:Number.isFinite(lever)?lim(Math.round(lever*10),0,10):0;
+   if(reading===previous&&level===power)return;
+   colors.clearUpdateRanges();
+   if(level!==power){
+    for(let j=0;j<10;j++)bar(start-40+j*4,j<level?on:off);
+    power=level;
+    colors.addUpdateRange((start-40)*3,40*3);
    }
-   colors.clearUpdateRanges();colors.addUpdateRange(start*3,21*4*3);colors.needsUpdate=true;
+   if(reading!==previous){
+    previous=reading;
+    for(let digit=0,place=100;digit<3;digit++,place/=10){
+     const mask=reading<0?64:sub&&place>1&&reading<place?0:masks[Math.floor(reading/place)%10];
+     for(let j=0;j<7;j++)bar(start+(digit*7+j)*4,mask&(1<<j)?on:off);
+    }
+    colors.addUpdateRange(start*3,21*4*3);
+   }
+   colors.needsUpdate=true;
   };
  }
  return obj;}
@@ -896,7 +1359,9 @@ import {facetedShip} from './faceted-ships.js';
 const surfaceFactories={lun,earthrace,seashadow:facetedShip,zumwalt:facetedShip};
 export function buildMarineModel(id){
  if(Object.hasOwn(surfaceFactories,id)){
-  const {plane,camera}=surfaceFactories[id](id),cockpit=helm(id==='earthrace'?'speedboat':'yacht');
+  const {plane,camera}=surfaceFactories[id](id);
+  camera.sightPitch=-.058;
+  const cockpit=helm(id,plane,camera);
   const box=new T.Box3().setFromObject(plane,true),w=box.max.x;
   const tip=[w,0,0],airflowAnchors={tip,innerTip:[w*.8,0,0],overWing:[w*.6,0,0],nose:[0,0,box.min.z]};
   Object.assign(plane.userData,{aircraftId:id,vehicleId:id,noAircraftAirflow:true,airflowAnchors:{wingtipLeft:[-w,0,0],wingtipRight:tip}});

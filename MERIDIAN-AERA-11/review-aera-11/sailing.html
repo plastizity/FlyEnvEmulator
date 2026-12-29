@@ -1,0 +1,70 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>MERIDIAN · 风浪、云影与潜航</title>
+<link rel="icon" href="data:,">
+<link rel="stylesheet" href="comparison.css">
+<style>
+@media(min-width:840px){
+ nav{grid-template-columns:repeat(6,1fr)}
+ nav button{display:block;font-size:14px}
+ nav img{display:block;width:100%;margin-bottom:6px}
+}
+</style>
+</head>
+<body>
+<header><strong>MERIDIAN　/　AERA 11</strong><a href="index.html">环境图集 ↗</a></header>
+<main>
+<section>
+<div><h1>风浪、云影与潜航</h1><p>拖动分界线，或用左右方向键对照两次航行。左侧为 147bb26，右侧为更新版。</p></div>
+<a id="fly" href="../Planet-Flight-Offline.html?seed=893&amp;terrainSite=coast&amp;weatherSeed=35&amp;aircraft=yacht&amp;sea=front&amp;sunHour=16.4">载入所选起点 ↗</a>
+</section>
+<nav aria-label="选择航行画面">
+<button data-shot="front" aria-pressed="true"><img src="images/sailing-front.png" alt="">迎向雨带</button>
+<button data-shot="coast" aria-pressed="false"><img src="images/sailing-coast.png" alt="">游艇驾驶台</button>
+<button data-shot="storm" aria-pressed="false"><img src="images/sailing-storm.png" alt="">三体船迎浪</button>
+<button data-shot="spray" aria-pressed="false"><img src="images/sailing-spray.png" alt="">快艇破浪</button>
+<button data-shot="reef" aria-pressed="false"><img src="images/sailing-reef.png" alt="">礁脊与沙沟</button>
+<button data-shot="port" aria-pressed="false"><img src="images/sailing-port.png" alt="">舷窗下的珊瑚</button>
+</nav>
+<figure>
+<div id="frame">
+<img id="current" alt="游艇穿越雨带" src="images/sailing-front.png">
+<div id="previous"><img id="old" alt="上一版游艇" src="images/sailing-front-old.png"></div>
+<span id="left">上一版</span><span id="right">更新版</span><i aria-hidden="true"></i>
+<input type="range" min="0" max="100" value="40" aria-label="上一版画面占比">
+</div>
+<div class="actions">
+<button id="zoom" aria-pressed="false">放大细节</button>
+<button id="before">只看上一版</button><button id="after">只看更新版</button>
+<a id="original" href="images/sailing-front.png">查看原图 ↗</a>
+</div>
+<figcaption aria-live="polite"><h2 id="title"></h2><p id="note"></p></figcaption>
+</figure>
+<aside>
+<p>雨带边缘 · 有效波高<strong>2.50 米</strong>天气种子 35</p>
+<p>风暴海域 · 有效波高<strong>5.44 米</strong>同一时刻的另一处水域</p>
+<p>有效波高由六组波的能量估算，单个浪头的高度会变化。切到驾驶舱按 H 关闭天气，观察光影和浪涌各自恢复的过程。<a href="../docs/SAILING-11.md">生成方法与实测 ↗</a></p>
+</aside>
+<section><div><h2>同一机位的光影</h2>
+<p>对照「迎向雨带」和<a href="images/sailing-clear.png">关闭天气的游艇</a>，留意船尾右侧的碎光。再对照「舷窗下的珊瑚」和<a href="images/sailing-night.png">同一浅礁的夜景</a>，看右边的探照灯照亮了哪些珊瑚。</p></div></section>
+<section><div><h2>复看航程</h2>
+<p>两版都用世界种子 893、标准画质、1 倍渲染和 960 × 540 画幅。雨带和风暴是新增起点，左图在旧版手动设置相同的起点和航向。船体俯仰和驾驶位视线随版本变化。截图已隐藏屏幕提示。游艇和快艇约在出发 1.2 秒后取景，三体船和潜航器取自起点。</p>
+<p>点「载入所选起点」，再点「出航」或「开始潜航」。按 C 切换视角，P 暂停，R 重新出发。也可以按 K 从侧后方跟拍。</p></div></section>
+</main>
+<footer><a href="marine.html">早期船迹与礁区对照 ↗</a><a href="../Planet-Flight-Offline.html?seed=893&amp;terrainSite=coast&amp;weatherSeed=893&amp;aircraft=sub&amp;sunHour=22.5&amp;cinema=1">夜潜跟拍 ↗</a></footer>
+<script src="comparison.js"></script>
+<script>
+initComparison('sailing',{
+ front:['雨带边缘的反光','观察船尾两侧。浪面朝向不断改变，云层的灰蓝色和透过云隙的暖光交替出现。','72% 72%',16.4,'coast','yacht',false,35,'front'],
+ coast:['从驾驶台看船首','按 C 进入驾驶舱。栏杆沿着前甲板收向船首，迎面涌浪会短暂挡住更远的水面。','53% 62%',17.1,'coast','yacht',false,35],
+ storm:['三体船驶入风暴','按 C 从弧形窗柱间望向狭长的船艏。观察风把远处的雨幕吹向哪边，再看浪脊上白沫的走向。','52% 67%',13.4,'coast','earthrace',false,35,'storm'],
+ spray:['从两舷看浪花分开','艇身在波峰上抬起，落水后重新推开两侧的水。浪脊上的白沫受风拉长，船尾的泡沫则沿航迹消散。','64% 72%',13.4,'coast','speedboat',false,35,'storm'],
+ reef:['沙沟两侧的礁台','看右侧礁壁上层叠的珊瑚，向下是碎石和沙槽。远处岩脊受水体遮蔽，蓝绿色逐渐加深。','74% 73%',13.4,'coast','sub',false,893],
+ port:['透过舷窗观察光柱','按 C 从水下 12 米的驾驶位看向礁顶。观察光线穿过浪底、掠过珊瑚分枝和沙地时的明暗变化。','65% 57%',13.4,'coast','sub',false,893]
+});
+</script>
+</body>
+</html>

@@ -23,35 +23,93 @@ const {chromium}=require('playwright'),assert=require('node:assert/strict');
    document.querySelector('#fh-start').click();key('KeyP');
    await frame();await frame();
    const m=s.marineDisplay,r=s.renderer,gl=r.getContext(),results=[];
+   const bits=gl.getParameter(gl.DEPTH_BITS),early=bits>=24&&s.camera.near>=.15;
+   const inspect=()=>{
+    const draw=[];
+    s.scene.traverseVisible(o=>{
+     if(!o.material)return;
+     const mat=o.material,p=r.properties.get(mat).currentProgram;
+     if(!p)return;
+     const fs=gl.getShaderSource(p.fragmentShader);
+     if(fs)draw.push({name:mat.name,local:fs.includes('#undef USE_LOGDEPTHBUF'),
+       fog:fs.includes('#define FOG_EXP2'),boat:fs.includes('#ifdef FOG_EXP2\n#undef USE_LOGDEPTHBUF')});
+    });
+    return draw;
+   };
    const render=()=>{
     r.render(s.scene,s.camera);
     const w=gl.drawingBufferWidth,h=gl.drawingBufferHeight,pixels=new Uint8Array(w*h*4);
     gl.readPixels(0,0,w,h,gl.RGBA,gl.UNSIGNED_BYTE,pixels);
     return {pixels,tri:r.info.render.triangles};
    };
+   // Freeze the sub and compare what the pilot actually sees. At night
+   // remove both the cones on the reef and scattering on the sight line.
+   const lights={dayPixels:0,left:0,right:0};
+   async function checkPort(day){
+    const t=s.worldSeconds,eye=s.camera.position.clone();
+    s.setSolarHour(22.5);await frame();await frame();
+    if(!s.paused||t!==s.worldSeconds||!eye.equals(s.camera.position)||m.stats.seaKey!==0)
+     throw Error('Night changed the dive or left a solar key active');
+    const night=render().pixels,arm=m._bed.uLampArm.value,path=m._bed.uLampPath.value;
+    const offset=arm.clone(),gain=path.w,w=gl.drawingBufferWidth;
+    try{
+     arm.setScalar(0);path.w=0;
+     const unlit=render().pixels;
+     // Compare the green channel in 8-bit display space, well above
+     // the one-level rounding differences between repeated MSAA draws.
+     for(let j=1;j<night.length;j+=4){
+      if(day[j]-night[j]>16)lights.dayPixels++;
+      if(night[j]-unlit[j]>12)lights[(j>>2)%w<w/2?'left':'right']++;
+     }
+    }finally{
+     arm.copy(offset);path.w=gain;s.setSolarHour(13.4);await frame();await frame();
+    }
+   }
    for(let i=0;i<3;i++){
     if(i){key('KeyC');await frame();await frame();}
     if(!m.underwater||s.mode!==i||!s.paused)throw Error('Missing stable underwater view');
     const batch=m.reef;
     const clipped=batch.drawn,bedClipped=m.bottom.geometry.drawRange.count/3;
     const a=render();
+    const list=inspect();
+    if(!list.length||list.some(o=>o.local!==early||o.boat&&!o.fog))
+     throw Error('Submerged depth mismatch '+JSON.stringify(list));
     const full=batch.show(null,m.world.quaternion),bedFull=m.bedVisibility.restore();
-    const b=render();
+    const cover=s.terrain.material.uniforms.uPanelCover.value,mask=cover.clone();
+    if((mask.x>0)!==(i===1))throw Error('Inconsistent sub console mask');
+    cover.set(0,0,0,0);const b=render();cover.copy(mask);
     let diff=0,max=0;
     for(let j=0;j<b.pixels.length;j++){
      const d=Math.abs(a.pixels[j]-b.pixels[j]);if(d)diff++;max=Math.max(max,d);
     }
     results.push({mode:i,clipped,full,bedClipped,bedFull,diff,max,submitted:a.tri,all:b.tri,error:gl.getError()});
+    if(i===1)await checkPort(a.pixels);
    }
    s.setEnvironmentQuality('low');await frame();await frame();
    const low=m.stats.reefInstances;
    const start=s.flight.pos.clone();key('KeyP');
    for(let i=0;i<8;i++)await frame();
    if(s.paused||!m.underwater||s.aera.snapshot().stopped||s.flight.pos.distanceTo(start)<=0)throw Error('Dive motion');
-   return {results,low,depth:s.flight.waterDepth,colonies:m.stats.colonies,gl:gl.getError()};
+   const depth=s.flight.waterDepth;
+   key('KeyP');await frame();await frame();
+   // Cross the boundary with the same live hull materials and switch back.
+   const pos=s.flight.pos.clone().normalize(),heading=s.flight.heading;
+   const transitions=[];
+   for(const level of [0,-12]){
+    s.flight.reset(pos,heading,level);s.flight.setOceanEnvironment(s.weather,true,s.worldSeconds);
+    await frame();await frame();
+    render();
+    const wet=m.underwater;
+    if(wet!==(level<0)||!!s.scene.fog?.isFogExp2!==wet)throw Error('Water crossing '+level);
+    const list=inspect().filter(a=>a.boat);
+    if(early&&(!list.length||list.some(a=>a.fog!==wet)))throw Error('Stale hull program');
+    transitions.push({wet,materials:list.length});
+   }
+   return {results,lights,low,depth,bits,transitions,colonies:m.stats.colonies,gl:gl.getError()};
   });
   console.log(JSON.stringify(result));
   assert.deepEqual(errors,[]);assert.equal(result.gl,0);
+  assert(result.lights.dayPixels>10000&&result.lights.left>500&&result.lights.right>500);
   assert(result.depth>14&&result.depth<32);
   assert(result.low<result.results[0].full&&result.low>0);
   for(const r of result.results){

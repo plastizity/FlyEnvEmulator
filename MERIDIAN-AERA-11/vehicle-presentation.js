@@ -79,7 +79,8 @@ export class VehiclePresentation{
         if(o.isMesh&&o.material?.isMeshStandardMaterial&&!o.material.transparent)
           o.castShadow=o.receiveShadow=true;
       });
-      applyVehicleFinish(m.cockpit,this.#radial,{cockpit:true,groundLobe:this.#groundLobe,cabin:this.#cabin});
+      applyVehicleFinish(m.cockpit,this.#radial,{cockpit:true,groundLobe:this.#groundLobe,cabin:this.#cabin,
+        hullLight:id==='sub'?this.#hullLight:null});
       record.lod=new VehicleLOD(m.plane);
       let cockpitTri=0;m.cockpit.traverse(o=>{if(o.isMesh&&o.geometry)cockpitTri+=(o.geometry.index?.count||o.geometry.attributes.position.count)/3;});
       record.cockpitStats={level:'cockpit',projectedPx:null,triangles:cockpitTri,baseTriangles:cockpitTri};

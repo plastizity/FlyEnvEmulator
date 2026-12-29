@@ -4,6 +4,12 @@ const clamp=(v,a,b)=>Math.max(a,Math.min(b,v));
 const finite=(v,f)=>Number.isFinite(v)?v:f;
 const unit=v=>clamp(finite(v,.5),0,1);
 const mix=(a,b,t)=>a+(b-a)*t;
+// Ease marine tracking through the clearance limit. This rounded maximum
+// keeps both straight segments exact outside an 80 cm band on each side.
+function marineFloor(value,floor){
+  const band=.8,blend=Math.max(0,band-Math.abs(value-floor));
+  return Math.max(value,floor)+blend*blend/(4*band);
+}
 const defaultOrbit=base=>clamp(finite(base,60),6,15000000);
 const ORBIT_MAX=30000000;
 function rangeValue(z,lo,mid,hi){
@@ -101,7 +107,7 @@ export class VehicleCameraRig {
     this.X=new T.Vector3(1,0,0);this.Y=new T.Vector3(0,1,0);
     this._dir=new T.Vector3();this._camWorld=new T.Vector3();this._north=new T.Vector3();this._east=this.X.clone();
     this._up=this.Y.clone();this._upLook=this.Y.clone();this._look=new T.Vector3();this._m=new T.Matrix4();
-    this.viewQ=new T.Quaternion();this.chaseQ=new T.Quaternion();this.lastMode=-1;this.lastMount=null;this.lastShot=null;this._trackAft=new T.Vector3();this._heave=0;
+    this._sight=new T.Quaternion();this.viewQ=new T.Quaternion();this.chaseQ=new T.Quaternion();this.lastMode=-1;this.lastMount=null;this.lastShot=null;this._trackAft=new T.Vector3();this._heave=0;
     this.view={position:this._camWorld,target:this._look,up:this._upLook,fov:camera.fov};
   }
   update(flight,origin,dt,mode,orbit,mount,reset=false){
@@ -114,7 +120,12 @@ export class VehicleCameraRig {
     const U=this._up.copy(pos).normalize(),C=this._camWorld,look=this._look,upLook=this._upLook;
     if(mode===1){
       C.fromArray(mount.seat).applyQuaternion(q).add(pos);
-      this.viewQ.copy(q);camera.quaternion.copy(this.viewQ);
+      // The piloting sightline can look down through an observation
+      // bubble or over a bow. Keep the eye on the physical seat and
+      // retain the full attitude of the craft, including heel and trim.
+      this.viewQ.copy(q);
+      if(mount.sightPitch)this.viewQ.multiply(this._sight.setFromAxisAngle(this.X,mount.sightPitch));
+      camera.quaternion.copy(this.viewQ);
     } else if(mode===2){
       // Orbit with geodetic north rather than the airframe: even an inverted
       // aeroplane will not rotate the observer's horizon.
@@ -180,13 +191,14 @@ export class VehicleCameraRig {
         const altitude=pos.length()-this.R;
         rise+=trim;
         if(sub){
-          // Ease between the two sides of the wave envelope on surfacing.
-          // At steep angles, swing out along the waterline to clear the dome.
-          const t=clamp((finite(flight.depth,-altitude)-.2)/1.5,0,1);
-          const above=Math.max(rise,Math.max(waves+.55,1.6)-altitude);
-          const below=Math.min(rise,-waves-.4-altitude);
+          // A larger wave envelope takes the lens farther on surfacing.
+          // Ease over a little more of the climb to avoid a sudden tilt.
+          const t=clamp(finite(flight.depth,-altitude)/(1.9+.1*waves),0,1);
+          const above=marineFloor(rise,marineFloor(waves+.55,1.6)-altitude);
+          const below=-marineFloor(-rise,waves+.4+altitude);
           rise=mix(above,below,t*t*(3-2*t));
-        }else rise=Math.max(rise,waves+.55-altitude);
+        }else rise=marineFloor(rise,waves+.55-altitude);
+        // At steep angles, swing out along the waterline to clear the dome.
         reach=Math.max(reach,Math.sqrt(Math.max(0,d*d-rise*rise)));
         look.copy(pos).addScaledVector(aft,-(sub ? .045 : .088)*length)
           .addScaledVector(U,trim+(sub ? .004 : .079)*size);
@@ -210,7 +222,7 @@ export class VehicleCameraRig {
     }
     camera.position.copy(C).sub(origin);camera.updateMatrixWorld(true);
     // Diagnostics expose the actual rendered pose, never an alternate camera.
-    if(mode===1){look.set(0,0,-1).applyQuaternion(q).add(C);upLook.copy(this.Y).applyQuaternion(q);}
+    if(mode===1){look.set(0,0,-1).applyQuaternion(this.viewQ).add(C);upLook.copy(this.Y).applyQuaternion(this.viewQ);}
     this.view.fov=camera.fov;
     return C;
   }
@@ -230,6 +242,7 @@ export class VehicleCameraRig {
     else if(typeof this.elevation==='function')height=Math.max(0,finite(this.elevation(U),0));
     else if(Number.isFinite(f.altitude)&&Number.isFinite(f.agl))height=Math.max(0,f.altitude-f.agl);
     const floor=R+height+1.6;
-    if(radius<floor)C.multiplyScalar(floor/radius);
+    const safe=f.marine&&this.lastMode===0?marineFloor(radius,floor):floor;
+    if(radius<safe)C.multiplyScalar(safe/radius);
   }
 }

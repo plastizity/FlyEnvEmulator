@@ -7,14 +7,23 @@
 import {Vector3 as V,Quaternion as Q,Matrix4} from './vendor/three.module.min.js';
 import {R} from './terrain.js';
 import {oceanDepth,findOceanSpawn,reefClearDepth} from './ocean-floor.js';
-import {sampleHullWaves,sampleOceanWaves,oceanWaveGain,createSeaEnvironment,sampleSeaEnvironment,configureSea} from './ocean-waves.js';
+import {sampleHullWaves,sampleOceanWaves,oceanWaveGain,createSeaEnvironment,sampleSeaHistory,mixSeaHistory,configureSea} from './ocean-waves.js';
 
-const K=1852/3600,DEG=180/Math.PI,UP=new V(0,1,0),EPS=1e-7;
+const K=1852/3600,DEG=180/Math.PI,UP=new V(0,1,0),EPS=1e-7,GRAVITY=9.81;
 const clamp=(x,l,h)=>Math.min(h,Math.max(l,x));
 const near=(x,y,rate,h)=>x+(y-x)*(-Math.expm1(-rate*h));
 // Analytic critically damped 2nd-order spring for a held target over h.
 // Bounded even when JS frames arrive irregularly; settled values are invariant.
 function spring(s,xKey,vKey,target,w,h,e){const d=s[xKey]-target,v=s[vKey],k=v+w*d;s[xKey]=target+(d+h*k)*e;s[vKey]=(v-w*h*k)*e;}
+// The supporting surface moves between samples. Damping relative to a
+// fraction of its encounter velocity lets the hull rise with long waves
+// while inertia filters short chop. Exact solution for a ramp of speed u
+// under x'' = w² (target - x) + 2w (carry*u - v).
+function waveSpring(s,xKey,vKey,priorKey,target,w,carry,h){
+ const prior=s[priorKey],u=(target-prior)/h,lag=2*(1-carry)*u/w;
+ const d=s[xKey]-prior+lag,v=s[vKey]-u,k=v+w*d,e=Math.exp(-w*h);
+ s[xKey]=target-lag+(d+h*k)*e;s[vKey]=u+(v-w*h*k)*e;s[priorKey]=target;
+}
 const axis=x=>Number.isFinite(x)?clamp(x,-1,1):0;
 const spec=o=>Object.freeze({...o,marine:true,kind:o.id==='sub'?'submersible':'surface',throttleLabel:'动力',speedKts:o.maxSpeedKts,ref:null,refMetric:'虚构民用游戏设定，非实船性能或潜水参数'});
 // Surface game settings only. Display scale and steering are independent of real vessels.
@@ -55,7 +64,7 @@ export class MarineState{
   this.marine=true;this._sample=sampleDepth;
   this.pos=new V();this.vel=new V();this.q=new Q();this.airVelocity=new V();this.rates=new V();
   this._u=new V();this._track=new V();this._uc=new V();this._tc=new V();this._east=new V();this._north=new V();this._side=new V();this._probe=new V();this._beam=new V();
-  this.seaEnvironment=null;this._seaPacket=createSeaEnvironment();this._seaSwitchTime=NaN;this._seaEnabled=null;this._seaWindFrom=new V();
+  this.seaEnvironment=null;this._seaPacket=createSeaEnvironment();this._seaSwitchTime=NaN;this._seaEnabled=null;this._seaFrom=createSeaEnvironment();
   this._wave={height:0,hullHeight:0,foreSlope:0,sideSlope:0,gx:0,gy:0,gz:0,verticalVelocity:0};
   this._bow=new V();this._deck=new V();this._right=new V();this._roof=new V();this._back=new V();this._basis=new Matrix4();
   this.setProfile(id);this.reset(initialUnit||findOceanSpawn(),90,this.profile.spawnAltitude);
@@ -63,11 +72,14 @@ export class MarineState{
  // Optional shared water packet. Raw weather is sampled at the vessel, NEVER
  // the orbit camera. Only water samples change; propulsion/control/geometry do not.
  setOceanEnvironment(weather,enabled,worldTime){
-  const first=!this.seaEnvironment;const p=this._seaPacket,old=this.seaEnvironment?.strength,toggle=this._seaEnabled!==null&&!!enabled!==this._seaEnabled;
-  if(toggle)this._seaWindFrom.copy(p.seaWind);sampleSeaEnvironment(weather,enabled,this.pos,worldTime,p);
-  if(toggle){this._seaSwitchTime=worldTime;this._seaFrom=old;}
-  this._seaEnabled=!!enabled;
-  const age=worldTime-this._seaSwitchTime;if(age>=0&&age<9&&Number.isFinite(this._seaFrom)){const z=age/9,a=z*z*(3-2*z);p.strength=this._seaFrom+(p.strength-this._seaFrom)*a;p.seaWind.lerp(this._seaWindFrom,1-a);configureSea(p,this.pos,p.seed);}
+  const first=!this.seaEnvironment,p=this._seaPacket;
+  if(this._seaEnabled!==null&&!!enabled!==this._seaEnabled){
+   this._seaSwitchTime=worldTime;mixSeaHistory(this._seaFrom,p,p,0);
+  }
+  this._seaEnabled=!!enabled;sampleSeaHistory(weather,enabled,this.pos,worldTime,p);
+  const age=worldTime-this._seaSwitchTime;
+  if(age>=0&&age<9){const z=age/9;mixSeaHistory(p,this._seaFrom,p,z*z*(3-2*z));}
+  configureSea(p,this.pos,p.seed);
   p.timeOffset=worldTime-this.time;this.seaEnvironment=p;if(first&&this.time===0){this._wavePose(0,this.time,true);this._report();}return p;
  }
  setProfile(id='speedboat'){
@@ -114,6 +126,8 @@ export class MarineState{
   this._speed=p.cruiseKts*K;this._vr=this._tilt=this._pitch=this._turn=0;
   this.seaEnvironment=null;this._seaEnabled=null;this._seaSwitchTime=NaN;this.time=0;this.crashed=false;this.grounded=false;this.stalled=false;this.afterburner=false;this.afterburnerLevel=0;
   this.assist='off';this.lastImpact=null;this.blockedBy=null;this.aoa=0;this.beta=0;this.mach=0;this.density=0;this.thrustN=0;
+  this.bowImmersion=this.bowEntrySpeed=this.bowSideSlope=this._trimRate=0;
+  this._supportHeight=this._supportPitch=this._supportRoll=0;
   this.glideHeight=this.glideRate=0;this.heave=this.heaveRate=this.wavePitch=this.waveRoll=this._wavePitchRate=this._waveRollRate=0;
   this._wavePose(0,0,true);this._report();return this;
  }
@@ -182,51 +196,91 @@ export class MarineState{
    u.copy(uc);t.copy(tc);this.waterDepth=ahead;this._keelDepth=keel;newDepth=Math.min(newDepth,Math.max(0,keel-p.clearance));
   }
   this.depth=newDepth;
+  // Heel follows the lateral acceleration of the moving hull. A stopped
+  // pivot has no banking force. Keep each profile's full-speed roll limit.
+  const maxYaw=p.turn*(feel?gameSteeringScale(feel,1):1);
+  const heel=Math.atan(this._speed*this._turn/GRAVITY)/Math.atan(vmax*maxYaw/GRAVITY);
+  this._tilt=near(this._tilt,p.tilt*clamp(heel,-1,1),feel?.attitudeResponse??2.75,h);
+  const trim=this._pitch;
   if(feel){
-   // Filtered helm response drives deck attitude, not raw pointer input. The
-   // acceleration cue is capped and is deliberately independent of hull waves.
-   const steerResponse=clamp(this._turn/(p.turn*gameSteeringScale(feel,ratio)),-1,1);
+   // Propulsion trim and wave-induced pitch remain independent.
    const trimAccel=clamp((this._speed-speedBefore)/(h*1.6),-1,1);
-   this._tilt=near(this._tilt,steerResponse*p.tilt*ratio,feel.attitudeResponse,h);
    this._pitch=near(this._pitch,isSub?11*clamp(this._vr/dz,-1,1):feel.trim*ratio+feel.accelTrim*trimAccel,feel.attitudeResponse,h);
   }else{
-   this._tilt=near(this._tilt,steer*p.tilt*ratio,2.75,h);
    this._pitch=near(this._pitch,isSub?11*clamp(this._vr/dz,-1,1):(p.id==='speedboat'?3.6:1.0)*ratio,1.8,h);
   }
+  this._trimRate=(this._pitch-trim)/h;
  }
  _wavePose(h,time,initial){
   const p=this.profile,u=this._u,t=this._track,S=this._wave;
   this.waveStrength=oceanWaveGain(this._keelDepth);
   if(p.id==='sub'){
-   // A surfaced sightseeing capsule rides the free surface. Blend continuously
-   // through the upper three mean-depth metres so neither the hull nor its
-   // low-set observation port snaps when crossing the waterline. No induced
-   // rolling, and exactly the existing piloted motion below the skin layer.
+   // Blend the surfaced capsule into the swell without moving its
+   // observation port relative to the hull or inducing roll at depth.
    sampleOceanWaves(u,time,S,this.seaEnvironment);this.waveHeight=S.height*this.waveStrength;
-   const x=clamp(1-this.depth/3,0,1),r=x*x*x*(x*(6*x-15)+10),prior=this.heave;
+   // The quintic has peak slope 1.875. A layer at least twice the
+   // wave envelope prevents a trough reversing the climb command.
+   // Round the transition from the usual 3 m to keep velocity continuous.
+   const peak=(this.seaEnvironment?.maxHeight??0)*this.waveStrength;
+   const layer=peak>2?2*peak:3+Math.max(0,peak-1)**2;
+   const x=clamp(1-this.depth/layer,0,1),r=x*x*x*(x*(6*x-15)+10),prior=this.heave;
    this.heave=Math.max(p.clearance+this.depth-this._keelDepth,r*this.waveHeight);
    // Includes both the encounter rate along the moving path and changing depth
    // exposure. Surface datum and the pilot's depth command remain independent.
    this.heaveRate=initial||h<=0?0:(this.heave-prior)/h;return;
   }
-  const side=this._side.crossVectors(t,u).normalize();
-  sampleHullWaves(u,time,t,side,p.length,p.span,S,this.seaEnvironment);this.waveHeight=S.height*this.waveStrength;
+  const side=this._side.crossVectors(t,u).normalize(),arm=.32*p.length;
+  sampleHullWaves(u,time,t,side,p.length,p.span,S,this.seaEnvironment,arm);
   const speedFraction=clamp(this._speed/(p.maxSpeedKts*K),0,1),fast=p.id==='speedboat',g=this.waveStrength;
+  this.waveHeight=S.height*g;
   // Smooth, speed-driven game transition. Stay within the marine shoreline guard.
   if(p.id==='lun'&&!initial){
    const t=clamp((speedFraction-.46)/.34,0,1);
    spring(this,'glideHeight','glideRate',4.8*t*t*(3-2*t),1.94,h,Math.exp(-1.94*h));
   }
-  const H=S.hullHeight*g*(1-.94*this.glideHeight/4.8), // speed naturally changes encounter frequency through travel
-        PT=Math.atan(S.foreSlope*g)*(fast?.94+.13*speedFraction:.82+.03*speedFraction)*DEG,
-        RL=-Math.atan(S.sideSlope*g)*(fast?.96: .88)*DEG;
-  if(initial){this.heave=H;this.wavePitch=PT;this.waveRoll=RL;return;}
-  const wh=fast?5.2+1.45*speedFraction:2.8+.35*speedFraction,wa=fast?4.50+.85*speedFraction:2.37+.26*speedFraction;
-  spring(this,'heave','heaveRate',H,wh,h,Math.exp(-wh*h));const ea=Math.exp(-wa*h);
-  spring(this,'wavePitch','_wavePitchRate',PT,wa,h,ea);spring(this,'waveRoll','_waveRollRate',RL,wa,h,ea);
-  // A hard shelf can rise more quickly than a damped hull can settle. Respect
-  // the same generic clearance constraint as horizontal shoreline motion.
-  const low=p.clearance-this._keelDepth;if(this.heave<low){this.heave=low;this.heaveRate=Math.max(0,this.heaveRate);}
+  let height=S.hullHeight*g*(1-.94*this.glideHeight/4.8);
+  let pitch=Math.atan(S.foreSlope*g)*(fast?.94+.13*speedFraction:.82+.03*speedFraction)*DEG;
+  const roll=-Math.atan(S.sideSlope*g)*(fast?.96:.88)*DEG;
+  if(initial){
+   this.heave=this._supportHeight=height;
+   this.wavePitch=this._supportPitch=pitch;
+   this.waveRoll=this._supportRoll=roll;
+  }else{
+   // The planing bow takes a little extra load as it buries its shoulder
+   // in the next crest. Release continuously as the stem clears the water.
+   if(fast){
+    // Compare water and hull at the same instant, including on coarse steps.
+    const estimate=(this._pitch+this.wavePitch+h*this._wavePitchRate)/DEG;
+    const wet=Math.max(0,g*S.bowHeight-this.heave-h*this.heaveRate-arm*Math.tan(estimate));
+    const lift=.28*speedFraction*wet*wet/(.20+wet);
+    height+=.32*lift;pitch+=Math.atan(lift/arm)*DEG;
+   }
+   const wh=fast?5.2+1.45*speedFraction:2.8+.35*speedFraction;
+   // At planing speed a rapid change in water slope acts over less of
+   // the waterline. Filter attitude more than vertical hull motion.
+   const wa=fast?4.35-.50*speedFraction:2.37+.26*speedFraction;
+   const previous=this.heave,freeFallSpeed=this.heaveRate-GRAVITY*h;
+   waveSpring(this,'heave','heaveRate','_supportHeight',height,wh,fast?.48:.39,h);
+   // A retreating wave cannot pull the keel down faster than gravity.
+   // Follow the free-fall parabola until pressure can support the hull.
+   if(this.heaveRate<freeFallSpeed){
+    this.heave=previous+(freeFallSpeed+.5*GRAVITY*h)*h;
+    this.heaveRate=freeFallSpeed;
+   }
+   waveSpring(this,'wavePitch','_wavePitchRate','_supportPitch',pitch,wa,.20,h);
+   waveSpring(this,'waveRoll','_waveRollRate','_supportRoll',roll,.78*wa,.14,h);
+   // A hard shelf can rise more quickly than a damped hull can settle.
+   const low=p.clearance-this._keelDepth;if(this.heave<low){this.heave=low;this.heaveRate=Math.max(0,this.heaveRate);}
+  }
+  // Measure at the forward spray shoulder in a horizontal waterline
+  // frame. Positive values mean wetter, entering, and starboard lower.
+  const contact=1-this.glideHeight/4.8,theta=(this._pitch+contact*this.wavePitch)/DEG;
+  const pitchRate=(this._trimRate+contact*this._wavePitchRate-this.glideRate*this.wavePitch/4.8)/DEG;
+  const waterRate=S.bowVerticalVelocity+this._speed*S.bowForeSlope+this._turn*arm*S.bowSideSlope;
+  const slope=Math.tan(theta);
+  this.bowImmersion=g*S.bowHeight-this.heave-this.glideHeight-arm*slope;
+  this.bowEntrySpeed=g*waterRate-this.heaveRate-this.glideRate-arm*pitchRate*(1+slope*slope);
+  this.bowSideSlope=g*S.bowSideSlope+Math.tan((this._tilt+contact*this.waveRoll)/DEG)/Math.cos(theta);
  }
  _report(){
   const u=this._u,t=this._track,p=this.profile;

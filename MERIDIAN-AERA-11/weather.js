@@ -32,6 +32,14 @@ const east=V(-Math.sin(lon),0,-Math.cos(lon)),north=V().crossVectors(home,east);
 const fwd=north.clone().multiplyScalar(Math.cos(hd)).addScaledVector(east,Math.sin(hd)).multiplyScalar(R/1000);
 const right=east.clone().multiplyScalar(Math.cos(hd)).addScaledVector(north,-Math.sin(hd)).multiplyScalar(R/1000);
 const dot=(v,x,y,z)=>v.x*x+v.y*y+v.z*z;
+// Ground inversion at the sampled point. A submerged receiver uses the
+// water surface above it even when atmospheric rendering is suspended.
+export function inversionFog(axes,phase,x,y,z,h,agl){
+ if(agl>=520||h<=.40||h>=.82)return 0;
+ const bank=.57+.28*Math.sin(dot(axes[1],x,y,z)*3.1+phase.z)
+   +.22*Math.sin(dot(axes[3],x,y,z)*1.8+phase.x);
+ return (1-smooth(75,520,agl))*smooth(.40,.61,h)*(1-smooth(.64,.82,h))*smooth(.42,.75,bank);
+}
 const makeState=()=>({label:'晴朗',cloudiness:0,precipitation:0,storm:0,visibility:140000,wind:V(),haze:0,humidity:0,
  extreme:0,gust:0,verticalWind:0,rainRate:0,rainBand:0,cloudPresence:0});
 function latticeValue(x,y,z,seed){
@@ -363,6 +371,26 @@ export class WeatherSystem{
   const a=(cell.x+this._drift.x)*1000/R,b=(cell.y+this._drift.y)*1000/R;
   return out.copy(home).multiplyScalar(Math.sqrt(Math.max(0,1-a*a-b*b)))
     .addScaledVector(fwd,a*1000/R).addScaledVector(right,b*1000/R).normalize();
+ }
+ // Read-only layer snapshot for many directional queries at one instant.
+ // Submerged observers do not publish the global cloud clock.
+ projectionFrame(t,scratch){
+  if(t===this._initializedAt)return this.renderField;
+  const {phase,drift,qLow,qMid,qHigh}=scratch;
+  this._writeSynopticFrame(t,phase,drift);
+  this._transportUniform(qLow,this.layerWind.low,1550,t);
+  this._transportUniform(qMid,this.layerWind.middle,4900,t);
+  this._transportUniform(qHigh,this.layerWind.high,10050,t);
+  return scratch;
+ }
+ // Point is already a unit radial. Keep the sampled storm outflow scratch
+ // local to the query so changes of viewpoint cannot move the rainfall core.
+ projectedDeck(v,frame,layer,out){
+  const {x,y,z}=v,{phase,drift}=frame;
+  const q=layer==='low'?frame.qLow:layer==='mid'?frame.qMid:frame.qHigh;
+  const h=this._coast(x,y,z,this._syn(x,y,z,phase),drift,out);
+  out.humidity=h;
+  return deckRegimeAt(layer,v,h,q.value,out,phase);
  }
  // Diagnostic classifier on the live world column (same seeded, advected
  // numbers as the shaders); it does not enable, spawn or override a genus.

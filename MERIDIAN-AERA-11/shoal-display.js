@@ -138,6 +138,7 @@ varying vec3 vPattern;
 `+waterLightGLSL+`
 void main(){
  #include <logdepthbuf_fragment>
+ if(belowPanel()){gl_FragColor=vec4(0.,0.,0.,1.);return;}
  vec3 n=normalize(vN);
  if(!gl_FrontFacing)n=-n;
  vec2 q=vLocal.xy;

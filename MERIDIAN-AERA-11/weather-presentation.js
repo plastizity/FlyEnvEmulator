@@ -3,8 +3,8 @@
 // history. No dynamics updates or independent weather field/clock.
 import * as T from './vendor/three.module.min.js';
 import {deckRegimeAt,lowDeckBounds,deckLowMask,deckMidMask,deckCellDensity} from './cloud-deck-regimes.js';
-import {WEATHER_FIELD_KERNEL,cloudPresence,CLOUD_PRESENCE_GLSL,CLOUD_ADVECTION_GLSL,cloudLocalHumidityGLSL,cloudHumidityGLSL,middleDeckBounds} from './weather.js';
-const {R,clamp,smooth,lerp,V,random32,makeState,dot,home,fwd,right,globeShader,coastalShader,cloudField}=WEATHER_FIELD_KERNEL;
+import {WEATHER_FIELD_KERNEL,inversionFog,cloudPresence,CLOUD_PRESENCE_GLSL,CLOUD_ADVECTION_GLSL,cloudLocalHumidityGLSL,cloudHumidityGLSL,middleDeckBounds} from './weather.js';
+const {R,clamp,smooth,lerp,V,random32,makeState,home,fwd,right,globeShader,coastalShader,cloudField}=WEATHER_FIELD_KERNEL;
 const RAIN_COUNT=420,SIDE=54;
 
 const rainVert=`
@@ -209,7 +209,7 @@ export class WeatherPresentation{
   if(this._disposed)throw Error('WeatherPresentation retired');
   const o=this._optics;
   const bankAir=this._bound?.uniforms.uDeckFog?.value;
-  if(!enabled||!pos){bankAir?.set(0,1e8,0);this._opticalOn=false;o.label='晴朗';o.cloudiness=o.precipitation=o.storm=o.humidity=o.haze=o.fog=o.immersion=o.deck=o.cloudPresence=o.extreme=o.gust=o.rainRate=o.verticalWind=o.rainBand=0;o.visibility=1e8;o.liquidMmHr=o.solidMmHr=o.precipitationMmHr=0;o.liquidFraction=o.solidFraction=o.temperatureK=o.altitudeAGLM=o.altitudeMSLM=o.surfaceElevationM=null;return o;}
+  if(!enabled||!pos){bankAir?.set(0,1e8,0,0);this._opticalOn=false;o.label='晴朗';o.cloudiness=o.precipitation=o.storm=o.humidity=o.haze=o.fog=o.immersion=o.deck=o.cloudPresence=o.extreme=o.gust=o.rainRate=o.verticalWind=o.rainBand=0;o.visibility=1e8;o.liquidMmHr=o.solidMmHr=o.precipitationMmHr=0;o.liquidFraction=o.solidFraction=o.temperatureK=o.altitudeAGLM=o.altitudeMSLM=o.surfaceElevationM=null;return o;}
   const len=Math.max(1,Math.hypot(pos.x,pos.y,pos.z)),x=pos.x/len,y=pos.y/len,z=pos.z/len,alt=Math.max(0,len-R);
   const w=this.weather.sample(pos,time,this._opticalSample),h=w.humidity;
   const gap=this._opticalPos.distanceTo(pos);
@@ -225,10 +225,7 @@ export class WeatherPresentation{
   const hGround=this.field.groundSampler()&&msl<16000?this.field.groundSampler()(this._surfaceUnit.set(x,y,z)):null;
   const ground=Number.isFinite(hGround)?Math.max(0,hGround):0,agl=msl-ground;
   o.altitudeMSLM=msl;o.surfaceElevationM=Number.isFinite(hGround)?ground:null;o.altitudeAGLM=Number.isFinite(hGround)?agl:null;
-  const fogLayer=1-smooth(75,520,agl);
-  const fogBank=fogLayer>0?.57+.28*Math.sin(dot(this.field.axes[1],x,y,z)*3.1+this.field.phase.z)
-    +.22*Math.sin(dot(this.field.axes[3],x,y,z)*1.8+this.field.phase.x):0;
-  const fog=fogLayer*smooth(.40,.61,h)*(1-smooth(.64,.82,h))*smooth(.42,.75,fogBank);
+  const fog=inversionFog(this.field.axes,this.field.phase,x,y,z,h,agl);
   const deck=this._shellImmersion(x,y,z,alt,h);
   const volume=clamp(Number.isFinite(volumeImmersion)?volumeImmersion:0)*(1-smooth(12500,15500,alt));
   const immersion=1-(1-volume)*(1-deck);
@@ -245,7 +242,7 @@ export class WeatherPresentation{
   o.cloudiness=lerp(o.cloudiness,cloudiness,blend);o.precipitation=lerp(o.precipitation,w.precipitation,blend);
   o.storm=lerp(o.storm,w.storm,blend);o.humidity=lerp(o.humidity,h,blend);
   o.fog=lerp(o.fog,fog,blend);o.haze=lerp(o.haze,haze,blend);o.immersion=lerp(o.immersion,immersion,blend);o.cloudPresence=lerp(o.cloudPresence,w.cloudPresence,blend);
-  bankAir?.set(o.haze,o.visibility,o.immersion);
+  bankAir?.set(o.haze,o.visibility,o.immersion,o.fog);
   o.deck=lerp(o.deck,deck,blend);o.extreme=lerp(o.extreme,w.extreme,blend);o.gust=lerp(o.gust,w.gust,blend);
   o.rainRate=lerp(o.rainRate,w.rainRate,blend);o.verticalWind=lerp(o.verticalWind,w.verticalWind,blend);o.rainBand=lerp(o.rainBand,w.rainBand,blend);
   o.temperatureK=w.temperatureK;o.liquidFraction=w.liquidFraction;o.solidFraction=w.solidFraction;

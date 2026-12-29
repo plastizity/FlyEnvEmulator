@@ -9,7 +9,8 @@ import {FlightAir,windComponents} from './flight-air.js';
 import { AerostatState, isAerostat } from './aerostats.js';
 import { PROFILES,gameReheatMode } from './profiles.js';
 import { MarineState, MARINE_PROFILES } from './marine-physics.js';
-import { findOceanSpawn, findReefDive } from './ocean-floor.js';
+import { findOceanSpawn, findReefDive, findSeaFront } from './ocean-floor.js';
+import { localWaterDepth } from './water-optics.js';
 import { MarineDisplay } from './marine-environment.js';
 import { WeatherSystem } from './weather.js';
 import {WeatherPresentation,isCloudWeatherBinding} from './weather-presentation.js';
@@ -103,12 +104,15 @@ function boot(renderPipeline,renderAudit) {
   const cryosphere=environmentLifetime.cryosphere=new CryosphereDisplay({parent:terrain.group,site:terrainFeatureSite(7),R,seed:WORLD_SEED,waterMask:landMask,elevation,terrainUniforms:terrain.material.uniforms,lightGLSL:PLANET_LIGHT_GLSL});
   // The aircraft solver and marine solver never share an integration state.
   const airframe=new Flight('business');
+  const seaRoute=['front','storm'].includes(bootParams.get('sea'))?bootParams.get('sea'):null;
+  const openDive=!!seaRoute||bootParams.get('dive')==='open';
   let flight=airframe, vessel=null, seaSpawn=null, reefDive=null, marineDisplay=null;
   const globalCloudDisplay=environmentLifetime.globalCloudDisplay=new GlobalCloudDisplay();
   radiation.attachSky(globalCloudDisplay.texture);
   const cloudBindings=globalCloudDisplay.attach(scene,radiation.displaySun,radiation.moonUniform);
   renderPipeline.bindMediumOwners([terrain,radiation,globalCloudDisplay]);
-  const hullLight={uReefX:{value:new THREE.Vector4()},uReefZ:{value:new THREE.Vector4()},uDive:{value:new THREE.Vector4()}};
+  const hullLight={uReefX:{value:new THREE.Vector4()},uReefZ:{value:new THREE.Vector4()},uDive:{value:new THREE.Vector4()},
+    uCausticA:{value:new THREE.Vector4()},uCausticB:{value:new THREE.Vector4()}};
   const vehiclePresentation=environmentLifetime.vehiclePresentation=new VehiclePresentation(scene,radiation.radialUniform,undefined,terrain.material.uniforms.uGroundLobe,hullLight);
   const vehicleView=new VehicleView(camera,elevation);
   const scenicPresentation=environmentLifetime.scenicPresentation=new ScenicPresentation(THREE,scene,undefined,radiation.displaySun);
@@ -126,8 +130,8 @@ function boot(renderPipeline,renderAudit) {
   const cloudDisplayDemand=renderDemand.cloud;
   // Explicit research opt-in; ordinary startup keeps the exact native
   // volume shader. Never infer GPU speed from hardware/vendor strings.
-  const cloudVolumes=environmentLifetime.cloudVolumes=new CloudVolumes(scene,radiation.displaySun,weather,{cloudTile:globalCloudDisplay.texture,billows:globalCloudDisplay.billows,atlasWork,acceleration:cloudAcceleration,...(cloudAcceleration==='column2'?{renderer:renderPipeline.borrowRendererForPreflight(),camera}:{})});
-  renderPipeline.bindFlightLayers(terrain.group,radiation.sky,globalCloudDisplay.middle,cloudVolumes.group);
+  const cloudVolumes=environmentLifetime.cloudVolumes=new CloudVolumes(scene,radiation.displaySun,weather,{cloudTile:globalCloudDisplay.texture,deckFog:cloudBindings.root.uniforms.uDeckFog,billows:globalCloudDisplay.billows,atlasWork,acceleration:cloudAcceleration,...(cloudAcceleration==='column2'?{renderer:renderPipeline.borrowRendererForPreflight(),camera}:{})});
+  renderPipeline.bindFlightLayers(terrain.group,radiation.sky,globalCloudDisplay.middle,cloudVolumes.group,terrain.material.uniforms);
   radiation.attachReceivers(terrain.material,cloudBindings,cloudVolumes,terrain);
   const cloudShadow=radiation.cloudShadow;
   const particulateOptics=environmentLifetime.particulateDisplay=new ParticulateDisplay(PARTICULATE_OPTICAL_SOURCE);
@@ -324,7 +328,12 @@ function boot(renderPipeline,renderAudit) {
     },
     particulates(c){return atmosphericDomains.Particulates.update(c.ef,cameraWorld,aera.readDomain(c.ef,'atmosphere').air);},
     lighting(c){return radiation.Lighting.update(c.ef,aera.readDomain(c.ef,'atmosphere').look,c.solar,aera.readDomain(c.ef,'clouds'));},
-    shadows(c){return radiation.Shadows.update(c.ef,cameraWorld);},
+    shadows(c){
+      const result=radiation.Shadows.update(c.ef,cameraWorld);
+      if(c.ef.marineActive)marineDisplay.light(c.ef,c.marineReceipt,c.solar,atmosphereLook,weather,
+        globalCloudDisplay.texture.image,terrain.material.uniforms,radiation);
+      return result;
+    },
     decorations(c){
       // Existing generic decorative show feedback, independent of dynamics.
       const visualReheat=!!(!c.journeyOn&&gameReheatMode(aircraftId)==='show'&&effectsDisplay.hasDecorativePorts&&afterburner&&flight.throttle>=.85&&flight.thrustN>0&&flight.assist==='off'&&!flight.crashed&&!c.ef.underwater);
@@ -381,13 +390,19 @@ function boot(renderPipeline,renderAudit) {
     }else if(marine){
       // Compute the deep-water berth only when first entering water. Choose a
       // point near the scenic coastal start, never on a shoreline or a land tile.
-      seaSpawn??=findOceanSpawn(coastDir);
+      const front=seaRoute?findSeaFront(weather,worldSeconds,seaRoute==='storm'):null;
+      if(front)seaSpawn=front.unit;
+      else seaSpawn??=findOceanSpawn(coastDir);
       vessel??=new MarineState(aircraftId,undefined,seaSpawn);vessel.setProfile(aircraftId);
-      const dive=aircraftId==='sub'&&bootParams.get('dive')!=='open'?(reefDive??=findReefDive(seaSpawn)):null;
-      vessel.reset((dive?.unit??seaSpawn).clone(),dive?.heading??COAST_SPAWN.heading,MARINE_PROFILES[aircraftId].spawnAltitude);
+      const dive=aircraftId==='sub'&&!openDive?(reefDive??=findReefDive(seaSpawn)):null;
+      vessel.reset((dive?.unit??seaSpawn).clone(),dive?.heading??front?.heading??COAST_SPAWN.heading,MARINE_PROFILES[aircraftId].spawnAltitude);
       vessel.setOceanEnvironment(weather,weatherEnabled,worldSeconds);
       flight=vessel;
-      marineDisplay??=environmentLifetime.marineDisplay=new MarineDisplay(scene,hydrosphere,sunDir,hullLight);
+      if(renderPipeline.localWaterDepth){
+        localWaterDepth(model.plane,true);
+        localWaterDepth(model.cockpit,true);
+      }
+      marineDisplay??=environmentLifetime.marineDisplay=new MarineDisplay(scene,hydrosphere,sunDir,hullLight,terrain.material.uniforms,renderPipeline.localWaterDepth);
       activeWeather=weatherEnabled?weather.sample(flight.pos,worldSeconds):null;
       effectsDisplay.hideAirflow(flight,flight.pos,mode);
     }else{
@@ -451,7 +466,7 @@ function boot(renderPipeline,renderAudit) {
   }
   syncBudget();
   const setSolarHour=h=>!renderPipeline.stopped&&solarCycle.setLocalHour(h,flight.pos,worldSeconds);
-  const hud=new HUD({weatherSeed,openDive:bootParams.get('dive')==='open',onSolarHour:setSolarHour,terrainSite:spawn.id,departure:spawn,
+  const hud=new HUD({weatherSeed,openDive,seaRoute,onSolarHour:setSolarHour,terrainSite:spawn.id,departure:spawn,
     onMobilePresentation:event=>{if(event?.isTrusted===true){requestMobilePresentation();publishMotion();}},
     onMotionEnable:event=>selectInput('motion',event),
     onMotionAuto:event=>selectInput('auto',event),
@@ -753,7 +768,7 @@ function boot(renderPipeline,renderAudit) {
       device.mobile,!!orbit.cinema,vehiclePresentation.model.plane,vehiclePresentation.vehicleLODStats?.level,worldSeconds);
     terrain.aircraftShadow.update(started&&!journeyOn?flight:null,cameraWorld,sunDir);
     terrain.setViewPolicy(camera,budget.profile,journey.active?0:(flight.vel?.length?.()??flight.speed??flight.presentationSpeedMps??0),!!orbit.cinema,budget.height*renderScale,
-      vehiclePresentation.cockpit,vehiclePresentation.cockpit?.visible?renderPipeline.extent():null);
+      vehiclePresentation.cockpit,vehiclePresentation.cockpit?.visible?renderPipeline.extent():null,underwater);
     aera.updateTerrain(viewStamp,cameraWorld,origin,underwater,environmentQuality);
     if(inspecting)renderPipeline.mark(2);
     checkGlobalReceipt(ef,globalReceipt);

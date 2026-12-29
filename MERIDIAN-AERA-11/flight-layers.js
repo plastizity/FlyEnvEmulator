@@ -31,6 +31,33 @@ const fragmentShader=`
  }
  uniform vec2 uSize,uInvCapacity;
  uniform float uLens;
+ uniform sampler2D uRainNoise;
+ uniform vec4 uRainX,uRainZ,uRainPath;
+ uniform mat3 uRainView;
+ uniform vec3 uRainUp,uRainSun;
+ // Trace two patches of falling water between the observer and cloud
+ // base, before the glass, hull, spray and near rain are drawn. Use the
+ // same volume noise and moving chart as cloud edges and wind streaks.
+ vec3 shower(vec3 c,float depth){
+   vec3 ray=normalize(uRainView*vec3(vUv*2.-1.,1.));
+   float height=dot(ray,uRainUp);
+   float distanceFade=smoothstep(uRainPath.z,uRainPath.w,depth);
+   vec2 ground=vec2(dot(ray,uRainX.xyz),dot(ray,uRainZ.xyz));
+   vec2 phase=vec2(uRainX.w,uRainZ.w);
+   // Integrate along a wind-slanted column rather than stretching
+   // isotropic noise over the sky. Keep distant rain soft at the horizon.
+   vec2 along=ground*inversesqrt(.072+dot(ground,ground));
+   vec3 a=texture2D(uRainNoise,phase+.49*along).rgb;
+   vec3 b=texture2D(uRainNoise,4.*phase+2.68*along+.047*(a.rg-.5)).rgb;
+   float sheet=clamp(.44+1.19*(a.r-.49)+.41*(b.r-.50)+.21*(b.b-.51),0.,1.);
+   float ceiling=1.-smoothstep(.105,.414,height+.145*(a.g-.5));
+   float density=uRainPath.x*distanceFade*ceiling*(.66+.34*smoothstep(.0,.082,height));
+   float forward=max(0.,dot(ray,uRainSun));
+   vec3 overcast=vec3(.124,.174,.233)*(.72+.28*forward*forward)*uRainPath.y;
+   float curtain=.26+.47*sheet;
+   vec3 shade=mix(c*.78,overcast,curtain);
+   return mix(c,shade,density);
+ }
  // Optical scatter over a small neighbourhood of the existing linear HDR
  // image. A smooth threshold protects night detail and shadow contrast.
  vec3 shoulder(vec2 coord,vec2 lo,vec2 hi){
@@ -64,6 +91,7 @@ const fragmentShader=`
      vec4 air=clouds(depth);
      c=c*(1.-air.a)+air.rgb;
    }
+   if(uRainPath.x>0.)c=shower(c,depth);
    if(uLens>0.){
      vec2 corner=vUv*2.-1.;
      // Off-axis falloff. Keep the centre of the optical field neutral.
@@ -100,7 +128,8 @@ function volumeTarget(cells){
   return rt;
 }
 export class FlightLayers{
-  constructor(scene,terrain,sky,decks,cells){
+  constructor(scene,terrain,sky,decks,cells,surface=null){
+    this.surface=surface;this.sky=sky?.material?.uniforms;
     this.resizes=0;
     this.cells=cells;this.cloudTarget=volumeTarget(cells);
     this.cloudFrames=0;this.clear=new T.Color();
@@ -118,7 +147,9 @@ export class FlightLayers{
     geo.setAttribute('position',new T.Float32BufferAttribute([-1,-1,0, 3,-1,0, -1,3,0],3));
     const m=new T.ShaderMaterial({name:'Flight / depth resolve',vertexShader,fragmentShader,
       depthTest:true,depthWrite:true,depthFunc:T.AlwaysDepth,
-      uniforms:{uCloud:{value:this.cloudTarget?.texture??null},uCloudZ:{value:this.cloudTarget?.depthTexture??null},
+      uniforms:{uRainView:{value:new T.Matrix3()},uRainX:{value:new T.Vector4()},uRainZ:{value:new T.Vector4()},
+        uRainNoise:{value:null},uRainUp:{value:new T.Vector3()},uRainSun:{value:new T.Vector3()},uRainPath:{value:new T.Vector4(0,0,0,0)},
+        uCloud:{value:this.cloudTarget?.texture??null},uCloudZ:{value:this.cloudTarget?.depthTexture??null},
         uCloudSize:{value:new T.Vector2()},uInvCloud:{value:new T.Vector2()},uLens:{value:0},uScene:{value:rt.texture},uDepth:{value:z},uSize:{value:new T.Vector2()},uInvCapacity:{value:new T.Vector2()}}});
     this.quad=new T.Mesh(geo,m);this.quad.name='Environment resolve';
     this.quad.frustumCulled=false;this.quad.visible=false;
@@ -240,6 +271,33 @@ export class FlightLayers{
       cloudFrames:this.cloudFrames,cloudWidth:this.quad.material.uniforms.uCloudSize.value.x,
       cloudHeight:this.quad.material.uniforms.uCloudSize.value.y,format:'rgba16f',frames:this.frames};
   }
+  prepareShower(camera){
+    const u=this.quad.material.uniforms,sea=this.surface,sky=this.sky;
+    const path=u.uRainPath.value,wind=sea?.uSeaBreeze?.value;
+    path.x=0;u.uRainNoise.value=null;
+    // The vessel bindings disappear on returning to an aircraft. Dry,
+    // simple, underwater and single-pass views have no rain texture reads.
+    if(!wind||wind.w<.015||!sea.uSeaQuality.value||!sky?.uOptCloud?.value||!sky.uWeatherHaze.value)return;
+    const light=sea.uSeaLight.value,wx=sky.uWeatherOptics.value;
+    const rain=T.MathUtils.smoothstep(wind.w,.015,.92)*(1-wx.x)*T.MathUtils.smoothstep(light.w,.02,.25);
+    if(rain<.002)return;
+    const inv=1/Math.log2(1+camera.far);
+    path.set(rain,light.w+.3*light.y,Math.log2(39)*inv,Math.log2(1081)*inv);
+    u.uRainNoise.value=sky.uOptCloud.value;
+    const up=u.uRainUp.value.copy(sky.uRadial.value);
+    u.uRainSun.value.copy(sky.uSun.value);
+    const x=sky.uRight.value,y=sky.uUp.value,z=sky.uForward.value;
+    u.uRainView.value.set(x.x,y.x,z.x,x.y,y.y,z.y,x.z,y.z,z.z);
+    // Project the wind at 76% of the surface speed down a nominal
+    // 8 m/s rainfall trajectory. Anchor both layers to the wind film.
+    const offset=sea.uSeaOffset.value,height=sky.uAlt.value*6371000;
+    this.rainAxis(u.uRainX.value,sea.uSeaRun.value,offset.x,camera.position,wind,up,height);
+    this.rainAxis(u.uRainZ.value,sea.uSeaReach.value,offset.y,camera.position,wind,up,height);
+  }
+  rainAxis(row,axis,offset,eye,wind,up,height){
+    const tilt=.095*axis.dot(wind);
+    row.set(axis.x+tilt*up.x,axis.y+tilt*up.y,axis.z+tilt*up.z,(offset+axis.dot(eye)+height*tilt)/3600);
+  }
   render(r,scene,camera,live){
     const reset=r.info.autoReset,hidden=this.hidden,held=this.held;
     const quad=this.quad,update=scene.matrixWorldAutoUpdate;
@@ -251,6 +309,7 @@ export class FlightLayers{
         if(this.world.has(o))held.push(o);
         else{hidden.push(o);o.visible=false;}
       }
+      this.prepareShower(camera);
       quad.material.uniforms.uCloudSize.value.set(0,0);
       const separate=this.useCloudTarget(camera);
       if(separate)this.cells.visible=false;
@@ -296,6 +355,7 @@ export class FlightLayers{
   }
   dispose(lost){
     if(this.key)this.key.shadow.autoUpdate=true;
+    this.surface=this.sky=this.quad.material.uniforms.uRainNoise.value=null;
     this.caster=this.key=null;this.quad.removeFromParent();this.world.clear();
     if(!lost){this.quad.geometry.dispose();this.quad.material.dispose();this.target.dispose();this.disableCloudTarget();}
   }

@@ -417,7 +417,7 @@ void main(){
  // remains the actual cloud optical coverage. No convolution or post blur.
  color+=meridianDeckMoon(n,ray,uDeckMoon,uSun,vLightHeight,lit,.65);
  color=meridianAerialPath(color,dist,uAerialEyeHeight,vLightHeight,sun,dot(ray,uSun));
- color=meridianDeckVeil(color,dist,sun,uAerialEyeHeight,dot(ray,uSun),lit);
+ color=meridianDeckVeil(color,dist,sun,uAerialEyeHeight,dot(ray,uSun),lit,dot(ray,n));
  gl_FragColor=vec4(color,alpha);
  #include <tonemapping_fragment>
  #include <colorspace_fragment>

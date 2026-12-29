@@ -203,7 +203,7 @@ void main(){
   // Preserve the weather module's pre-output color hook; airlight is added
   // after its storm shadow and flash, as it is on the other receivers.
   gl_FragColor.rgb=meridianAerialPath(gl_FragColor.rgb,length(vRelCamera),uMidEyeHeight,cloudHeight,sun,dot(ray,uSun));
-  gl_FragColor.rgb=meridianDeckVeil(gl_FragColor.rgb,length(vRelCamera),sun,uMidEyeHeight,dot(ray,uSun),lit);
+  gl_FragColor.rgb=meridianDeckVeil(gl_FragColor.rgb,length(vRelCamera),sun,uMidEyeHeight,dot(ray,uSun),lit,dot(ray,n));
   #include <tonemapping_fragment>
   #include <colorspace_fragment>
 }
@@ -236,7 +236,7 @@ export class GlobalCloudDisplay{
     if(!scene?.isScene||!sun?.isVector3||!moonUniform?.value?.isVector3)throw TypeError('Invalid global cloud display bindings');
     let cm=null,cloudGeo=null,middle=null;
     try{
-      cm=new T.ShaderMaterial({uniforms:{uDeckDetail:{value:0},uSun:{value:sun},uCloud:{value:this.#tile},uCloudShape:{value:this.#detail},uDeckBillows:{value:this.#billows},uDeckFog:{value:new T.Vector3(0,1e8,0)},uT:{value:0},
+      cm=new T.ShaderMaterial({uniforms:{uDeckDetail:{value:0},uSun:{value:sun},uCloud:{value:this.#tile},uCloudShape:{value:this.#detail},uDeckBillows:{value:this.#billows},uDeckFog:{value:new T.Vector4(0,1e8,0,0)},uT:{value:0},
         uDeckMoon:moonUniform,uCloudRegimePhase:{value:new T.Vector4()},uDeckMidTransport:{value:new T.Vector4(0,0,0,1)},
         uMidCapRotation:{value:new T.Quaternion()},uMidEyeHeight:{value:0},uCloudBackMid:{value:new T.Vector4(0,0,0,1)}},
         vertexShader:cv,fragmentShader:cf,transparent:true,side:T.DoubleSide,depthWrite:false});

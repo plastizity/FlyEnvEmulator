@@ -35,7 +35,7 @@ try{
  assert(points.renderOrder>wake.renderOrder);
  assert.equal(p.array.byteLength+seed.array.byteLength,12288);
  assert(!Object.values(u).some(q=>q.value?.isTexture));
- for(const k of ['uClock','uDay','uWake','uSun','uWPhase','uWAmpB'])
+ for(const k of ['uClock','uDay','uWake','uBow','uSun','uWPhase','uWAmpB','uSeaLight'])
   assert.equal(u[k],wake.material.uniforms[k]);
  for(let i=0;i<count;i++){
   assert.equal(p.getX(i),i%2?1:-1);
@@ -64,6 +64,32 @@ try{
  assert(u.uRoot.value.clone().add(origin).distanceTo(boat.pos)<1e-5);
  assert.equal(g.drawRange.count,count);
  boat.pos.copy(origin);
+
+ // A starboard-down deck puts more water on the starboard shoulder.
+ // Release loads persist briefly in the airborne sheet, unlike the bow
+ // itself which should respond to the next crest immediately.
+ const live=u.uBow.value,flying=u.uFlying.value,wind=u.uWind.value;
+ const current=east.clone().multiplyScalar(6).addScaledVector(north,-4);
+ boat.seaEnvironment={instantaneousWind:current};
+ boat.bowSideSlope=.11;boat.bowImmersion=.04;boat.bowEntrySpeed=.35;
+ boat.rates={y:-.31};
+ tick();
+ assert(live.y>live.x&&live.y>1);
+ assert(flying.y>flying.x&&flying.y<live.y);
+ assert(wind.distanceTo(new T.Vector3(-7,4,-.31))<1e-5,'wind is not relative to the moving boat');
+ const held=flying.clone(),heldLoad=live.clone(),originalWind=current.clone();
+ tick(0,origin.clone().add(shift),true);
+ assert(held.equals(flying)&&heldLoad.equals(live)&&originalWind.equals(current));
+ boat.bowSideSlope*=-1;tick();
+ assert(Math.abs(live.y-heldLoad.x)<1e-6&&Math.abs(live.x-heldLoad.y)<1e-6);
+ boat.bowEntrySpeed=-1.35;tick();
+ assert(live.x<heldLoad.y&&live.y<heldLoad.x,'exit gave the same spray as entry');
+ const exit=live.y;boat.bowImmersion=-.25;tick();assert(live.y<exit);
+ boat.seaEnvironment={seaWind:north.clone(),windSpeed:12};
+ tick();assert(wind.distanceTo(new T.Vector3(-13,-12,-.31))<1e-5);
+ boat.seaEnvironment=null;boat.rates=null;
+ boat.bowSideSlope=boat.bowImmersion=boat.bowEntrySpeed=0;
+ tick();assert(wind.distanceTo(new T.Vector3(-13,0,0))<1e-5);
 
  const limits=[];
  for(const id of ['speedboat','yacht','earthrace','seashadow','lun','zumwalt']){
@@ -98,6 +124,9 @@ try{
  boat.profile=MARINE_PROFILES.speedboat;
  display.underwater=true;assert.equal(tick(),0);display.underwater=false;
  boat.vel.copy(east).multiplyScalar(12);assert.equal(tick(),count);
+ // The previous hull was much longer. Its stern cannot stand in for the
+ // speedboat's own history, so make an actual run before braking.
+ for(let j=0;j<60;j++){boat.pos.addScaledVector(boat.vel,1/30).setLength(R);tick();}
  boat.vel.setScalar(0);assert.equal(tick(),0);
  assert(wake.visible&&wake.geometry.instanceCount>0,'missing retained stern marks');
  assert.equal(g.drawRange.count,0);

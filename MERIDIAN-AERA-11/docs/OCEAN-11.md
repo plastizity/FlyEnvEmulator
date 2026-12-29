@@ -1,5 +1,7 @@
 # MERIDIAN AERA-11 · 从船尾到礁沟
 
+本页保留 `232eea5` 到 `147bb26` 的画面与测量。后续改动见[风浪、云影和潜航验证](SAILING-11.md)。
+
 [六组同机位画面对照](../review-aera-11/marine.html) · [快艇](../Planet-Flight-Offline.html?seed=893&weatherSeed=893&terrainSite=coast&aircraft=speedboat&sunHour=15.85&cinema=1) · [浅礁](../Planet-Flight-Offline.html?seed=893&weatherSeed=893&terrainSite=coast&aircraft=sub&sunHour=13.4) · [夜潜](../Planet-Flight-Offline.html?seed=893&weatherSeed=893&terrainSite=coast&aircraft=sub&sunHour=22.5&cinema=1)
 
 开快艇转一个弯，回头看两道波脊。换成潜航器，顺着浅色沙沟走，沿途可以用两侧的礁石判断高度。按 **C** 切换视角，**K** 跟拍，**P** 暂停，**R** 回到起点。潜航时用 **W / S** 上浮和下潜。

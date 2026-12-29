@@ -402,13 +402,19 @@ function flowPanel(){
 const SHOTS={
   redwood:['晨雾红杉林','trainer',56,5.75],
   archipelago:['群岛夕照','airliner',527,17.62],
-  coast:['海岸山脊','business',893,16.02]
+  coast:['海岸山脊','business',893,16.02],
+  front:['迎向雨带','yacht',35,16.4,'front'],
+  storm:['风暴涌浪','earthrace',35,13.4,'storm'],
+  reef:['浅礁潜航','sub',893,13.4]
 };
 export function filmDeparture(href,id){
   if(!Object.hasOwn(SHOTS,id))return null;
-  const site=urlForTerrainSite(href,id);
+  const marine=isMarine(SHOTS[id][1]);
+  const site=urlForTerrainSite(href,marine?'coast':id);
   if(!site)return null;
-  const u=new URL(site),[,aircraft,weatherSeed,sunHour]=SHOTS[id];
+  const u=new URL(site),[,aircraft,weatherSeed,sunHour,sea]=SHOTS[id];
+  if(marine)u.searchParams.delete('dive');
+  if(sea)u.searchParams.set('sea',sea);else u.searchParams.delete('sea');
   u.searchParams.delete('pickOnce');
   for(const [key,value] of Object.entries({seed:893,aircraft,weatherSeed,sunHour,cinema:1}))
     u.searchParams.set(key,value);
@@ -727,7 +733,11 @@ export class HUD {
       this.set('help-note',keys+'切换载具会结束当前航段。');
     }
   }
-  berthName(id){return id==='sub'&&!this.openDive?'珊瑚礁':'开阔海域';}
+  berthName(id){
+    if(this.cb.seaRoute==='front')return '雨带前缘';
+    if(this.cb.seaRoute==='storm')return '风暴海域';
+    return id==='sub'&&!this.openDive?'珊瑚礁':'开阔海域';
+  }
   showBerth(id,vessel){
     // Direct links select the vehicle before its first frame. Show the
     // requested site immediately, then read the resolved spawn once.
@@ -736,7 +746,7 @@ export class HUD {
     if(sub&&vessel?.waterDepth>45)this.openDive=true;
     const name=this.berthName(id);
     this.set('berth',name+(vessel?' · 水深 '+NUM(vessel.waterDepth)+' 米':''));
-    this.set('start-note',sub?name+' · 水下 '+NUM(depth)+' 米':id==='lun'?'持续加速掠海 · 减速回落':'动力就绪 · 开阔水面');
+    this.set('start-note',sub?name+' · 水下 '+NUM(depth)+' 米':id==='lun'?'持续加速掠海 · 减速回落':'动力就绪 · '+(this.cb.seaRoute?name:'开阔水面'));
   }
   showAircraft(where){
     const id=where==='help'?this.pendingAircraft:this.activeAircraft,h=this.hangars[where],skin=isSkin(id),base=skin?PROFILES[SKIN_BASE[id]]:null,sea=isMarine(id),p=PROFILES[id]||MARINE_PROFILES[id]||AEROSTATS[id]||base||{},cls=FLEET[id][0];

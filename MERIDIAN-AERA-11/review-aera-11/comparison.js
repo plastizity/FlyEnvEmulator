@@ -6,7 +6,7 @@ function initComparison(prefix,shots){
   id('left').hidden=x<17;id('right').hidden=x>83;
  }
  function choose(name){
-  const [title,note,focus,hour,site,aircraft,cinema]=shots[name];
+  const [title,note,focus,hour,site,aircraft,cinema,weather,sea]=shots[name];
   for(const b of document.querySelectorAll('nav button'))b.setAttribute('aria-pressed',String(b.dataset.shot===name));
   id('title').textContent=title;id('note').textContent=note;
   id('current').src=id('original').href='images/'+prefix+'-'+name+'.png';
@@ -14,6 +14,9 @@ function initComparison(prefix,shots){
   const url=new URL(id('fly').href);url.searchParams.set('sunHour',hour);
   if(site)url.searchParams.set('terrainSite',site);
   if(aircraft)url.searchParams.set('aircraft',aircraft);
+  if(weather!=null)url.searchParams.set('weatherSeed',weather);
+  if(sea)url.searchParams.set('sea',sea);
+  else url.searchParams.delete('sea');
   if(cinema)url.searchParams.set('cinema','1');
   else url.searchParams.delete('cinema');
   id('fly').href=url;

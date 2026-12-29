@@ -125,12 +125,22 @@ vec3 meridianCloudRelief(vec3 q,vec3 sun,vec3 dir,float spacing,vec3 coarse,floa
 // rolling or flying past it reveals different sides of the same lobes.
 // Return opacity and a relative lighting factor. Keep this out of the
 // terrain shadow shader, which only needs the 2D coverage functions.
+// The shallow inversion lies between the eye and both local and distant
+// clouds. Cap the path at the layer top so zenith retains some detail.
+// Haze from a downpour alone should not hide its parent storm.
+export const CLOUD_INVERSION_GLSL=`
+uniform vec4 uDeckFog;
+float meridianInversion(float distanceM,float elevation){
+ if(uDeckFog.w<.001)return 0.;
+ float segment=min(distanceM,285./max(.04,elevation));
+ return uDeckFog.w*(1.-exp(-segment/max(110.,uDeckFog.y)));
+}`;
 export const DECK_VOLUME_GLSL=`
 uniform highp sampler3D uDeckBillows;
-uniform vec3 uDeckFog;
-vec3 meridianDeckVeil(vec3 rgb,float dist,float sun,float h,float phase,float day){
+${CLOUD_INVERSION_GLSL}
+vec3 meridianDeckVeil(vec3 rgb,float dist,float sun,float h,float phase,float day,float elevation){
  float thickness=max(.37*uDeckFog.x,1.28*uDeckFog.z);
- float fog=clamp(thickness*(1.-exp(-dist/max(110.,uDeckFog.y))),0.,.97);
+ float fog=max(meridianInversion(dist,elevation),clamp(thickness*(1.-exp(-dist/max(110.,uDeckFog.y))),0.,.97));
  return mix(rgb,meridianWeatherAir(sun,h,phase,day),fog);
 }
 // Taper unresolved shallow paths into airlight before the planet's limb.

@@ -87,7 +87,13 @@ const skyReflection=`
     float backlit=max(0.,dot(-geometryViewDir,directionalLights[0].direction));
     float wrap=1.-max(0.,dot(geometryNormal,geometryViewDir));
     rim+=key*(.1+1.7*wrap*wrap)*pow(backlit,8.)*(1.-rr);
-    if(uCabin>.5){
+    #ifdef MERIDIAN_BRIDGE
+      // The foredeck shares the helm draw but lies beyond the glazing.
+      float inside=1.-smoothstep(1.53,2.1,vViewPosition.z);
+    #else
+      const float inside=1.;
+    #endif
+    if(uCabin>.5&&inside>.0){
       // Flight decks are camera-aligned. Project the key onto the windscreen
       // and two side windows. The soft edge represents the padded coaming.
       vec3 p=-vViewPosition,L=directionalLights[0].direction;
@@ -99,14 +105,15 @@ const skyReflection=`
         *(1.-smoothstep(.54,.74,side.y))*(1.-smoothstep(.24,.53,abs(side.z+.84)));
       float shield=smoothstep(-.48,-.35,p.y+.15*p.x*p.x);
       float aperture=clamp(max(glass,sideWindow)+.36*max(L.y,0.),0.,1.)*(.15+.85*shield);
+      aperture=mix(1.,aperture,inside);
       reflectedLight.directDiffuse*=.09+.91*aperture;
       reflectedLight.directSpecular*=.04+.96*aperture;
       rim*=aperture;
       // Return of window light from the fascia. Small blue-green spill
       // concentrates at the instrument surround, leaving the glazing clear.
-      vec3 sky=mcSky*(.36+.40*shield)+mcGround*(.76-.32*shield);
+      vec3 sky=inside*(mcSky*(.36+.40*shield)+mcGround*(.76-.32*shield));
       float surround=(1.-shield)*(1.-smoothstep(.22,.66,abs(p.x)));
-      vec3 spill=vec3(.035,.115,.16)*surround;
+      vec3 spill=vec3(.035,.115,.16)*surround*inside;
       reflectedLight.indirectDiffuse+=material.diffuseColor*(sky+spill);
       reflectedLight.indirectSpecular+=material.specularColor*(.24*sky+.62*spill);
     }
@@ -126,22 +133,57 @@ const skyReflection=`
 #endif
 `;
 
-// Only the exterior research sub uses this program variant. Project the
-// physical hull and the local bottom onto the same moving caustic sheet.
+// The research sub's painted hull and observation seat share the same
+// moving caustic sheet as the seabed. Unlit instruments stay legible.
 const waterDecl=causticGLSL+'uniform vec4 uReefX,uReefZ,uDive;\n';
 const diveReflection=`
  #if defined(USE_FOG) && defined(FOG_EXP2)
   vec3 point=cameraPosition-vViewPosition*mat3(viewMatrix);
   vec2 uv=vec2(dot(uReefX,vec4(point,1.)),dot(uReefZ,vec4(point,1.)));
-  float caustic=seaFocus(uv,uDive.y);
-  float incidence=max(0.,dot(normal,mat3(viewMatrix)*uVehicleGeodeticUp));
+  float caustic=seaFocus(uv,uDive.y,uDive.x);
+  float incidence=max(0.,dot(normal,mat3(viewMatrix)*uVehicleGeodeticUp))*(1.-.45*uCabin);
   vec3 attenuation=exp(-uDive.x*vec3(.036,.013,.009));
-  vec3 direct=attenuation*(.85+1.48*caustic*incidence);
+  vec3 direct=attenuation*(.85+1.63*caustic*incidence*uDive.z);
   reflectedLight.directDiffuse*=direct;
   reflectedLight.directSpecular*=direct;
   reflectedLight.indirectDiffuse*=mix(vec3(.54,.72,.83),attenuation,.45);
-  reflectedLight.indirectDiffuse+=material.diffuseColor*vec3(.05,.079,.092)*(.55+.45*incidence);
+  reflectedLight.indirectDiffuse+=material.diffuseColor*vec3(.05,.092,.114)*(.55+.45*incidence)*(.19+.81*uDive.w);
  #endif
+`;
+// The observation port looks into a short blue-green water column.
+// Its bronze return and panel see an elliptical opening, without an
+// atmospheric horizon, sun rim or the wheelhouse's two side windows.
+const portLight=`
+  vec3 portPoint=-vViewPosition;
+  vec2 port=vec2(portPoint.x,(portPoint.y-.020)*1.29);
+  float radial=dot(port,port);
+  float opening=1.-smoothstep(.86,1.44,radial);
+  float edge=1.-smoothstep(.008,.154,abs(radial-.978));
+  float consoleFace=1.-smoothstep(-.51,-.36,portPoint.y);
+  // Occlusion from the raised instrument binnacle and the rolled edge.
+  float recess=1.-smoothstep(.31,.461,abs(portPoint.x));
+  float recessShade=recess*consoleFace*smoothstep(.98,1.051,vViewPosition.z);
+  vec3 portRay=reflect(-geometryViewDir,geometryNormal);
+  float glint=max(0.,dot(portRay,normalize(vec3(-port.x,-port.y+.43,-.34))));
+  float crown=clamp(.28+.55*geometryNormal.y-.48*geometryNormal.z,0.,1.);
+  float light=(.14+.47*opening+.46*crown+.19*edge)*(1.-.47*recessShade);
+  vec3 back=vec3(.024,.120,.146)*consoleFace*recess;
+  // Upper water is brighter. The lower half of the ring sees the
+  // instruments, and a narrow lip reflects a broken patch of daylight.
+  float windowLight=clamp(.61+.44*port.y,0.,1.);
+  vec3 fill=vec3(.34,.49,.58)*light*windowLight*(.06+.94*uDive.w);
+  float rim=glint*glint;
+  vec3 reflection=fogColor*(.26+.7*opening+rim*(1.36+2.25*edge)+.41*crown);
+  #if NUM_DIR_LIGHTS > 0
+   vec2 key=directionalLights[0].direction.xy;
+   float sheen=smoothstep(.33,.92,dot(port,key));
+   reflection+=edge*(.06+.94*uDive.w)*vec3(.44,.51,.50)*sheen;
+  #endif
+  reflectedLight.indirectDiffuse*=.3+.47*light*windowLight;
+  reflectedLight.indirectDiffuse+=material.diffuseColor*(back+fill);
+  reflectedLight.indirectSpecular+=material.specularColor*(reflection+.43*back);
+  reflectedLight.directDiffuse*=.09+.54*crown+.29*edge;
+  reflectedLight.directSpecular*=(.23+.77*uDive.w)*(.06+.71*crown+.23*edge);
 `;
 const finish={
   // [reflection exposure, bright pigment rolloff, dark backing, rough aim, metal multiplier, grain Δroughness, height m]
@@ -166,6 +208,7 @@ function kind(m){
 export function applyVehicleFinish(group,radialUniform=defaultUp,{cockpit=false,groundLobe={value:new Matrix3().multiplyScalar(0)},cabin={value:cockpit?1:0},hullLight=null}={}){
  if(!group?.traverse)return 0;
  const up=radialUniform?.value?.isVector3?radialUniform:defaultUp;
+ const bridge=cockpit&&group.userData?.marineHelm;
  let applied=0;
  group.traverse(obj=>{
   if(!obj.isMesh)return;
@@ -174,6 +217,8 @@ export function applyVehicleFinish(group,radialUniform=defaultUp,{cockpit=false,
    const k=kind(m);
    if(k==='skip'||(m.emissive&&m.emissive.getHex()!==0&&m.emissiveIntensity>0))continue;
    const a=finish[k],fn=m.onBeforeCompile,key=m.customProgramCacheKey();
+   const environment=bridge&&hullLight?
+    '\n#if defined(USE_FOG) && defined(FOG_EXP2)\n'+portLight+'\n#else\n'+skyReflection+'\n#endif\n':skyReflection;
    const f={value:new Vector3(a[0]*(cockpit?.44:1),a[1]*(cockpit?.35:1),a[2])};
    // Dashboard/small instruments: no coating ripple or loss of printed detail.
    const coat={value:new Vector4(a[3],a[4],cockpit?0:a[5],cockpit?0:a[6])};
@@ -186,11 +231,11 @@ export function applyVehicleFinish(group,radialUniform=defaultUp,{cockpit=false,
     shader.uniforms.uGroundLobe=groundLobe;shader.uniforms.uCabin=cabin;
     shader.uniforms.uVehicleGeodeticUp=up;shader.uniforms.uVehicleFinish=f;shader.uniforms.uVehicleCoat=coat;
     if(hullLight)Object.assign(shader.uniforms,hullLight);
-    shader.fragmentShader=decl+(hullLight?waterDecl:'')+s.replace('#include <color_fragment>','#include <color_fragment>'+albedo)
+    shader.fragmentShader=(bridge?'#define MERIDIAN_BRIDGE\n':'')+decl+(hullLight?waterDecl:'')+s.replace('#include <color_fragment>','#include <color_fragment>'+albedo)
          .replace('#include <normal_fragment_maps>','#include <normal_fragment_maps>'+finishLayer)
-         .replace('#include <lights_fragment_end>','#include <lights_fragment_end>'+skyReflection+(hullLight?diveReflection:''));
+         .replace('#include <lights_fragment_end>','#include <lights_fragment_end>'+environment+(hullLight?diveReflection:''));
    };
-   m.customProgramCacheKey=()=>key+'|'+tag+(hullLight?'/sub':'');patched.add(m);m.needsUpdate=true;applied++;
+   m.customProgramCacheKey=()=>key+'|'+tag+(hullLight?'/sub':'')+(bridge?'/bridge':'');patched.add(m);m.needsUpdate=true;applied++;
   }
  });
  return applied;

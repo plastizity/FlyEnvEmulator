@@ -50,6 +50,7 @@ export class RenderPipeline{
     this.#perf=new FramePerf(gl,now);this.#audit=audit===true;
     this.#capabilities=Object.freeze({webgl2:!!renderer.capabilities?.isWebGL2,threeRevision:THREE.REVISION,
       precision:renderer.capabilities?.precision??null,logarithmicDepthBuffer:!!renderer.capabilities?.logarithmicDepthBuffer,
+      depthBits:gl.getParameter?.(gl.DEPTH_BITS)??0,
       maxTextureSize:renderer.capabilities?.maxTextureSize??null,nativeDefaultFramebuffer:true});
     if(!this.#capabilities.webgl2){renderer.dispose?.();throw new RenderUnavailable('Renderer requires WebGL2');}
     this.#lostListener=e=>{e?.preventDefault?.();this.contextLost();};
@@ -63,7 +64,7 @@ export class RenderPipeline{
   setCinemaLight(light,extent,mobile,cinema,plane,lod,time){
     this.#layers?.setCinemaLight(light,extent,mobile,cinema,plane,lod,time);
   }
-  bindFlightLayers(terrain,sky,decks,cells){
+  bindFlightLayers(terrain,sky,decks,cells,surface){
     if(this.#hasWorld)throw Error('World layers already bound');
     this.#hasWorld=true;
     this.#fallback='single-pass device';
@@ -74,12 +75,15 @@ export class RenderPipeline{
     if(!this.#gl.getExtension?.('EXT_color_buffer_float')){
       this.#fallback='no float color attachment';return;
     }
-    this.#layers=new FlightLayers(this.#scene,terrain,sky,decks,cells);
+    this.#layers=new FlightLayers(this.#scene,terrain,sky,decks,cells,surface);
     this.#fallback=null;
   }
   get stopped(){return this.#state!=='ready';}
   get lost(){return this.#state==='lost';}
   get glEpoch(){return this.#epoch;}
+  // At 100 m, a 24-bit buffer and 18 cm near plane resolve about 3 mm.
+  // The submerged scene is local and uses the native framebuffer only.
+  get localWaterDepth(){return this.#capabilities.depthBits>=24&&this.#camera.near>=.15;}
   get profileEnabled(){return this.#perf.enabled;}
   // Prime shader programs against the correct colour space without a draw or
   // private render loop. An unattached mesh supplies only the material list.

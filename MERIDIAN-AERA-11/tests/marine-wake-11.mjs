@@ -10,7 +10,7 @@ import {MarineDisplay} from '../marine-environment.js';
 const up=findOceanSpawn(),east=new T.Vector3(up.z,0,-up.x).normalize();
 const north=new T.Vector3().crossVectors(up,east).normalize();
 const display=new MarineDisplay(new T.Scene(),{setVesselDisplay(){},clearVesselDisplay(){}},up);
-const {geometry:g,material}=display.wake,{mCenter,mForward,mSide,mShape}=g.attributes;
+const {geometry:g,material}=display.wake,{mCenter,mForward,mSide,mShape,mDrive}=g.attributes;
 const {uWake,uSun}=material.uniforms,vec=(a,i)=>new T.Vector3().fromBufferAttribute(a,i);
 const boat={pos:up.clone().multiplyScalar(R),vel:east.clone().multiplyScalar(16),profile:MARINE_PROFILES.speedboat,seaEnvironment:{whitecap:.24}};
 const tick=(dt,origin=boat.pos)=>{
@@ -32,6 +32,8 @@ const continuity=(start=1)=>{
   assert.equal(mSide.getW(i),mSide.getY(i-1));
   assert.equal(mShape.getY(i),mShape.getX(i-1));
   assert.equal(mShape.getZ(i),mShape.getW(i-1));
+  assert.equal(mDrive.getZ(i),mDrive.getX(i-1));
+  assert.equal(mDrive.getW(i),mDrive.getY(i-1));
   near((mForward.getW(i)-mCenter.getW(i-1))/1024,Math.round((mForward.getW(i)-mCenter.getW(i-1))/1024));
   assert(mForward.getW(i)>mCenter.getW(i));
   assert(mShape.getW(i)>mShape.getW(i-1));
@@ -46,6 +48,8 @@ try{
  assert(material.forceSinglePass&&g.isInstancedBufferGeometry);
  assert(g.index.count/3*42<=3500);
  assert.equal([mCenter,mForward,mSide,mShape].reduce((n,a)=>n+a.array.byteLength,0),2688);
+ assert(mDrive.array instanceof Int8Array&&mDrive.isInstancedBufferAttribute);
+ assert.equal(mDrive.array.byteLength,168);
  for(let j=0;j<360;j++)advance(1/30);
  assert(display._idx>42&&g.instanceCount>36);
  assert.equal(mShape.getW(0),-1);
@@ -63,6 +67,29 @@ try{
   assert(mShape.getX(i)<mShape.getX(i-1));
  }
  assert(mShape.getX(last)<.08&&mShape.getX(1)>.8);
+ assert.equal(mDrive.updateRanges[0].count,4*g.instanceCount);
+ // The cockpit can skip the entire transom strip while still retaining
+ // the live bow. A side view must see the arms extending past the eye
+ // even when every centreline is behind it. Replaying the full view
+ // must restore all the attributes without advancing or depositing.
+ const attributes=[mCenter,mForward,mSide,mShape,mDrive];
+ const packed=()=>attributes.map(a=>a.array.slice(0,4*g.instanceCount));
+ const full=packed(),total=g.instanceCount,stations=display._idx;
+ const projection=new T.PerspectiveCamera(63,16/9,.1,10000).projectionMatrix.toArray();
+ const look=(axis,offset=0)=>{
+  const eye=boat.pos.clone().addScaledVector(axis,offset).addScaledVector(up,2);
+  display._trail(boat,boat.pos,0,{eye:eye.toArray(),forward:axis.toArray(),projection});
+  assert.equal(display._idx,stations);
+ };
+ look(east);assert.equal(g.instanceCount,1);assert.equal(mShape.getW(0),-1);
+ look(north,12);assert(g.instanceCount>2&&g.instanceCount<total);
+ const visible=new Set(active().map(i=>mCenter.getW(i)));
+ for(let i=1;i<total;i++){
+  const extent=.76*Math.hypot(full[2][i*4],full[2][i*4+1]);
+  if(extent>12)assert(visible.has(full[0][i*4+3]),'lost a visible crest');
+ }
+ look(east.clone().negate());assert.deepEqual(packed(),full);
+ const clipped=total-1;
  const before=active().map(i=>vec(mCenter,i)),idx=display._idx,phase=uWake.value.w;
  const shift=new T.Vector3(32,71,-19);
  display.setSolarDirection(north);
@@ -130,6 +157,11 @@ try{
  // The first open-water frame should already trail the cruising hull.
  display.reset();
  const craft=new MarineState('speedboat',undefined,up);
+ display._trail(craft,craft.pos,0);
+ const idle=packed(),seeded=display._idx;
+ assert(seeded>8,'no wake on first cruising view');
+ display._trail(craft,craft.pos,0);
+ assert.equal(display._idx,seeded);assert.deepEqual(packed(),idle);
  const run=(seconds,input)=>{
   for(let j=0;j<seconds*30;j++){
    craft.step(1/30,input);
@@ -144,18 +176,41 @@ try{
  assert.equal(mShape.getX(g.instanceCount-1),0,'abrupt end on launch');
  run(4,{roll:.76,throttleUp:true});
  const turnCount=g.instanceCount;
+ assert(mDrive.getZ(1)>65&&mDrive.getW(1)>110);
+ assert.equal(mDrive.getX(turnCount-1),0,'fresh helm changed straight-leg foam');
+ assert(mDrive.getY(turnCount-1)<mDrive.getW(1),'fresh power changed old propeller wash');
+ const marked=vec(mCenter,3).add(craft.pos),helm=mDrive.getX(3),thrust=mDrive.getY(3);
  const newLeg=vec(mCenter,4).sub(vec(mCenter,2));
  const oldLeg=vec(mCenter,turnCount-1).sub(vec(mCenter,turnCount-3));
  assert(newLeg.angleTo(oldLeg)>.6);
  run(4,{brake:true});
  assert(craft.horizontalSpeed<.62&&g.instanceCount>4);
  assert(mShape.getW(0)>0);
+ const curved=active().find(i=>vec(mCenter,i).add(craft.pos).distanceTo(marked)<.001);
+ assert(curved!==undefined);assert.equal(mDrive.getX(curved),helm);assert.equal(mDrive.getY(curved),thrust);
  const driftCount=g.instanceCount;
  run(11,{brake:true});assert.equal(g.instanceCount,0);
  run(2,{throttleUp:true});
  assert(craft.horizontalSpeed>.62&&g.instanceCount>1);
  assert(mShape.getW(g.instanceCount-1)<2,'restart manufactured a previous path');
- console.log({metres:+length.toFixed(1),crestSpan:+arms.toFixed(1),triangles:42*g.index.count/3,turnCount,driftCount});
+ console.log({metres:+length.toFixed(1),crestSpan:+arms.toFixed(1),triangles:42*g.index.count/3,clipped,turnCount,driftCount});
+
+ // Delivery cadence may differ from time accepted by the solver.
+ // Advancing an old wake by ten simulated seconds retires its oldest
+ // marks even if the frame presenting the change is only 16 ms long.
+ craft.vel.setScalar(0);craft.time+=12;
+ display._trail(craft,craft.pos,.016);assert.equal(g.instanceCount,0);
+ craft.reset(up);
+ display._trail(craft,craft.pos,0);
+ assert(display._idx===seeded&&mShape.getW(g.instanceCount-1)<3.1);
+ // A temporarily airborne craft and a diving capsule leave their old
+ // marks in place but cannot emit a live sheet above them.
+ craft.pos.setLength(R+craft.waveHeight+.8);
+ craft.time+=.05;display._trail(craft,craft.pos,.05);
+ assert(active().every(i=>mShape.getW(i)>0));assert.equal(display._idx,seeded);
+ const sub=new MarineState('sub',undefined,up);
+ display._trail(sub,sub.pos,.05);
+ assert.equal(g.instanceCount,0);assert.equal(display._idx,0,'old hull survived a switch');
 
  // No live patch or newly deposited streaks over dry ground or pack ice.
  boat.profile=MARINE_PROFILES.speedboat;
