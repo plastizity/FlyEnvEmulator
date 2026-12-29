@@ -41,7 +41,12 @@ void main(){
  vBed=vP.xz+uPatch;
  vN=basis*n;
  vAO=.58+.47*smoothstep(-.05,.54,local.y);
- vPaint=pigment*mix(vec3(.65,.83,1.12),vec3(1.45,1.09,.70),growth.z);
+ vPaint=pigment*mix(vec3(.55,.73,1.15),vec3(1.38,1.18,.54),growth.z);
+ #ifdef CORAL
+ // Group a few colour morphs within a colony, light calcified margins.
+ vPaint*=mix(vec3(1.22,.55,1.05),vec3(1.08,.98,.90),smoothstep(.24,.47,growth.z));
+ vPaint=mix(vPaint,vec3(1.14,.94,.65),.46*smoothstep(.65,1.21,pigment.r));
+ #endif
  vec4 mv=modelViewMatrix*vec4(vP,1.);
  vRange=length(mv.xyz);
  gl_Position=projectionMatrix*mv;
@@ -53,31 +58,32 @@ const reefFS=`
 varying vec3 vP,vN,vPaint;
 varying vec2 vBed;
 varying float vRange,vAO;
+uniform sampler2D uRubble;
 `+waterLightGLSL+`
 void main(){
  #include <logdepthbuf_fragment>
  vec3 n=normalize(vN);
  if(!gl_FrontFacing)n=-n;
  vec2 p=vBed+vP.y*vec2(.6,.3);
- float speckle=stoneNoise(p*14.);
+ vec4 pores=texture2D(uRubble,p*1.13);
  float fine=1.-smoothstep(.018,.11,length(fwidth(p)));
- vec3 paint=vPaint*(.72+.49*stoneNoise(p*2.34)+fine*(speckle-.5)*.92);
+ vec3 paint=vPaint*(.68+.54*stoneNoise(p*2.34)+fine*(pores.b-.56)*.92);
  #ifdef ROCK
- float split=stoneNoise(p*vec2(4.,8.));
- float vein=abs(split+.17*speckle-.65);
- paint*=.70+.30*smoothstep(.03,.18,vein);
- paint=mix(paint,paint*vec3(1.46,.56,.72),.67*smoothstep(.59,.87,speckle));
- n=normalize(n+fine*.56*vec3(split-.5,speckle-.5,vein-.23));
+ vec4 flakes=texture2D(uRubble,p*.249+.046*pores.rg);
+ paint*=.56+.38*flakes.a+.53*(flakes.b-.5);
+ paint*=mix(vec3(.73,.92,.91),vec3(1.53,.64,.72),smoothstep(.37,.85,pores.b));
+ n=normalize(n+vec3(flakes.r-.5,.23*(pores.a-.5),flakes.g-.5)*.66);
  #else
- float polyps=stoneNoise(p*47.);
- paint*=1.+(.52*polyps-.28)*fine;
+ paint*=1.+(.53*pores.a-.31)*fine;
  #endif
  #ifdef CORAL
- paint*=vec3(1.54,.79,.88);
+ paint*=vec3(1.64,.69,.78);
  #endif
  #ifdef MASSIVE
- float seam=sin(56.*p.x+3.5*sin(9.*p.y+sin(p.x*12.)));
- paint*=1.+.31*seam*fine;
+ float maze=stoneNoise(p*7.3+.41*sin(p.yx*15.));
+ float seam=sin(maze*21.+6.*p.y);
+ paint*=1.+.37*seam*fine;
+ n=normalize(n+.46*vec3(pores.x-.5,0.,pores.y-.5)*fine);
  #endif
  gl_FragColor=vec4(waterLighting(vP,vBed,n,paint,vAO),1.);
  #include <tonemapping_fragment>
@@ -93,6 +99,48 @@ function random(n){
  return ((n^(n>>>16))>>>0)/4294967296;
 }
 const tau=2*Math.PI;
+// Tileable carbonate rubble, from centimetre-size chips to eroded seams.
+// Bake once on first immersion. RG are local slopes, B is the mineral
+// colour and A is the distance from the dark joints. Mips average both
+// gradients towards neutral as fragments shrink in the distance.
+function rubbleMap(){
+ const cells=16,n=256,mask=n-1,wrap=cells-1;
+ const map=new Uint8Array(n*n*4),height=new Float32Array(n*n);
+ const points=[];
+ for(let i=0;i<cells*cells;i++){
+  points.push({x:.1+.8*random(i+1),z:.1+.8*random(i+1011),tone:random(i+2153)});
+ }
+ for(let z=0;z<n;z++)for(let x=0;x<n;x++){
+  const k=x+n*z;
+  const a=x*cells/n+.13*Math.sin(z*(tau*11/n))+.075*Math.cos((x-2*z)*(tau*7/n));
+  const b=z*cells/n+.17*Math.sin(x*(tau*9/n))+.048*Math.cos((2*x+z)*(tau*5/n));
+  const ix=Math.floor(a),iz=Math.floor(b);
+  let d=9,next=9,tone=0;
+  for(let j=iz-1;j<=iz+1;j++)for(let i=ix-1;i<=ix+1;i++){
+   const cell=points[(i&wrap)+(j&wrap)*cells];
+   const dx=a-i-cell.x,dz=b-j-cell.z,r=dx*dx+dz*dz;
+   if(r<d){next=d;d=r;tone=cell.tone;}
+   else if(r<next)next=r;
+  }
+  const grain=random(k+9320)-.5;
+  const core=Math.min(1,3.6*(next-d));
+  height[k]=core*(.36+.64*tone)+.24*grain;
+  map[k*4+2]=Math.max(0,Math.min(255,55+105*tone+65*core+81*grain));
+  map[k*4+3]=core*255;
+ }
+ const encode=x=>127.5+127.5*Math.max(-1,Math.min(1,1.68*x));
+ for(let z=0;z<n;z++)for(let x=0;x<n;x++){
+  const k=x+n*z;
+  map[k*4]=encode(height[((x-1)&mask)+n*z]-height[((x+1)&mask)+n*z]);
+  map[k*4+1]=encode(height[x+n*((z-1)&mask)]-height[x+n*((z+1)&mask)]);
+ }
+ const texture=new T.DataTexture(map,n,n);
+ texture.wrapS=texture.wrapT=T.RepeatWrapping;
+ texture.magFilter=T.LinearFilter;texture.minFilter=T.LinearMipmapLinearFilter;
+ texture.generateMipmaps=texture.needsUpdate=true;
+ texture.name='Reef / limestone fragments';return texture;
+}
+
 function colony(kind){
  const g=new T.InstancedBufferGeometry(),p=[],index=[],color=[];
  function add(x,y,z,c,l=1){
@@ -198,11 +246,13 @@ export class ReefDisplay{
   this.margin=3.5*Math.SQRT2*step;
   this.frame=new ViewFrustum();this.planes=this.frame.planes.map(p=>p.clone());
   this.eye=new T.Vector3();this.fresh=false;
+  this.rubble={value:null};
   this.shadow=new T.DataTexture(new Uint8Array(shadowSize**2),shadowSize,shadowSize,T.RedFormat);
   this.shadow.magFilter=this.shadow.minFilter=T.LinearFilter;
   this.shadow.name='Reef / local contact occlusion';
  }
  init(){
+  this.rubble.value=rubbleMap();
   const radius=Math.max(...Object.values(kinds))+this.margin;
   const steps=Math.ceil(radius/this.step);
   for(let x=-steps;x<steps;x++)for(let z=-steps;z<steps;z++){
@@ -217,7 +267,7 @@ export class ReefDisplay{
    g.setAttribute('anchor',new T.InterleavedBufferAttribute(buffer,3,0));
    g.setAttribute('ground',new T.InterleavedBufferAttribute(buffer,3,3));
    g.setAttribute('growth',new T.InterleavedBufferAttribute(buffer,4,6));
-   const m=new T.ShaderMaterial({uniforms:this.uniforms,side:T.DoubleSide,vertexShader:reefVS,fragmentShader:reefFS,
+   const m=new T.ShaderMaterial({uniforms:{...this.uniforms,uRubble:this.rubble},side:T.DoubleSide,vertexShader:reefVS,fragmentShader:reefFS,
     defines:kind==='brain'?{MASSIVE:1,CORAL:1}:kind==='grass'?{FRONDS:1}:kind==='rock'?{ROCK:1}:{CORAL:1}});
    const mesh=new T.Mesh(g,m);mesh.name=m.name='Seabed / '+kind;
    mesh.frustumCulled=false;mesh.visible=false;this.parent.add(mesh);
@@ -349,6 +399,7 @@ export class ReefDisplay{
   for(const {mesh} of Object.values(this.batches)){
    mesh.removeFromParent();mesh.geometry.dispose();mesh.material.dispose();
   }
+  this.rubble.value?.dispose();this.rubble.value=null;
   this.shadow.dispose();this.offsets.length=0;this.batches={};
  }
 }

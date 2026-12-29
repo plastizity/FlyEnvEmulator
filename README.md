@@ -14,7 +14,7 @@
 
 **边界**　地貌和天气均为合成数据。河网只在部分区域细化，涨退水主要改变外观，碰撞使用静态地表。部分植被近看可见平面。帧率取决于场景和硬件。载具参数仅供体验，请勿用于训练或导航。
 
-**首发之后**　[当前分支的离线版](MERIDIAN-AERA-11.html)增加了红杉林、电影跟拍、礁区珊瑚和鱼群，并细化了船艇与潜航器模型。[源码与场景指南](MERIDIAN-AERA-11/README.md)随分支更新。后续拟继续改善远景地貌、光照和低性能设备的帧时间稳定性。
+**首发之后**　[当前分支的离线版](MERIDIAN-AERA-11.html)增加了红杉林、电影跟拍、礁区珊瑚和鱼群，并细化了船艇与潜航器模型。[源码与场景指南](MERIDIAN-AERA-11/README.md)提供起点链接。后续拟继续改善远景地貌、光照和低性能设备的帧时间稳定性。
 
 ## English
 
@@ -27,6 +27,8 @@ A lightweight, open-source browser simulator. Fly through clouds, follow the coa
 **Limits**　Geography and weather are synthetic. Detailed drainage is regional. Water-level changes are mostly visual and collisions use static terrain. Some vegetation uses flat cards. Performance varies by scene and device. Vehicle models are for recreation only. Do not use them for training or navigation.
 
 **Since release**　The [current build](MERIDIAN-AERA-11.html) adds redwood forests, cinematic tracking, reef colonies, fish and more detailed marine vehicles. Further work on distant terrain, lighting and steadier frame times on slower devices is planned.
+
+[航迹与礁区同机位对照 / Marine comparisons](MERIDIAN-AERA-11/review-aera-11/marine.html) · [画面参考与实测 / Visual references and tests](MERIDIAN-AERA-11/docs/OCEAN-11.md)
 
 <a id="controls"></a>
 ## 操作 / Controls

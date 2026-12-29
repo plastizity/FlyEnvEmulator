@@ -27,8 +27,18 @@ function move(x,z,quality='standard'){
  return env.stats.reefInstances;
 }
 assert.deepEqual(Object.keys(reef.batches),[]);
+assert.equal(reef.rubble.value,null);
 const initial=move(0,0),step=env.stats.seabedStep;
 const p=env.bottom.geometry.attributes.position,n=Math.sqrt(p.count),centre=(n-1)/2;
+const map=reef.rubble.value;
+assert(map.isDataTexture&&map.generateMipmaps);
+assert.equal(map.image.data.byteLength,256*256*4);
+for(const mesh of [env.bottom,...Object.values(reef.batches).map(b=>b.mesh)])
+ assert.equal(mesh.material.uniforms.uRubble.value,map);
+const sky=env.bottom.geometry.attributes.skyAccess;
+const originalSky=sky.array.slice();
+assert(originalSky.every(v=>v>=.49&&v<=1));
+assert(originalSky.some(v=>v<.8)&&originalSky.some(v=>v===1));
 function record(){
  const map=new Map();
  for(const [kind,b] of Object.entries(reef.batches)){
@@ -58,8 +68,25 @@ assert.equal(Object.keys(reef.batches).length,6);
 assert(Object.values(reef.counts).every(n=>n>0));
 assert(initial>150&&initial<1600);
 assert(shade.some(v=>v>0));
-const versions=()=>[env.stats.seabedRebuilds,reef.shadow.version,...Object.values(reef.batches).map(b=>b.buffer.version)];
+const versions=()=>[env.stats.seabedRebuilds,sky.version,map.version,reef.shadow.version,...Object.values(reef.batches).map(b=>b.buffer.version)];
 const paused=versions();move(0,0);move(5,6);assert.deepEqual(versions(),paused);
+// Check the two pod lenses against their model coordinates. Rotate off
+// the tangent and rebase the view, then look under a non-diving vessel.
+const {uLamp,uAim,uLampArm,uVessel}=env.bottom.material.uniforms;
+state.q.setFromEuler(new T.Euler(.31,.57,-.43));
+for(const x of [0,15]){
+ move(x,0);
+ for(const side of [-1,1]){
+  const actual=uLamp.value.clone().addScaledVector(uLampArm.value,side).sub(uVessel.value)
+    .applyQuaternion(env.world.quaternion);
+  const expected=new T.Vector3(1.201*side,-.456,-2.27).applyQuaternion(state.q);
+  assert(actual.distanceTo(expected)<1e-9);
+ }
+ assert(Math.abs(uAim.value.dot(uLampArm.value))<1e-9);
+ assert(Math.abs(uAim.value.length()-1)<1e-9);
+}
+state.profile.id='yacht';move(0,0);assert.equal(uLampArm.value.length(),0);
+state.profile.id='sub';state.q.identity();move(0,0);
 // At a corner the eye may be 7.5 m from BOTH axes. Every nonzero root
 // on either side of the transition must occur in both patches.
 let checked=0;
@@ -75,10 +102,15 @@ function checkOverlap(a,b,x,z){
 }
 for(const [x,z] of [[15,0],[15,15],[0,-15],[-15,-15],[-15,0]]){
  move(x,z);const shifted=record();
+ // A translated bed must give the same occlusion at an overlapping point.
+ for(let i=12;i<n-12;i+=6)for(let j=12;j<n-12;j+=6)
+  assert.equal(sky.getX(i+j*n),originalSky[i+x/step+(j+z/step)*n]);
  checkOverlap(start,shifted,x*.5,z*.5);checkOverlap(shifted,start,x*.5,z*.5);
 }
 assert(checked>800);
 move(0,0);assert.deepEqual(record(),start);assert.deepEqual(reef.shadow.image.data,shade);
+assert.deepEqual(sky.array,originalSky);
+assert.equal(reef.rubble.value,map);
 const low=move(0,0,'low');assert(low<initial*.68&&low>0);
 for(const [key,r] of record()){
  const prev=start.get(key);
@@ -112,5 +144,6 @@ for(const b of Object.values(reef.batches)){
  for(const o of [b.mesh.geometry,b.mesh.material])o.addEventListener('dispose',()=>disposed++);
 }
 reef.shadow.addEventListener('dispose',()=>disposed++);
-env.dispose();env.dispose();assert.equal(disposed,13);assert.equal(scene.children.length,0);
+map.addEventListener('dispose',()=>disposed++);
+env.dispose();env.dispose();assert.equal(disposed,14);assert.equal(scene.children.length,0);
 console.log('PASS reef roots, patch margin, shading, pause, habitat and disposal',{initial,low,checked});

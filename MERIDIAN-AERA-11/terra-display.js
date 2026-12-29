@@ -536,10 +536,33 @@ function makeMat(sun,hydroBindings) {
           float nearChop=(1.-smoothstep(.26,1.68,footprint))*(1.-smoothstep(130.,940.,dist));
           if(nearChop>.001){
             vec2 uv=uSeaRipple+vec2(dot(local,OA3),dot(local,OB3))/8.7+.17*(c.ag-.5);
-            vec4 r=texture2D(uSeaAtlas,uv);
+            #ifdef MERIDIAN_WATERLINE
+             // At low camera heights the footprint is elongated along
+             // the viewing ray. Preserve the across-ray wave ridges.
+             vec4 r=texture2D(uSeaAtlas,uv,-.56);
+            #else
+             vec4 r=texture2D(uSeaAtlas,uv);
+            #endif
             vec3 cap=(r.r-.5)*OA3+(r.g-.5)*OB3;
             float energy=nearChop*(.14+.27*weather)*(.75+.58*c.a);
+            #ifdef MERIDIAN_WATERLINE
+             energy*=1.+.48*smoothstep(.097,.34,footprint);
+            #endif
             slope+=energy*cap;
+            #ifdef MERIDIAN_WATERLINE
+             // Cross-wind facets split long reflections near the hull. The
+             // integer change of basis preserves the wrapping chart phase
+             // across a rebase. Average slopes to zero towards the horizon.
+             float facets=(1.-smoothstep(.065,.59,footprint))*nearChop;
+             if(facets>.001){
+              vec2 patchUV=vec2(4.*uv.x+2.*uv.y,5.*uv.y-3.*uv.x)+.059*(r.ga-.5);
+              vec4 facetsRG=texture2D(uSeaAtlas,patchUV,-.48);
+              vec2 grad=mat2(.88,.44,-.53,.86)*(facetsRG.rg-.5);
+              slope+=(OA3*grad.x+OB3*grad.y)*(.206+.154*weather)*facets;
+              glitter=clamp(glitter+.68*(facetsRG.b-.32)*facets,0.,1.);
+              crest+=.29*(facetsRG.b-.32)*facets;
+             }
+            #endif
             crest+=nearChop*(.28*(r.b-.37)+.36*(c.b-.37));
             foam+=nearChop*smoothstep(.49,.85,weather)*smoothstep(.48,.96,c.b)*r.b*.65;
           }
@@ -610,6 +633,12 @@ function makeMat(sun,hydroBindings) {
     body+=vec3(.004,.082,.075)*shelf*(.35+.65*ripple)*smoothstep(.0,2.8,bedDepth);
     skyReflection*=.70+.30*sunThroughCloud;
     skyReflection+=day*vec3(.009,.017,.024)*(windPatch-.5)*mid;
+    #ifdef MERIDIAN_WATERLINE
+     // Indirect light on the lee side stays cool. Low sun tints only
+     // facets reflecting the bright horizon on the solar side.
+     float lowKey=grazing*glancing*smoothstep(.09,.95,dot(refl,uSun));
+     skyReflection+=lowKey*vec3(.37,.137,.032)*(.25+.75*sunThroughCloud);
+    #endif
     vec3 surf=mix(body,skyReflection,clamp(fresnel*(.93+.10*weather),0.,1.));
     vec3 halfSun=V+uSun;
     float ndh=clamp(dot(seaNormal,halfSun)*inversesqrt(max(1.e-8,dot(halfSun,halfSun))),0.,1.);

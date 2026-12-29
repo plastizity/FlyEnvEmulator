@@ -7,6 +7,7 @@ import {R,landMask,WORLD_SEED} from './terrain.js';
 import {marineWaveGLSL,makeOceanWaveUniforms,transportOceanWaves} from './hydrosphere-display.js';
 import {createOceanWaveFrame,writeOceanWaveFrame,sampleOceanWaves,oceanWaveGain,OCEAN_WAVE_ENVELOPE} from './ocean-waves.js';
 import {sampleOceanFloor} from './ocean-floor.js';
+import {BowSpray} from './bow-spray.js';
 import {BedVisibility} from './bed-visibility.js';
 import {ReefDisplay} from './reef-display.js';
 import {waterLightGLSL} from './water-optics.js';
@@ -31,12 +32,13 @@ const logv='\n#include <logdepthbuf_vertex>\n';
 const logf='\n#include <logdepthbuf_fragment>\n';
 const sfvert=vhead+`
 attribute vec2 substrate;
+attribute float skyAccess;
 uniform vec2 uPatch;
 varying vec2 st,vHabitat;
 varying vec3 vP,vN;
-varying float viewRange;
+varying float viewRange,vSkyAccess;
 void main(){
- st=position.xz+uPatch;vP=position;vN=normal;vHabitat=substrate;
+ st=position.xz+uPatch;vP=position;vN=normal;vHabitat=substrate;vSkyAccess=skyAccess;
  vec4 e=modelViewMatrix*vec4(position,1.);
  viewRange=length(e.xyz);gl_Position=projectionMatrix*e;`+logv+'}';
 // Opaque-last fill for the open water between the bed and the wave ceiling.
@@ -50,34 +52,46 @@ const veilV=`
  }`;
 const veilF=fhead+waterLightGLSL+`
  varying vec3 path;
- void main(){gl_FragColor=vec4(waterVeil(normalize(path)),1.);}`;
+ void main(){vec3 ray=normalize(path);gl_FragColor=vec4(waterVeil(ray)+headlight(ray,140.),1.);}`;
 const floorFrag=fhead+waterLightGLSL+`
 varying vec2 st,vHabitat;
 varying vec3 vP,vN;
-varying float viewRange;
-uniform sampler2D uContact;
+varying float viewRange,vSkyAccess;
+uniform sampler2D uContact,uRubble;
 void main(){`+logf+`
  vec3 n=normalize(vN);
  float width=length(fwidth(st));
  float fine=1.-smoothstep(.055,.48,width);
- float broad=stoneNoise(st*.256),cut=stoneNoise(st*1.34),fleck=stoneNoise(st*5.7);
+ float broad=stoneNoise(st*.256),cut=stoneNoise(st*1.34);
+ // Two scales of fractured pavement. Change basis and phase between
+ // scales so neither the joints nor the lighter chips form tiled rows.
+ vec4 broken=texture2D(uRubble,st*.16+.12*vec2(broad,cut));
+ vec4 shell=texture2D(uRubble,mat2(.451,-.32,.32,.451)*st+.22*vec2(cut,broad));
+ float fleck=.61*broken.b+.39*shell.b;
  float tide=1.64*stoneNoise(st*.11)+.39*sin(.96*st.x+.21*st.y);
  float phase=st.x*6.46+st.y*2.33+3.2*tide+2.1*broad;
  float rip=sin(phase)*(1.-smoothstep(.45,2.64,fwidth(phase)));
- float hard=smoothstep(.21,.82,vHabitat.x+.57*(broad-.5)+.31*(cut-.5)+.18*(fleck-.5));
+ float hard=smoothstep(.16,.76,vHabitat.x+.44*(broad-.5)+.24*(cut-.5)+.16*(fleck-.5));
  float rust=smoothstep(.24,.86,cut+.3*(broad-.5));
- vec3 sediment=mix(vec3(.314,.271,.183),vec3(.682,.611,.441),broad);
- vec3 stone=mix(vec3(.095,.105,.085),vec3(.304,.224,.142),rust);
+ vec3 sediment=mix(vec3(.367,.358,.237),vec3(.774,.737,.536),broad);
+ vec3 stone=mix(vec3(.057,.065,.043),vec3(.31,.179,.087),rust);
  float crust=smoothstep(.44,.78,.34*cut+.66*fleck)*vHabitat.y;
  stone=mix(stone,vec3(.4,.14,.181),crust*.65);
- float seam=abs(cut+.13*fleck-.49);
- stone*=.63+.37*smoothstep(.015,.12,seam);
- vec3 pigment=mix(sediment,stone,hard)*(1.+fine*.31*(fleck-.5));
- float slope=cos(phase)*.16*(1.-hard)*fine;
- n=normalize(n+vec3(slope,0.,slope*.36)+vec3(cut-.5,0.,broad-.5)*(.084+.49*hard));
+ float seam=abs(cut+.17*fleck-.57);
+ stone*=(.63+.37*smoothstep(.015,.12,seam))*(.65+.32*broken.a+.39*(fleck-.46));
+ // Rubble fans at the foot of the rock. Sand settles in the clear runs.
+ float shards=smoothstep(.58,.88,shell.b+.16*(broad-.5))*smoothstep(.03,.44,hard)
+              *(1.-smoothstep(.53,.92,hard));
+ vec3 pigment=mix(sediment,stone,hard);
+ pigment=mix(pigment,vec3(.49,.439,.30),.65*shards);
+ pigment*=1.+fine*(shell.b-.56)*.63;
+ float slope=cos(phase)*.172*(1.-hard)*fine;
+ vec2 drift=.75*(broken.rg-.5)+.43*(shell.rg-.5);
+ vec2 grade=vec2(slope,slope*.36)+drift*(.12+.91*hard);
+ n=normalize(n+vec3(grade.x,0.,grade.y));
  // Restrict baked root shadows to the common, fully populated near ring.
  float contact=texture2D(uContact,vP.xz/192.+.5).r*(1.-smoothstep(14.,22.,viewRange));
- float ao=(1.-contact)*(.86+.14*n.y)*(1.+.12*rip*(1.-hard));
+ float ao=(1.-contact)*(.87+.13*n.y)*vSkyAccess*(1.+.12*rip*(1.-hard));
  gl_FragColor=vec4(waterLighting(vP,st,n,pigment,ao),1.);
  `+fend+`
  gl_FragColor.rgb=waterTransmission(gl_FragColor.rgb,vP,viewRange);
@@ -110,7 +124,11 @@ void main(){`+logf+`
  // Use the displaced wave position, including surface tilt and wave height.
  vec3 ray=vec3(dot(toSurface,uWAxisX),dot(toSurface,up),dot(toSurface,uWAxisZ));
  vec3 point=uObserver+ray*viewRange;
- vec3 reflected=mix(vec3(.009,.066,.079),vec3(.037,.155,.177),wind);
+ // Catch broken, backlit wave edges where the underside reflects
+ // the bright upper water. Filter the caustic with the same footprint.
+ float fringe=seaFocus(st*.84,uTime)*(1.-smoothstep(.13,.82,face));
+ vec3 reflected=mix(vec3(.004,.037,.058),vec3(.029,.167,.205),wind);
+ reflected+=vec3(.048,.27,.29)*fringe*smoothstep(.08,.42,face);
  vec3 tint=mix(reflected,vec3(.18,.54,.72)*(1.18-.5*wind),window);
  float sun=max(0.,dot(normalize(ray+vec3(slopes.x,0.,slopes.y)*.69),uRefract));
  tint+=vec3(1.,.94,.76)*window*(.70*pow(sun,13.)+5.4*pow(sun,233.));
@@ -136,92 +154,118 @@ const bubbleF=fhead+`varying float a;void main(){`+logf+`
  float v=a*max(k,.34*(1.-smoothstep(.0,.68,r)))*(.58+.42*(xy.y*.5+.5));if(v<.004)discard;
  gl_FragColor=vec4(.46,.77,.70,v);`+fend+'}';
 const wakeV=vhead+marineWaveGLSL+`
-attribute vec3 mCenter,mSide,mForward;
-attribute vec4 mShape;
+attribute vec4 mCenter,mForward,mSide,mShape;
 uniform float uClock;
-uniform vec3 uSun;
-// Half-beam, hull family, sea whitecaps and distance travelled in metres.
+uniform vec3 uSun,uTrailX,uTrailZ;
+// Waterline half-beam, hull family, local whitecaps and hull odometer.
 uniform vec4 uWake;
-varying vec2 p,vFoam;
-varying vec3 vMark;
-varying vec3 vLight;
+varying vec4 vMark;
+varying vec3 vWater,vLight;
 void main(){
- p=position.xy;
- // Negative age identifies the live bow. The other patches stay anchored
- // to the tangent plane where the stern passed, even during a turn.
+ float x=position.x,t=.5+.5*position.y;
  bool bow=mShape.w<0.;
- float age=max(0.,mShape.w),energy=mShape.z;
- float fore=p.y*mShape.y,span=mShape.x;
+ vec3 loc,right;
+ float span,age,energy,path;
  if(bow){
-  float t=.5+.5*p.y;
-  if(uWake.y==1.)span*=mix(1.,.43,smoothstep(.10,.48,t)); // trimaran
-  span*=1.-.91*smoothstep(uWake.y==2. ? .78 : .59,1.,t);
+  // Track the contact line down the forebody, then peel off the chines.
+  // The centre hull of the trimaran meets the sea ahead of the floats.
+  float f=t-.5;
+  float radius=1.10-.85*smoothstep(.13,.52,f)+.44*smoothstep(.02,.47,-f);
+  if(uWake.y==1.)radius*=mix(1.,.38,smoothstep(-.31,.06,f));
+  if(uWake.y==2.)radius=mix(1.54,.96,smoothstep(-.5,.02,f));
+  span=mShape.x*radius/1.54;
+  right=mSide.xyz;loc=mCenter.xyz+mForward.xyz*(position.y*mShape.y);
+  energy=mShape.z;age=0.;path=uWake.w+position.y*mShape.y;
  }else{
-  // Match the neighbouring station's width along a straight run.
-  span-=fore*(.315-.089*energy);
+  // Both neighbours use exactly the same end section. Interpolate the
+  // two half-width vectors as well as the centreline through a bend.
+  vec2 axis=mix(mSide.xy,mSide.zw,t);
+  span=max(.01,length(axis));
+  right=(uTrailX*axis.x+uTrailZ*axis.y)/span;
+  loc=mix(mCenter.xyz,mForward.xyz,t);
+  energy=mix(mShape.x,mShape.y,t);age=mix(mShape.w,mShape.z,t);
+  path=mix(mCenter.w,mForward.w,t);
  }
- float side=p.x*span,across=abs(p.x);
- float shoulder=1.-smoothstep(.0,.265,abs(across-.76));
- float flurry=.78+.22*sin(2.7*side+fore*1.8+uClock*5.);
- float lift=energy*shoulder*flurry*(bow ? .36 : .21);
- vec3 n=normalize(cross(mSide,mForward));
- vec3 loc=mCenter+mSide*side+mForward*fore;
+ float side=x*span;
+ loc+=right*side;
+ vec3 up=cross(uTrailX,uTrailZ);
  float nearSea=1.-smoothstep(140.,700.,distance(cameraPosition,loc));
- loc+=n*(.115+lift+nearSea*marineHeight(marineXY(loc)));
- // A tilted, sunlit front and shaded inner slope give the breaker relief.
- vec3 slope=normalize(n+(mSide*sign(side)+mForward*.26)*clamp((across-.76)*4.,-.54,.54)*energy);
+ float edge=abs(x)-.76;
+ float crest=1.-smoothstep(0.,.19,abs(edge));
+ float lift=energy*(bow ? .135 : .175)*crest*(.88+.12*sin(1.5707963*path+side*.58-uClock*2.3));
+ // Keep the aerated surface below the transom and the swim platform.
+ loc+=up*(.052+lift+nearSea*marineHeight(marineXY(loc)));
+ vec3 slope=normalize(up+right*sign(x)*clamp(edge*3.,-.41,.41)*energy);
  vec3 view=cameraPosition-loc;
- vec3 halfway=uSun+view*inversesqrt(max(.0001,dot(view,view)));
- halfway*=inversesqrt(max(.0001,dot(halfway,halfway)));
- vLight=vec3(dot(n,uSun),dot(mSide,uSun),pow(max(0.,dot(slope,halfway)),38.));
- float drift=bow?uWake.w:5.*(uClock-age)+.29*age;
- vFoam=vec2(side,fore+drift)*vec2(.060,.03125);
- vMark=vec3(energy,mShape.w,side);
+ vec3 halfDir=uSun+view*inversesqrt(max(.0001,dot(view,view)));
+ halfDir*=inversesqrt(max(.0001,dot(halfDir,halfDir)));
+ vLight=vec3(dot(up,uSun),dot(right,uSun),pow(max(0.,dot(slope,halfDir)),32.));
+ vWater=vec3(side,span,path+.42*age);
+ vMark=vec4(x,energy,age,bow?t:-1.);
  vec4 mv=modelViewMatrix*vec4(loc,1.);gl_Position=projectionMatrix*mv;`+logv+'}';
 const wakeF=fhead+`
-varying vec2 p,vFoam;
-varying vec3 vMark;
-varying vec3 vLight;
+varying vec4 vMark;
+varying vec3 vWater,vLight;
 uniform float uDay;
 uniform vec4 uWake;
 uniform sampler2D uFoam;
-float wakeBell(float x){return exp(-x*x);}
+float ridge(float delta,float width){
+ float x=delta/width;
+ float bell=max(0.,1.-x*x);
+ return bell*bell;
+}
 void main(){`+logf+`
- float age=max(0.,vMark.y),rough=uWake.z;
- bool bow=vMark.y<0.;
- // Three mip-filtered scales cover eddies, streaks and aerated beads.
- float swell=texture2D(uFoam,vFoam*.25).r-.5;
- vec2 uv=vFoam+vec2(.049,-.021)*swell;
- float clumps=texture2D(uFoam,uv).r;
- float beads=texture2D(uFoam,uv*3.5).r;
- float churn=.60*clumps+.40*beads;
- float flakes=smoothstep(.27,.72,churn+.31*swell);
- float fade=bow?smoothstep(-1.,-.65,p.y)*(1.-smoothstep(.72,1.,p.y)):
-                1.-smoothstep(.03,.97,abs(p.y));
- float x=abs(p.x)+(.106+.05*rough)*swell+.068*(clumps-.5);
- float q=(x-.76)/(.081+.032*rough+.018*flakes);
- float crest=wakeBell(q),curl=wakeBell((x-.599)/.058);
- float trough=wakeBell((x-.487)/.125);
- float suds=0.;
+ float x=abs(vMark.x),age=vMark.z,beam=uWake.x,rough=uWake.z;
+ bool bow=vMark.w>=0.;
+ // Phase follows metres along the sailed path. Stretch eddies aft and
+ // let the fine bubbles disperse without re-seeding each new section.
+ vec2 uv=vWater.xz*vec2(.0875,.03125);
+ float eddy=texture2D(uFoam,uv*.25).r-.5;
+ uv+=vec2(.024,-.009)*eddy;
+ float vein=texture2D(uFoam,uv).r-.5;
+ float fleck=texture2D(uFoam,uv*vec2(3.75,4.)).r-.5;
+ float churn=clamp(.48+.48*eddy+.68*vein+.62*fleck,0.,1.);
+ float distanceOut=abs(vWater.x),span=vWater.y;
+ float width=min(.155*span,.24+.063*beam+.077*age+.25*rough);
+ float edge=distanceOut-.76*span+width*(1.04*eddy+.48*vein);
+ float filtered=width+.52*fwidth(edge);
+ float lip=ridge(edge,filtered);
+ float hollow=ridge(edge+1.61*width,1.47*filtered);
+ float fringe=ridge(edge-1.16*width,1.64*filtered);
+ // A second, lower ridge and the spreading screw race persist between
+ // the divergent arms. Their widths grow more slowly than the wave cone.
+ float wash=0.,inner=0.,shadow=0.;
  if(!bow){
-  // The aerated propeller wash spreads by diffusion, more slowly than
-  // the divergent arms. Preserve the open gap behind a twin hull.
-  float beam=max(.42,uWake.x),shaft=uWake.y==2. ? .91 : .19;
-  float crossFlow=abs(vMark.z)/beam+.28*swell;
-  float plume=wakeBell((crossFlow-shaft)/(.37+.29*sqrt(age)));
-  float streak=wakeBell((x-.309-.107*swell)/.102);
-  suds=exp(-age*.59)*(.92*plume+.43*streak);
+  float shaft=beam*(uWake.y==2. ? .92 : .23);
+  float drift=distanceOut-shaft+(.38+.16*age)*eddy+.37*vein;
+  float breadth=.49*beam+.86*sqrt(age);
+  float mid=ridge(drift,breadth);
+  float streak=ridge(drift-1.25*breadth,.49*breadth);
+  wash=mid*(.79+.37*churn)+.54*streak;
+  float offset=distanceOut-.50*span+width*(.32*eddy+.15*vein);
+  inner=ridge(offset,.91*filtered);
+  shadow=ridge(offset+.92*width,1.16*filtered);
+ }else{
+  // Feather the wet contact line instead of painting the gelcoat.
+  wash=.70*ridge(x-.688+.05*eddy,.144);
  }
- float froth=(crest+.39*curl+suds)*(.28+.87*flakes);
- float spray=clamp(froth+.21*trough,0.,1.);
- float a=vMark.x*fade*spray*(1.-smoothstep(.89,1.,abs(p.x)));
- if(a<.005)discard;
- float sun=clamp(vLight.x+.49*sign(p.x)*vLight.y*clamp(q,-1.,1.),0.,1.);
- float fleck=smoothstep(.47,.89,beads+.3*swell);
- vec3 foam=vec3(.50,.70,.76)+vec3(.66,.54,.41)*sun+fleck*(.16+.79*vLight.z);
- vec3 colour=mix(vec3(.029,.181,.207),foam,smoothstep(.056,.88,froth));
- colour*=.76+.44*churn;
- gl_FragColor=vec4(mix(vec3(.018,.049,.073)*(.63+.72*froth),colour,uDay),a);`+fend+'}';
+ float fresh=1./(1.+age*.49+age*age*.062);
+ float froth=fresh*(.93*wash+lip+.47*inner+.26*fringe)*(.14+1.56*churn*churn);
+ float faces=(.71*lip+.37*fringe+.46*inner)*(.51+.65*churn);
+ float dark=.66*hollow+.41*shadow;
+ float a=vMark.y*clamp(.73*froth+.51*faces+.83*dark+.19*wash,0.,.94);
+ a*=1.-smoothstep(.91,1.,x);
+ // Blend out the forward end where the transom meets the live chine
+ // foam. Irregular spray edges avoid a hard line under the swim deck.
+ if(bow)a*=smoothstep(.0,.082,vMark.w)*(1.-smoothstep(.82,.98,vMark.w))*smoothstep(.49,.65,x);
+ else a*=smoothstep(.0,.075+.045*eddy+.043*vein,age);
+ if(a<.004)discard;
+ float shade=clamp(vLight.x+.35*sign(vMark.x)*vLight.y,0.,1.);
+ vec3 white=vec3(.56,.69,.73)+vec3(.61,.53,.45)*shade;
+ vec3 water=mix(vec3(.016,.071,.099),vec3(.117,.288,.364),clamp(faces+.68*wash-dark,0.,1.));
+ vec3 foam=mix(water,white,smoothstep(.06,.84,froth));
+ foam+=vec3(.40,.51,.61)*faces*(.32+.68*vLight.z)*(.52+.73*churn);
+ gl_FragColor=vec4(mix(vec3(.014,.039,.057)*(.54+.77*froth),foam,uDay),a);`+fend+'}';
 function wf(v,f,u,o={}){return new T.ShaderMaterial({vertexShader:v,fragmentShader:f,uniforms:u,...o});}
 function grid(){
  const g=new T.BufferGeometry(),n=ND+1,positions=new Float32Array(n*n*3),indices=[];
@@ -231,7 +275,23 @@ function grid(){
  }
  g.setAttribute('position',new T.BufferAttribute(positions,3).setUsage(T.DynamicDrawUsage));
  g.setAttribute('substrate',new T.BufferAttribute(new Float32Array(n*n*2),2).setUsage(T.DynamicDrawUsage));
+ g.setAttribute('skyAccess',new T.BufferAttribute(new Float32Array(n*n),1).setUsage(T.DynamicDrawUsage));
  g.setIndex(indices);return g;
+}
+// Rising ground on either side closes the aperture of a groove. Use the
+// same metric heights as the collision mesh at two support radii. Opposite
+// pairs cancel a constant slope. Only recompute when the patch changes.
+function bedExposure(g){
+ const {position,skyAccess}=g.attributes;
+ const n=ND+1,p=position.array,a=skyAccess.array;
+ a.fill(1);
+ for(let z=3;z<n-3;z++)for(let x=3;x<n-3;x++){
+  const i=z*n+x,k=i*3+1,h=p[k]*2;
+  const nearby=Math.max(0,p[k-3]+p[k+3]-h)+Math.max(0,p[k-3*n]+p[k+3*n]-h);
+  const far=Math.max(0,p[k-9]+p[k+9]-h)+Math.max(0,p[k-9*n]+p[k+9*n]-h);
+  a[i]=.49+.51/(1.+.51*nearby+.165*far);
+ }
+ skyAccess.needsUpdate=true;
 }
 function fieldU(t,d,medium){return {uPatch:{value:new T.Vector2()},uTime:t,uDay:d,uMedium:{value:medium}};}
 function makeWake(day,waves,clock){
@@ -245,16 +305,16 @@ function makeWake(day,waves,clock){
  tex.magFilter=T.LinearFilter;tex.needsUpdate=true;
  // The wide end of an old wake crosses more than one swell. A few interior
  // vertices keep its foam on the water instead of slicing through the crests.
- const g=new T.InstancedBufferGeometry(),patch=new T.PlaneGeometry(2,2,10,4);
+ const g=new T.InstancedBufferGeometry(),patch=new T.PlaneGeometry(2,2,8,5);
  // Concentrate lateral vertices around both breaking shoulders.
- const p=patch.attributes.position,knots=[0,.32,.57,.76,.88,1];
+ const p=patch.attributes.position,knots=[0,.36,.61,.76,1];
  for(let j=0;j<p.count;j++){
   const x=p.getX(j);
-  p.setX(j,Math.sign(x)*knots[Math.round(5*Math.abs(x))]);
+  p.setX(j,Math.sign(x)*knots[Math.round(4*Math.abs(x))]);
  }
  g.setAttribute('position',patch.attributes.position);g.setIndex(patch.index);g.instanceCount=0;
- for(const [k,w] of [['mCenter',3],['mSide',3],['mForward',3],['mShape',4]])g.setAttribute(k,new T.InstancedBufferAttribute(new Float32Array(MARKS*w),w).setUsage(T.DynamicDrawUsage));
- const wake=new T.Mesh(g,wf(wakeV,wakeF,{uDay:day,uClock:clock,uFoam:{value:tex},uSun:{value:V()},uWake:{value:new T.Vector4(0,0,0,0)},...waves},{side:T.DoubleSide,transparent:true,depthWrite:false}));
+ for(const [k,w] of [['mCenter',4],['mSide',4],['mForward',4],['mShape',4]])g.setAttribute(k,new T.InstancedBufferAttribute(new Float32Array(MARKS*w),w).setUsage(T.DynamicDrawUsage));
+ const wake=new T.Mesh(g,wf(wakeV,wakeF,{uDay:day,uClock:clock,uFoam:{value:tex},uSun:{value:V()},uTrailX:{value:V()},uTrailZ:{value:V()},uWake:{value:new T.Vector4(0,0,0,0)},...waves},{side:T.DoubleSide,transparent:true,depthWrite:false}));
  wake.material.forceSinglePass=true;wake.frustumCulled=false;wake.renderOrder=2;wake.name='Marine / stern and bow wake';wake.visible=false;return wake;
 }
 function whiteNoise(n){const x=Math.sin(n*127.1+91.71)*43758.5453123;return x-Math.floor(x);}
@@ -271,10 +331,11 @@ export class MarineDisplay{
   this._clock={value:0};this._day={value:1};this.underwater=false;
   this.world=new T.Group();this.world.name='Marine / local underwater environment';this.world.visible=false;
   const bed=this._bed={...fieldU(this._clock,this._day,this.medium),
-   uLamp:{value:V()},uAim:{value:V()},uRefract:{value:V()},uObserver:{value:V()}};
+   uLamp:{value:V()},uAim:{value:V()},uLampArm:{value:V()},uVessel:{value:V()},
+   uRefract:{value:V()},uObserver:{value:V()}};
   this.reef=new ReefDisplay(this.world,bed,STEP);
   this.shoals=new ShoalDisplay(this.world,bed,STEP);
-  this.bottom=new T.Mesh(grid(),wf(sfvert,floorFrag,{...bed,uContact:{value:this.reef.shadow}}));
+  this.bottom=new T.Mesh(grid(),wf(sfvert,floorFrag,{...bed,uContact:{value:this.reef.shadow},uRubble:this.reef.rubble}));
   this.bedVisibility=new BedVisibility(this.bottom.geometry);
   this.bottom.name='Seabed / fictional bathymetry and moving caustics';this.bottom.frustumCulled=false;
   const span=HALF+50,surface=new T.PlaneGeometry(2*span,2*span,32,32);surface.rotateX(-Math.PI/2);
@@ -295,12 +356,13 @@ export class MarineDisplay{
   this.veil.frustumCulled=false;this.veil.renderOrder=10000;this.veil.name='Water column / transmitted sunlight';
   this.world.add(this.bottom,this.surface,this.bubbles,this.veil);
   this.wake=makeWake(this._day,this._waveU,this._clock);
+  this.bowSpray=new BowSpray(this.wake);
   this._base=V();this._east=V();this._south=V();this._up=V();this._center=V();this._pt=V();this._eye=V();
   this._mat=new T.Matrix4();this._fwd=V();this._side=V();this._dir=V();this._stern=V();this._last=V();this._prev=V();
   this._records=Array.from({length:MARKS},()=>({pos:V(),fwd:V(),right:V(),birth:-1e6,speed:0,width:0,len:0}));
   this._idx=0;this._track=false;this._gx=NaN;this._gz=NaN;this._basis=false;this._active=false;
   this._habitat={};this._local=new T.Quaternion();
-  this.stats={underwater:false,seabedRebuilds:0,wakeMarks:0,geometryHeightSamples:0,
+  this.stats={underwater:false,seabedRebuilds:0,wakeMarks:0,bowSpray:0,geometryHeightSamples:0,
    seabedStep:STEP,bedTriangles:0,colonies:this.reef.counts,reefInstances:0,visibleReef:0,fish:0};
  }
  _setOwnUnderwater(on){
@@ -328,8 +390,12 @@ export class MarineDisplay{
   this.bubbles.material.uniforms.uEye.value.set(x-gx,delta.dot(up),z-gz);
   const bed=this._bed;
   bed.uObserver.value.copy(this.bubbles.material.uniforms.uEye.value);
-  const aim=bed.uAim.value.set(0,-.31,-1).normalize().applyQuaternion(state.q).applyQuaternion(this._local);
-  bed.uLamp.value.copy(state.pos).sub(this._center).applyQuaternion(this._local).addScaledVector(aim,1.72);
+  // Align both beams with the two lenses in marine-models.js, even when
+  // rolling or when only the camera is underwater beneath a surface vessel.
+  bed.uVessel.value.copy(state.pos).sub(this._center).applyQuaternion(this._local);
+  bed.uAim.value.set(0,-.31,-1).normalize().applyQuaternion(state.q).applyQuaternion(this._local);
+  bed.uLamp.value.set(0,-.456,-2.27).applyQuaternion(state.q).applyQuaternion(this._local).add(bed.uVessel.value);
+  bed.uLampArm.value.set(state.profile?.id==='sub'?1.201:0,0,0).applyQuaternion(state.q).applyQuaternion(this._local);
   // Snell refraction from air into water in the fixed tangent frame.
   const sun=bed.uRefract.value.copy(this.sun).applyQuaternion(this._local).multiplyScalar(1/1.333);
   sun.y=Math.sqrt(Math.max(0,1-sun.x*sun.x-sun.z*sun.z));
@@ -381,64 +447,105 @@ export class MarineDisplay{
   a.needsUpdate=substrate.needsUpdate=true;
   this.bedVisibility.restore();
   this.bottom.geometry.computeVertexNormals();
-  this.bedVisibility.rebuild();
+  this.bedVisibility.rebuild();bedExposure(this.bottom.geometry);
   this.bottom.geometry.computeBoundingSphere();
   this.stats.reefInstances=this.reef.rebuild(this.bottom.geometry,gx,gz,WORLD_SEED,low);
   this.stats.fish=this.shoals.rebuild(this.bottom.geometry,gx,gz,WORLD_SEED,low);
   this.stats.seabedRebuilds++;this.stats.geometryHeightSamples+=samples;
  }
  _clearTrail(){this._track=false;this._idx=0;for(const r of this._records)r.birth=-1e6;this.wake.geometry.instanceCount=0;this.wake.visible=false;this.stats.wakeMarks=0;}
- _deposit(c,f,r,width,len,speed,birth){
-  // Do not draw a broadened old stern trail onto a dry beach. Four oversized
-  // footprint samples reuse the exact same shore classifier as the terrain.
+ _deposit(c,f,r,width,len,speed,birth,path=0,slope=.354,life=9){
+  // Probe the full lifetime footprint once when writing each station.
+  // A rejected sample also breaks the strip so it cannot cross dry ground.
+  const link=this._idx&&this._records[(this._idx-1)%MARKS],canJoin=link&&!this._wakeGap;
+  this._wakeGap=true;
   this._dir.copy(c).normalize();const open=1-seaIceCoverage(this._dir.y);
   if(open<.0001||landMask(this._dir)>=0)return;
+  const span=width*2.03+speed*slope*life/.76;
   for(const sign of [-1,1]){
-   if(landMask(this._dir.copy(c).addScaledVector(r,sign*(width*1.48+speed*.33*6+len*.315)).normalize())>=0)return;
+   if(landMask(this._dir.copy(c).addScaledVector(r,sign*span).normalize())>=0)return;
    if(landMask(this._dir.copy(c).addScaledVector(f,sign*len*1.3).normalize())>=0)return;
   }
-  const k=this._records[this._idx++%MARKS];k.pos.copy(c).normalize().multiplyScalar(R);k.fwd.copy(f);k.right.copy(r);k.width=width;k.len=len;k.speed=speed;k.birth=birth;k.open=open;
+  const k=this._records[this._idx++%MARKS];
+  k.pos.copy(c).normalize().multiplyScalar(R);k.fwd.copy(f);k.right.copy(r);
+  k.speed=speed;k.birth=birth;k.open=open;k.width=width;k.len=len;
+  k.path=(path+1024)%1024;k.slope=slope;k.life=life;k.cap=Infinity;
+  k.join=!!canJoin&&link.birth<birth&&link.fwd.dot(f)>.45&&link.pos.distanceToSquared(k.pos)<4*len*len;
+  k.ramp=k.join?Math.min(1,link.ramp+.24):0;
+  if(k.join){
+   // At a tight helm angle, limit the spread before the inner edge
+   // crosses itself. Both adjacent strips share the same limiting radius.
+   const turn=link.right.distanceTo(r);
+   if(turn>.003){
+    k.cap=.84*link.pos.distanceTo(k.pos)/turn;
+    link.cap=Math.min(link.cap,k.cap);
+   }
+  }
+  this._wakeGap=false;
  }
  _trail(s,origin,dt){
   const now=this._clock.value,fwd=this._fwd,right=this._side,dir=this._dir.copy(s.pos).normalize(),g=this.wake.geometry;
-  const alt=s.pos.length()-R-(s.waveHeight||0);
-  const id=s.profile?.id||s.id,yacht=id==='yacht',sub=id==='sub';
+  const id=s.profile?.id||s.id,yacht=id==='yacht',sub=id==='sub',lun=id==='lun';
   const beam=s.profile?.wakeBeam??(yacht?2.38:sub?1.30:1.42),lag=s.profile?.wakeLag??(yacht?6.7:sub?2.4:3.7);
   const length=s.profile?.length??(yacht?14.62:8.65);
-  const uniforms=this.wake.material.uniforms,params=uniforms.uWake.value;
-  uniforms.uSun.value.copy(this.sun);
-  params.set(beam,id==='earthrace'?1:id==='seashadow'?2:0,s.seaEnvironment?.whitecap??0,this._idx||this._track?params.w:0);
-  const b=g.attributes;
-  let i=0;
+  const u=this.wake.material.uniforms,params=u.uWake.value,b=g.attributes;
+  u.uSun.value.copy(this.sun);
+  const x=u.uTrailX.value.set(dir.z,0,-dir.x);
+  if(x.lengthSq()<1.e-10)x.set(1,0,0);
+  x.normalize();const z=u.uTrailZ.value.crossVectors(dir,x).normalize();
+  const rough=sat(s.seaEnvironment?.whitecap??0);
+  params.set(beam,id==='earthrace'?1:id==='seashadow'?2:0,rough,this._idx||this._track?params.w:0);
+  let i=0,head=null,headX=0,headZ=0,headAge=0,headEnergy=0,headPath=0;
+  const alt=s.pos.length()-R-(s.waveHeight||0);
   if(s.vel&&alt>-.84&&!(s.glideHeight>=1.45)&&!s.crashed){
    fwd.copy(s.vel).addScaledVector(dir,-s.vel.dot(dir));const speed=fwd.length();
    if(speed>.62){
     fwd.multiplyScalar(1/speed);right.crossVectors(fwd,dir).normalize();
-    const step=Math.max(.89,Math.min(3.9,speed*.165));
     const stern=this._stern.copy(s.pos).addScaledVector(fwd,-lag).normalize().multiplyScalar(R);
+    const step=Math.max(.79,Math.min(7.35,speed*(lun ? .17 : .267)));
     if(dt>0){
      if(this._track&&this._last.distanceToSquared(stern)>Math.max(10000,(speed*dt*6+30)**2)){this._clearTrail();params.w=0;}
-     if(!this._track){this._track=true;this._last.copy(stern);this._deposit(stern,fwd,right,beam,step,speed,now);}
-     else{
+     // tan(19.47 degrees) for a displacement hull in deep water. A fast
+     // planing hull concentrates energy into a narrower wedge. Shoaling
+     // broadens it near the shallow-water gravity-wave speed.
+     const fn=speed/Math.sqrt(9.81*length),fh=speed/Math.sqrt(9.81*Math.max(1,s.waterDepth??60));
+     const shoal=Math.max(0,1-Math.abs(1-fh)*2.55);
+     const slope=.354-.089*sat((fn-.38)/1.04)+.085*shoal+.022*rough;
+     const life=lun?5.6:Math.min(10.65,7.45+.265*speed);
+     // The initial game state is already at cruising speed. Continue that
+     // track a short way astern on first launch, never after stopping.
+     if(!this._track){
+      this._wakePath=params.w=(params.w+speed*dt)%1024;
+      this._wakeBirth=now;
+      const n=!this._idx&&!sub&&s.time<=.30?Math.floor(speed*3/step):0;
+      this._wakeGap=true;
+      for(let j=n;j>=0;j--){
+       this._pt.copy(stern).addScaledVector(fwd,-j*step);
+       this._deposit(this._pt,fwd,right,beam,step,speed,now-j*step/speed,params.w-lag-j*step,slope,life);
+      }
+      this._track=true;this._last.copy(stern);
+     }else{
+      // Integrate actual transom travel. Reconstructing age from current
+      // speed would pull a turn backwards as soon as the throttle closes.
       const d=this._last.distanceTo(stern),n=Math.floor(d/step);
-      if(n){this._prev.copy(this._last);
+      params.w=(this._wakePath+d)%1024;
+      if(n){
+       const elapsed=now-this._wakeBirth;
+       this._prev.copy(this._last);
        for(let j=Math.max(1,n-6);j<=n;j++){
-        const t=j*step/d;
-        this._pt.lerpVectors(this._prev,stern,t);
-        this._deposit(this._pt,fwd,right,beam,step,speed,now-(d-j*step)/speed);
+        const fraction=j*step/d;
+        this._pt.lerpVectors(this._prev,stern,fraction);
+        this._deposit(this._pt,fwd,right,beam,step,speed,this._wakeBirth+elapsed*fraction,this._wakePath-lag+j*step,slope,life);
        }
        this._last.lerpVectors(this._prev,stern,n*step/d);
+       this._wakePath=(this._wakePath+n*step)%1024;
+       this._wakeBirth+=elapsed*(n*step/d);
       }
      }
-     // 1024 m is an integral number of periods for every foam octave.
-     params.w=(params.w+speed*dt)%1024;
     }
-    // One tapered hull patch, clipped at coastlines and ice. It draws in
-    // the same batch as the stern marks and never enters their history.
-    if(!sub&&this._track&&!this.underwater){
-     // Extend by one mark spacing to cover the gap as the stern advances.
-     const tail=.34+Math.min(step,.21*length),half=.5*(lag+.47*length+tail),span=1.48*beam;
-     const center=this._pt.copy(stern).addScaledVector(fwd,half-tail);
+    if(this._track&&!this.underwater){
+     const half=.5*length,span=2.03*beam;
+     const center=this._pt.copy(s.pos).normalize().multiplyScalar(R);
      const open=1-seaIceCoverage(this._dir.copy(center).normalize().y);
      let wet=open>.0001&&landMask(this._dir)<0;
      for(const sign of [-1,1]){
@@ -447,29 +554,44 @@ export class MarineDisplay{
           landMask(this._dir.copy(center).addScaledVector(fwd,sign*half).normalize())<0;
      }
      if(wet){
-      center.normalize().multiplyScalar(R).sub(origin);
-      b.mCenter.setXYZ(i,center.x,center.y,center.z);
-      b.mSide.setXYZ(i,right.x,right.y,right.z);b.mForward.setXYZ(i,fwd.x,fwd.y,fwd.z);
-      b.mShape.setXYZW(i,span,half,open*(.09+.85*sat((speed-.62)/11.5)),-1);
-      i++;
+      headEnergy=open*(.085+.865*sat((speed-.62)/11.5));
+      if(!sub){
+       center.sub(origin);
+       b.mCenter.setXYZW(i,center.x,center.y,center.z,0);
+       b.mSide.setXYZW(i,right.x,right.y,right.z,0);b.mForward.setXYZW(i,fwd.x,fwd.y,fwd.z,0);
+       b.mShape.setXYZW(i,span,half,headEnergy,-1);
+       i++;
+      }
+      if(!this._wakeGap){
+       head=stern;headPath=(params.w-lag+1024)%1024;
+       headX=span*right.dot(x);headZ=span*right.dot(z);
+      }
      }
     }
    }else this._track=false;
   }else this._track=false;
   if(this.underwater){g.instanceCount=0;this.wake.visible=false;this.stats.wakeMarks=0;return;}
-  // Keep the newest marks when the live patch takes one of the 42 slots.
-  const froudeScale=1/Math.sqrt(9.81*length);
-  for(let j=0;j<MARKS&&i<MARKS;j++){
+  // Consecutive end sections form a single continuous strip. Only the
+  // current partial segment follows the moving transom. Each earlier
+  // section retains its position, speed, course and water conditions.
+  for(let j=0;j<Math.min(this._idx,MARKS)&&i<MARKS;j++){
    const q=this._records[(this._idx+MARKS-1-j)%MARKS],age=now-q.birth;
-   if(age<0||age>=6)continue;
-   const strength=(q.open??1)*(.12+.79*sat((q.speed-.6)/11.5))*(1-sat((age-.6)/5.4))**1.4;
-   if(strength<.01)continue;
-   // Fast planing hulls leave a narrower angle than displacement craft.
-   const spread=.315-.092*sat((q.speed*froudeScale-.4)/.9);
-   this._pt.copy(q.pos).sub(origin);
-   b.mCenter.setXYZ(i,this._pt.x,this._pt.y,this._pt.z);b.mSide.setXYZ(i,q.right.x,q.right.y,q.right.z);
-   b.mForward.setXYZ(i,q.fwd.x,q.fwd.y,q.fwd.z);
-   b.mShape.setXYZW(i,q.width*1.48+spread*q.speed*age,q.len,strength,age);i++;
+   if(age<0||age>=q.life){head=null;continue;}
+   const fade=sat(1-age/q.life);
+   const energy=head?q.open*(.085+.865*sat((q.speed-.62)/11.5))*fade*(1.65-.65*fade)*q.ramp:0;
+   const span=Math.min(q.cap,q.width*2.03+q.slope*q.speed*age/.76);
+   const sx=span*q.right.dot(x),sz=span*q.right.dot(z);
+   if(head){
+    const p=this._pt.copy(q.pos).sub(origin);
+    b.mCenter.setXYZW(i,p.x,p.y,p.z,q.path);
+    p.copy(head).sub(origin);
+    // A 1024-m wrap contains whole periods of every noise octave.
+    b.mForward.setXYZW(i,p.x,p.y,p.z,headPath+(headPath<q.path-512?1024:0));
+    b.mSide.setXYZW(i,sx,sz,headX,headZ);
+    b.mShape.setXYZW(i,energy,headEnergy,headAge,age);
+    i++;
+   }
+   head=q.join?q.pos:null;headX=sx;headZ=sz;headAge=age;headEnergy=energy;headPath=q.path;
   }
   if(i)for(const k of ['mCenter','mSide','mForward','mShape']){const a=b[k];a.clearUpdateRanges();a.addUpdateRange(0,i*a.itemSize);a.needsUpdate=true;}
   g.instanceCount=i;this.wake.visible=i>0;this.stats.wakeMarks=i;
@@ -536,11 +658,14 @@ export class MarineDisplay{
    this.stats.visibleReef=this.reef.show(v,this.world.quaternion);
    this.stats.bedTriangles=this.bedVisibility.show(v,this.world.quaternion,this._bed.uObserver.value);
   }
-  this._trail(state,origin,receipt.dt);return this.stats;
+  this._trail(state,origin,receipt.dt);
+  this.stats.bowSpray=this.bowSpray.show(state,ef.quality==='low'||!!r.workPlan?.graphics?.mobile);
+  return this.stats;
  }
- reset(){this.#prepared=null;this.hydrosphere.clearVesselDisplay(this._waveU);this._setOwnUnderwater(false);this._clearTrail();this._clock.value=0;this._basis=false;this._active=false;this.scene.remove(this.world,this.wake);}
+ reset(){this.#prepared=null;this.hydrosphere.clearVesselDisplay(this._waveU);this._setOwnUnderwater(false);this._clearTrail();this.bowSpray.reset();this.stats.bowSpray=0;this._clock.value=0;this._basis=false;this._active=false;this.scene.remove(this.world,this.wake);}
  dispose(){if(this.#disposed)return;this.#disposed=true;const failures=[],attempt=fn=>{try{fn();}catch(error){failures.push(error);}};
   attempt(()=>this.reset());attempt(()=>this.wake.material.uniforms.uFoam.value.dispose());
+  attempt(()=>this.bowSpray.dispose());
   attempt(()=>this.reef.dispose());attempt(()=>this.shoals.dispose());
   for(const obj of [this.bottom,this.surface,this.bubbles,this.veil,this.wake]){attempt(()=>obj.geometry.dispose());attempt(()=>obj.material.dispose());}
   attempt(()=>this.scene.remove(this.world,this.wake));if(failures.length)throw new AggregateError(failures,'MarineDisplay retirement failed');}

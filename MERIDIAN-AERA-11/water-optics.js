@@ -14,7 +14,7 @@ float seaFocus(vec2 st,float clock){
 `;
 
 export const waterLightGLSL=`
-uniform vec3 uMedium,uRefract,uLamp,uAim,uObserver;
+uniform vec3 uMedium,uRefract,uLamp,uAim,uLampArm,uVessel,uObserver;
 uniform vec2 uPatch;
 uniform float uTime,uDay;
 float benthosHash(vec2 p){
@@ -27,6 +27,13 @@ float stoneNoise(vec2 p){
             mix(benthosHash(cell+vec2(0,1)),benthosHash(cell+1.),s.x),s.y);
 }
 `+causticGLSL+`
+float diveSpot(vec3 beam,vec3 n){
+ float r2=max(.01,dot(beam,beam));
+ vec3 dir=beam*inversesqrt(r2);
+ float spot=dot(dir,uAim);
+ return (.32*smoothstep(.77,.96,spot)+smoothstep(.922,.994,spot))
+     *(.12+max(0.,-dot(n,dir)))*(1.-smoothstep(144.,625.,r2))/(1.+.022*r2);
+}
 vec3 waterLighting(vec3 p,vec2 st,vec3 n,vec3 pigment,float exposure){
  float depth=max(0.,-p.y-dot(st,st)/12742000.);
  vec3 sun=exp(-depth*vec3(.044,.016,.012));
@@ -36,14 +43,12 @@ vec3 waterLighting(vec3 p,vec2 st,vec3 n,vec3 pigment,float exposure){
  vec3 daylight=sun*(diffuse+vec3(1.25,1.19,1.08)*direct*(1.+1.14*caustic));
  vec3 light=vec3(.025,.045,.066)+uDay*daylight;
  vec3 beam=p-uLamp;
- float r2=max(.01,dot(beam,beam));
- vec3 dir=beam*inversesqrt(r2);
- float spot=dot(dir,uAim);
- float lamp=(.45*smoothstep(.76,.95,spot)+smoothstep(.91,.992,spot))
-            *(.12+max(0.,-dot(n,dir)))/(1.+.015*r2);
- light+=vec3(1.9,1.65,1.37)*lamp;
+ if(dot(uLampArm,uLampArm)>.01&&dot(beam,beam)<704.){
+  float lamp=diveSpot(beam-uLampArm,n)+diveSpot(beam+uLampArm,n);
+  light+=vec3(2.22,1.77,1.27)*lamp;
+ }
  // A diffuse hull shadow under the sub. No second shadow render.
- vec3 hull=beam+uAim*1.72;
+ vec3 hull=p-uVessel;
  float height=max(0.,-hull.y);
  vec2 shadow=hull.xz+uRefract.xz*(height/uRefract.y);
  vec2 axis=uAim.xz*inversesqrt(max(1.e-5,dot(uAim.xz,uAim.xz)));
@@ -53,6 +58,29 @@ vec3 waterLighting(vec3 p,vec2 st,vec3 n,vec3 pigment,float exposure){
  float umbra=(1.-smoothstep(2.,18.,height))*uDay;
  return pigment*light*exposure*(1.-.73*occ*umbra);
 }
+// Approximate a widening beam by two anisotropic scattering lobes. In
+// compressed axial coordinates they become spheres. Integrate their
+// smooth chord only between the camera and the first opaque fragment.
+float lobe(vec3 centre,vec3 ray,float range,float invRadius){
+ float t=dot(centre,ray);
+ vec3 miss=(centre-ray*t)*invRadius;
+ float segment=smoothstep(-1.,1.,t*invRadius)-smoothstep(-1.,1.,(t-range)*invRadius);
+ return segment*exp2(-2.5*dot(miss,miss));
+}
+float beamScatter(vec3 start,vec3 ray,float range){
+ vec3 c=start-.76*dot(start,uAim)*uAim;
+ return lobe(c+.35*uAim,ray,range,2.67)+.42*lobe(c+1.30*uAim,ray,range,.76);
+}
+vec3 headlight(vec3 ray,float d){
+ vec3 delta=uLamp-uObserver;
+ if(dot(uLampArm,uLampArm)<.01||dot(delta,delta)>1600.)return vec3(0.);
+ vec3 path=ray-.76*dot(ray,uAim)*uAim;
+ float k=inversesqrt(dot(path,path));
+ path*=k;
+ float light=beamScatter(delta-uLampArm,path,d/k)+beamScatter(delta+uLampArm,path,d/k);
+ float falloff=1.-smoothstep(484.,1600.,dot(delta,delta));
+ return vec3(.176,.195,.153)*light*min(1.6,k)*falloff*(1.-.49*uDay);
+}
 // Short underwater light columns. The integration points are projected
 // back to the wave plane along the refracted solar ray, so the shafts
 // stay attached to the sea during camera rolls and patch transitions.
@@ -60,7 +88,7 @@ vec3 waterVeil(vec3 ray){
  vec3 haze=linearToOutputTexel(vec4(uMedium,1.)).rgb;
  float upward=smoothstep(-.52,.44,ray.y);
  float mu=max(0.,dot(ray,uRefract));
- vec3 color=haze*mix(vec3(.22,.32,.54),vec3(.78,1.10,1.28),upward);
+ vec3 color=haze*mix(vec3(.139,.212,.43),vec3(.65,1.23,1.33),upward);
  vec2 origin=uPatch+uObserver.xz;
  float altitude=uObserver.y+dot(origin,origin)/12742000.;
  if(uDay>.01&&altitude> -94.){
@@ -76,18 +104,21 @@ vec3 waterVeil(vec3 ray){
    vec2 q=start+travel*(5.+40.*t*t);
    float band=.51+.27*cos(q.x*.86+q.y*.73+uTime*.22+sin(q.y*.32))+
      .22*cos(q.y*.54-q.x*.3-uTime*.31);
-   rays+=.2*smoothstep(.53,.96,band);
+   rays+=.2*smoothstep(.60,.95,band);
   }
   float brightness=(.49+.87*upward)*(.75+1.24*mu*mu);
   float sunward=mu*mu*mu*mu;
-  color+=(vec3(.19,.38,.30)*(rays-.13)+vec3(.04,.13,.12)*sunward)
+  color+=(vec3(.215,.47,.39)*(rays-.088)+vec3(.095,.20,.16)*sunward)
      *brightness*uDay*exp(.029*min(0.,altitude))*(1.-smoothstep(74.,94.,-altitude));
  }
  return color;
 }
 vec3 waterTransmission(vec3 color,vec3 point,float d){
- vec3 trans=exp(-max(0.,d-.5)*vec3(.041,.025,.022));
+ vec3 trans=exp(-max(0.,d-1.4)*vec3(.052,.024,.019));
  trans*=1.-smoothstep(45.,102.,d);
- return mix(waterVeil(normalize(point-uObserver)),color,trans);
+ vec3 ray=normalize(point-uObserver);
+ // The lamp integral is already clipped to the hit distance. Do not
+ // attenuate its near end again by the transmission to the distant wall.
+ return mix(waterVeil(ray),color,trans)+headlight(ray,d);
 }
 `;

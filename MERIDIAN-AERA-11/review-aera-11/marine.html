@@ -1,0 +1,67 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>MERIDIAN · 航迹与珊瑚礁</title>
+<link rel="icon" href="data:,">
+<link rel="stylesheet" href="comparison.css">
+<style>
+@media(min-width:840px){
+ nav{grid-template-columns:repeat(6,1fr)}
+ nav button{display:block;font-size:14px}
+ nav img{display:block;width:100%;margin-bottom:6px}
+}
+</style>
+</head>
+<body>
+<header><strong>MERIDIAN　/　AERA 11</strong><a href="index.html">环境图集 ↗</a></header>
+<main>
+<section>
+<div><h1>航迹与珊瑚礁</h1><p>拖动白线或用方向键对照同一机位。左侧为上一版，右侧为当前版。</p></div>
+<a id="fly" href="../Planet-Flight-Offline.html?seed=893&amp;terrainSite=coast&amp;weatherSeed=893&amp;aircraft=sub&amp;sunHour=13.4">载入所选起点 ↗</a>
+</section>
+<nav aria-label="选择海洋场景">
+<button data-shot="reef" aria-pressed="true"><img src="images/marine-reef.png" alt="">礁脊与沙沟</button>
+<button data-shot="dome" aria-pressed="false"><img src="images/marine-dome.png" alt="">潜航驾驶舱</button>
+<button data-shot="night" aria-pressed="false"><img src="images/marine-night.png" alt="">夜潜探照灯</button>
+<button data-shot="bow" aria-pressed="false"><img src="images/marine-bow.png" alt="">快艇首浪</button>
+<button data-shot="wake" aria-pressed="false"><img src="images/marine-wake.png" alt="">三体船尾流</button>
+<button data-shot="light" aria-pressed="false"><img src="images/marine-light.png" alt="">游艇倒影</button>
+</nav>
+<figure>
+<div id="frame">
+<img id="current" alt="本次潜航画面" src="images/marine-reef.png">
+<div id="previous"><img id="old" alt="改动前同一机位" src="images/marine-reef-old.png"></div>
+<span id="left">上一版</span><span id="right">当前版</span><i aria-hidden="true"></i>
+<input type="range" min="0" max="100" value="40" aria-label="上一版画面占比">
+</div>
+<div class="actions">
+<button id="zoom" aria-pressed="false">放大细节</button>
+<button id="before">只看上一版</button><button id="after">只看当前版</button>
+<a id="original" href="images/marine-reef.png">当前原图 ↗</a>
+</div>
+<figcaption aria-live="polite"><h2 id="title"></h2><p id="note"></p></figcaption>
+</figure>
+<aside>
+<p>海床深度误差 · 95 分位<strong>0.45 米</strong>上一版为 0.52 米</p>
+<p>航迹长度 · 测试船速 16 米/秒<strong>170 米</strong>上一版为 91 米</p>
+<p>深度为默认礁区网格与模拟海床的差值。航迹长度取直航 12 秒后的几何范围，最老的白沫已接近消散。<a href="../docs/OCEAN-11.md">参考资料与测量方法 ↗</a></p>
+</aside>
+<section><div><h2>复看同一段航程</h2>
+<p>两版均用标准画质、1 倍渲染和 960 × 540 画幅。世界和天气种子均为 893。水下画面取自起点，船艇已航行 2.4 秒。链接载入对应场景，驾驶舱深度和环绕距离可按图注手动调整。按 P 暂停，按 R 返回起点。</p></div></section>
+</main>
+<footer><a href="coast.html">海岸飞行与翼尖涡流 ↗</a><a href="../Planet-Flight-Offline.html?seed=893&amp;weatherSeed=893&amp;aircraft=sub&amp;dive=open">去深水泊位 ↗</a></footer>
+<script src="comparison.js"></script>
+<script>
+initComparison('marine',{
+ reef:['沿着沙沟辨认礁脊','从潜航器下方望向远处，浅色沙沟穿过两侧的礁岩。观察第一道脊线上的桌形珊瑚、鹿角状分枝和海绵。','67% 80%',13.4,'coast','sub'],
+ dome:['透过舷窗看向浪底','按 C 进入驾驶舱，按 S 下潜至约 14 米（截图为 13.8 米）。抬头看浪底的细纹，沿光柱向下看远近两道岩脊。','53% 25%',13.4,'coast','sub'],
+ night:['两盏灯掠过礁石','夜间跟拍，观察画面左侧。两束光分别从左右浮筒前端射出，近处的珊瑚挡住了部分散射光。','19% 79%',22.5,'coast','sub',true],
+ bow:['浪花从船首两侧抛出','观察右侧水线。贴着船身的白色泡沫和抛到空中的水滴逐渐分开，船尾的水面仍能看见细浪。','62% 62%',15.85,'coast','speedboat',true],
+ wake:['从 Earthrace 船尾看航迹','出航后按两次 C 切到环绕视角，滚轮拉近。留意主船体与两侧浮体后方的泡沫、波脊和较暗的水道。','77% 76%',16.02,'coast','earthrace'],
+ light:['傍晚的游艇水线','从艇尾沿深色船舷向前看。近处细浪打散了倒影，船首浪花的高度和密度随航速而变。','51% 74%',17.52,'coast','yacht',true]
+});
+</script>
+</body>
+</html>

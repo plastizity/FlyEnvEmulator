@@ -6,7 +6,7 @@ function initComparison(prefix,shots){
   id('left').hidden=x<17;id('right').hidden=x>83;
  }
  function choose(name){
-  const [title,note,focus,hour,site,aircraft]=shots[name];
+  const [title,note,focus,hour,site,aircraft,cinema]=shots[name];
   for(const b of document.querySelectorAll('nav button'))b.setAttribute('aria-pressed',String(b.dataset.shot===name));
   id('title').textContent=title;id('note').textContent=note;
   id('current').src=id('original').href='images/'+prefix+'-'+name+'.png';
@@ -14,6 +14,8 @@ function initComparison(prefix,shots){
   const url=new URL(id('fly').href);url.searchParams.set('sunHour',hour);
   if(site)url.searchParams.set('terrainSite',site);
   if(aircraft)url.searchParams.set('aircraft',aircraft);
+  if(cinema)url.searchParams.set('cinema','1');
+  else url.searchParams.delete('cinema');
   id('fly').href=url;
   id('current').alt=title+' · 当前版';id('old').alt=title+' · 上一版';
   frame.style.setProperty('--focus',focus);setSplit(40);

@@ -1,4 +1,4 @@
-# MERIDIAN · AERA-11 · 云层、流域与植被
+# MERIDIAN · AERA-11 · 云层、地貌与海洋
 
 在一颗程序生成的行星上飞行、航行和观察天气。当前版本有 25 款载具。AERA 统一安排每帧工作，地形、水体、天气、云层、光照与载具分别持有自己的状态和显示资源。
 
@@ -12,6 +12,14 @@
 - 想观察水面，选 Earthrace 出航。近处的碎波、船尾泡沫和远处的反光带会随视角改变。
 - 想看高空，选 [Hypersonic Cruiser](README-CRUISER.md)，加速后拉升，按 C 切到环绕视角。
 - 打开[云层对照与地貌实景](review-aera-11/index.html)，点每张飞行实景的链接可载入对应起点。也可在地址末尾加 `?seed=893&terrainSite=snowpeaks&weatherSeed=136&sunHour=17.18`。手工指定的链接保留场景参数，方便复测。
+
+## 航行与潜航
+
+[快艇出航](Planet-Flight-Offline.html?seed=893&terrainSite=coast&weatherSeed=893&aircraft=speedboat&sunHour=15.85) · [珊瑚礁潜航](Planet-Flight-Offline.html?seed=893&terrainSite=coast&weatherSeed=893&aircraft=sub&sunHour=13.4) · [夜潜跟拍](Planet-Flight-Offline.html?seed=893&terrainSite=coast&weatherSeed=893&aircraft=sub&sunHour=22.5&cinema=1) · [深水泊位](Planet-Flight-Offline.html?seed=893&terrainSite=coast&weatherSeed=893&aircraft=sub&dive=open)
+
+船艇用 **A / D** 转舵，**Shift / Ctrl** 调节动力。转弯后回看船尾，白沫会沿来路逐渐散开。潜航器优先从浅礁附近的水下 12 米处出发，按 **C** 进入驾驶舱，**W** 上浮，**S** 下潜。**K** 开关电影跟拍，**P** 暂停，**R** 回到本次起点。
+
+[六组同机位对照](review-aera-11/marine.html) · [参考资料、深度误差与绘制开销](docs/OCEAN-11.md)
 
 ## 山脊与林地
 
@@ -49,7 +57,7 @@
 | [群岛夕照](Planet-Flight-Offline.html?seed=893&terrainSite=archipelago&aircraft=airliner&weatherSeed=527&sunHour=17.62&cinema=1) | 窄体客机 | 海面反光、背光机翼和远山 |
 | [海岸山脊](Planet-Flight-Offline.html?seed=893&terrainSite=coast&aircraft=business&weatherSeed=893&sunHour=16.02&cinema=1) | 公务机 | 山脊、海湾和机身反射 |
 
-普通固定翼飞机在飞行中按 **K** 或打开「控制 → 开关 → 电影跟拍」。跟拍会隐藏仪表和触屏摇杆，飞机继续飞行。按 **P** 可暂停取景，拖动调整方位，滚轮调节距离。轻点画面、按 **K** 或 **Esc** 回到原视角。横竖屏均可使用。重置、切换机型或撞地时会退出跟拍。
+普通固定翼飞机、船艇和潜航器出发后按 **K** 或打开「控制 → 开关 → 电影跟拍」。跟拍会隐藏仪表和触屏摇杆，模拟继续运行。按 **P** 可暂停取景，拖动调整方位，滚轮调节距离。轻点画面、按 **K** 或 **Esc** 回到原视角。横竖屏均可使用。重置、切换机型或撞地时会退出跟拍。
 
 详见[画面原理、性能测量和适用范围](docs/CINEMA-11.md)。
 

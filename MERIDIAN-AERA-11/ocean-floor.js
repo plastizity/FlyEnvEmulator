@@ -4,12 +4,21 @@ import {Vector3} from './vendor/three.module.min.js';
 import {R,landMask,COAST_SPAWN} from './terrain.js';
 
 const smooth=(a,b,x)=>{const t=Math.max(0,Math.min(1,(x-a)/(b-a)));return t*t*(3-2*t);};
-export function oceanDepth(unit){return sampleOceanFloor(unit,null);}
+export function oceanDepth(unit){return shelfDepth(unit,null,true);}
+export function sampleOceanFloor(unit,out){return shelfDepth(unit,out,true);}
+
+// Integer variation for one channel or one patch reef. Each feature
+// vanishes smoothly at its cell boundary before the key can change.
+function reefKey(h){
+ h=Math.imul(h^(h>>>16),0x7feb352d);
+ h=Math.imul(h^(h>>>15),0x846ca68b);
+ return h^(h>>>16);
+}
 
 // One continuous radial surface for hull clearance, camera clamping and
 // the rendered patch. The geology is fixed in Earth-centred metres, so
 // flying over a chart boundary or changing origin cannot slide a ledge.
-export function sampleOceanFloor(unit,out){
+function shelfDepth(unit,out,detail){
  const c=landMask(unit);
  if(!(c<0)){if(out)out.rock=out.reef=0;return 0;}
  // The shelf grows continuously from zero; cap its deep relief so this small
@@ -31,11 +40,50 @@ export function sampleOceanFloor(unit,out){
  const grain=Math.sin(.53*b+.31*a)*Math.cos(.34*a-.17*b);
  const shoal=smooth(4,21,base),bank=shoal*(1-.36*smooth(68,121,base));
  const relief=8.1*bench+1.55*ridge+.68*fissure+.33*grain-2.4;
- const depth=base-bank*relief;
+ let depth=base-bank*relief;
+ let rock=out?smooth(.04,.89,bench+.17*fissure+.12*grain)*shoal:0;
+ const warm=1-smooth(.45,.75,Math.abs(unit.y));
+ if(detail&&warm>0&&depth>5&&depth<42){
+   // Fade where projecting onto the two geological axes would stretch a
+   // small head into a streak. Area is the projected cross product.
+   const area=Math.abs(.6871*unit.x+.2045*unit.y-.6977*unit.z);
+   const zone=warm*smooth(5,14,depth)*(1-smooth(29,42,depth))*smooth(.09,.53,area);
+   // Sand channels cut across a bench, leaving fingers down its face.
+   // Shape reference: https://floridakeys.noaa.gov/corals/coralreefs.html#formations
+   // Vary each channel's width and course. Its bank must close inside
+   // the lane (maximum half-width .432, minimum space to edge .434).
+   const bend=Math.sin(.059*a-.024*b+.8*warp);
+   const lane=(b+2.76*bend+3.15*warp+.09*a)/21.5;
+   const i=Math.floor(lane),key=reefKey(i);
+   const t=Math.abs(lane-i-.5-.066*((key&255)/127.5-1));
+   const w=.19+.088*((key>>>8)&255)/255+.044*fissure;
+   const channel=1-smooth(w-.136,w+.11,t);
+   const bankFace=smooth(-.72,-.03,ridge);
+   const edge=smooth(-.34,.34,ridge);
+   const cut=channel*edge;
+   const spur=(1-channel)*bankFace;
+   // Detached heads have rounded shoulders on a skewed, jittered grid.
+   // A 6 m radius spans several of the rendered bed's 2.5 m triangles.
+   const u=(a+.27*b)/17.5,v=(b-.31*a)/18.5;
+   const j=Math.floor(u),k=Math.floor(v);
+   const h=reefKey(Math.imul(j,0x9e3779b1)^k);
+   const dx=u-j-.37-.26*(h&255)/255,dz=v-k-.37-.26*((h>>>8)&255)/255;
+   const dome=Math.max(0,1-8*(dx*dx+dz*dz));
+   const head=dome*dome*Math.max(0,1.4*(h>>>16)/65535-.4);
+   // Deposited sand buries fissures and fine grain at the foot of a
+   // spur. Carry the same channel and outcrop shapes into the habitat.
+   const sand=(1-bench)*(1-.73*spur);
+   const change=spur*(1.2-.97*bench)-cut*(2.78+.68*bend)+1.53*head
+                -sand*(.47*fissure+.25*grain);
+   depth-=zone*change;
+   if(out){
+    const hard=rock*(1-.96*cut);
+    rock+=zone*(smooth(.08,.86,hard+(1-hard)*(.53*spur+head))-rock);
+   }
+ }
  if(out){
-   out.rock=smooth(.04,.89,bench+.17*fissure+.12*grain)*shoal;
+   out.rock=rock;
    // Shallow photic colonies thin into sponges and fans on deep walls.
-   const warm=1-smooth(.45,.75,Math.abs(unit.y));
    out.reef=warm*smooth(3,11,depth)*(1-smooth(27,69,depth))*out.rock;
  }
  return depth;
@@ -51,9 +99,8 @@ export function diveCameraDepth(unit){return reefClearDepth(oceanDepth(unit));}
 const d2r=Math.PI/180,p=COAST_SPAWN.lat*d2r,l=COAST_SPAWN.lon*d2r;
 const home=new Vector3(Math.cos(p)*Math.cos(l),Math.sin(p),-Math.cos(p)*Math.sin(l));
 const isSafe=(u)=>Math.abs(u.y)<.94&&oceanDepth(u)>45;
-// Find a shallow, traversable shelf beside the open-water berth. First
-// find a crossing with a coarse radial search, then walk the ledge for a
-// line of sight with clearance above the rock. No global chart changes.
+// Rank crossings on the underlying shelf so small features don't move
+// the entire chart. Validate launch and travel on the detailed bed.
 export function findReefDive(berth=findOceanSpawn()){
  const east=new Vector3(berth.z,0,-berth.x).normalize();
  const north=new Vector3().crossVectors(berth,east).normalize(),q=new Vector3(),sample={};
@@ -63,19 +110,19 @@ export function findReefDive(berth=findOceanSpawn()){
   const a=k*Math.PI/8;
   let lo=0;
   for(const hi of [200,500,1000,2000,4000,8000,16000,32000,64000,128000]){
-   if(oceanDepth(offset(q,berth,a,hi))>19){lo=hi;continue;}
+   if(shelfDepth(offset(q,berth,a,hi))>19){lo=hi;continue;}
    let far=hi;
    for(let n=0;n<16;n++){
     const m=.5*(lo+far);
-    if(oceanDepth(offset(q,berth,a,m))>19)lo=m;else far=m;
+    if(shelfDepth(offset(q,berth,a,m))>19)lo=m;else far=m;
    }
    offset(p,berth,a,lo);
-   if(oceanDepth(p)>23)break;
+   if(shelfDepth(p)>23)break;
    for(let j=0;j<12;j++){
     const dir=j*Math.PI/6;
     let score=0;
     for(const r of [-8,4,10,17,25,36,54,80]){
-     const d=sampleOceanFloor(offset(q,p,dir,r),sample);
+     const d=shelfDepth(offset(q,p,dir,r),sample);
      if(d<15.4){score=-Infinity;break;}
      score+=sample.reef*(r<37?1:.45)-.058*Math.abs(d-18);
     }
@@ -90,6 +137,8 @@ export function findReefDive(berth=findOceanSpawn()){
  const ahead=new Vector3(),beam=new Vector3();
  candidates.sort((a,b)=>b.score-a.score);
  candidate:for(const {unit,heading} of candidates){
+  const launch=sampleOceanFloor(unit,sample);
+  if(launch<18||launch>23||sample.reef<=0)continue;
   east.set(unit.z,0,-unit.x).normalize();
   north.crossVectors(unit,east).normalize();
   ahead.copy(north).multiplyScalar(Math.cos(heading*d2r)).addScaledVector(east,Math.sin(heading*d2r));

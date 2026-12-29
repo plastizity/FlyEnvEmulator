@@ -134,9 +134,12 @@ vec3 waterline(vec3 water,vec3 position,vec3 up,vec3 mirror,vec3 sun,
  float below=smoothstep(.0,.19,key.y);
  water*=1.-.54*mask.y*below*direct;
  vec3 paint=uHullPaint.rgb*day*(.17+.52*direct)*(.53+.66*ripple);
- paint*=.48+.52*upper.x;
+ paint*=mix(vec3(1.24,.80,.57),vec3(1.),smoothstep(.02,.36,key.y));
+ // Under steep viewing angles only the dark strip of hull at the
+ // waterline is reflected. The cabin and deck carry the warmer paint.
+ paint*=.16+.84*upper.x;
  float visible=mask.x*smoothstep(-.10,.10,direction.y);
- return mix(water,water*.23+paint*(.11+fresnel),visible*.84);
+ return mix(water,water*.28+paint*(.048+fresnel),visible*.79);
 }
 `;
 const waterVariants=new WeakMap();
