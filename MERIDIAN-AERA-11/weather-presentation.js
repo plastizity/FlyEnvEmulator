@@ -136,7 +136,8 @@ function saveCloudUniforms(u,keys){return Object.fromEntries(keys.filter(k=>Obje
 function restoreCloudUniforms(u,keys,saved){for(const k of keys)delete u[k];Object.assign(u,saved);}
 const nativePresentationOwners=new WeakSet();
 export class WeatherPresentation{
- constructor(scene,weather){
+ constructor(scene,weather,readGlassBackground=null){
+  this.readGlassBackground=readGlassBackground;
   if(!weather?.renderField||typeof weather.sample!=='function')throw TypeError('WeatherPresentation requires weather source');
   Object.defineProperties(this,{weather:{value:weather,enumerable:true},field:{value:weather.renderField,enumerable:true}});
   if(new.target===WeatherPresentation)nativePresentationOwners.add(this);
@@ -343,7 +344,9 @@ export class WeatherPresentation{
   this._uniformOn.value=enabled?1:0;
   if(this._bound){this._bound.visible=!!enabled;
     for(const m of this._cloudBinding.secondary)m.visible=!!enabled;} // H off: zero cloud draws; keep clear-sky atmosphere.
-  if(!enabled||!flight?.pos||!camera){this.rain.visible=this.snow.visible=false;this._lastTime=NaN;return null;}
+  if(!enabled||!flight?.pos||!camera){
+   this.windshield?.reset();this.rain.visible=this.snow.visible=false;this._lastTime=NaN;return null;
+  }
   // The player can orbit far above a craft still in rain. Rain belongs to the
   // camera medium; close chase/cockpit retains the existing simulation sample.
   const eye=this._center.copy(camera.position).add(origin);
@@ -351,7 +354,9 @@ export class WeatherPresentation{
   const w=remoteEye?this.weather.sample(eye,time,this._rainCameraSample):(preSample||this.weather.sample(flight.pos,time,this.weather.current));
   // Advance the cloud field to rendered time even if physics used its pre-step sample.
   this.field.publish(time);
-  if(w.precipitation<=.012){this.rain.visible=this.snow.visible=false;this._lastTime=NaN;return w;}
+  if(w.precipitation<=.012){
+   this.windshield?.reset();this.rain.visible=this.snow.visible=false;this._lastTime=NaN;return w;
+  }
   const c=this._center,up=this._up.copy(remoteEye?eye:flight.pos).normalize(),ru=this._ru,mesh=this.rain;
   // Rebasing only the mesh, not the meteorology, prevents jitter at Earth radii.
   camera.getWorldDirection(this._view);mesh.position.copy(camera.position).addScaledVector(this._view,7);
@@ -387,12 +392,14 @@ export class WeatherPresentation{
   su.uColor.value.setRGB(.31+.65*lit,.39+.59*lit,.51+.49*lit);
   this.snow.geometry.setDrawRange(0,Math.round(28+(RAIN_COUNT-28)*Math.min(1,.66*w.precipitation+.34*rainLoad)));
   if(mode===1&&!remoteEye&&flight.profile&&!flight.aerostat&&flight.profile.id!=='outrigger'&&!flight.crashed){
-   this.windshield??=new Windshield(this.precipRoot,random32(this.field.precipitationSeed^0x5e5517));
-   this.windshield.update(time,w,up,flight.vel,camera,lit,low);
-  }
+   this.windshield??=new Windshield(this.precipRoot,random32(this.field.precipitationSeed^0x5e5517),
+    this.readGlassBackground);
+   this.windshield.update(time,w,up,flight.vel,camera,lit,low,flight.profile);
+  }else if(this.windshield&&this.windshield.profile!==flight.profile)this.windshield.reset();
   return w;
  }
  dispose(){if(this._disposed)return;this._disposed=true;let fault=null;
+  this.readGlassBackground=null;
   const tasks=[()=>this._unbindCloud(),()=>this.precipRoot.removeFromParent(),()=>this.windshield?.dispose(),...([this.rain,this.snow].flatMap(m=>[()=>m.geometry.dispose(),()=>m.material.dispose()])),()=>this.precipRoot.clear()];
   for(const run of tasks)try{run();}catch(err){fault??=err;}if(fault)throw fault;
  }

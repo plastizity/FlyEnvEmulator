@@ -7,8 +7,9 @@
 用开启硬件加速、支持 WebGL 2 的浏览器打开 [Planet-Flight-Offline.html](Planet-Flight-Offline.html)。离线文件内含 Three.js、原生 JavaScript 模块和着色器。首次打开需要编译材质，时间取决于显卡和驱动。
 
 - 普通打开和刷新都会重新随机选取地貌、附近坐标与航向。没有计时分组或存档。展开起飞点可点「随机换一处」或手选地点。手选只对本次加载生效，按 R 复飞会回到本次起点。
-- 普通飞机以当前位置半径 6 公里内的估算最高海拔加 100 米起飞。没有航路筛选，远处仍会遇到更高的山峰。船艇沿用海岸泊位，近空间巡航器沿用 20 公里初始高度。
-- 想看地形和光照，选公务机起飞，进入「控制 → 开关 → 当地光照」，切换晨光、正午、夕照和夜航。时间预设按当前位置转动太阳，保留航行进度和天气。
+- 普通飞机以当前位置半径 6 公里内的估算最高海拔加 100 米起飞。随机出发时加密前方采样，远处仍会遇到更高的山峰。船艇在随机出发时检查航道净空。近空间巡航器沿用 20 公里初始高度。
+- 想看雨刷和积雪，在首页展开「天气 → 雨雪驾驶舱」。可选[群岛阵雨](Planet-Flight-Offline.html?seed=893&terrainSite=archipelago&weatherSeed=638&aircraft=business&sunHour=15.75&view=cockpit)、[雪峰降雪](Planet-Flight-Offline.html?seed=893&terrainSite=snowpeaks&weatherSeed=571&aircraft=business&sunHour=10.5&view=cockpit)或[风暴驾驶台](Planet-Flight-Offline.html?seed=893&terrainSite=coast&weatherSeed=35&aircraft=yacht&sea=storm&sunHour=13.4&view=cockpit)。重新载入后点「起飞」或「出航」。[效果与限制](docs/AUTOMATION-11.md#驾驶舱里的雨和雪)
+- 想看地形和光照，选公务机起飞，进入「控制 → 设置 → 气流与光照」，切换晨光、正午、夕照和夜航。时间预设按当前位置转动太阳，保留航行进度和天气。
 - 想观察水面，选 Earthrace 出航。近处的碎波、船尾泡沫和远处的反光带会随视角改变。
 - 想看高空，选 [Hypersonic Cruiser](README-CRUISER.md)，加速后拉升，按 C 切到环绕视角。
 - 打开[云层对照与地貌实景](review-aera-11/index.html)，点每张飞行实景的链接可载入对应起点。也可在地址末尾加 `?seed=893&terrainSite=snowpeaks&weatherSeed=136&sunHour=17.18`。手工指定的链接保留场景参数，方便复测。

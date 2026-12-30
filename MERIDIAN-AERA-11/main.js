@@ -125,7 +125,8 @@ function boot(renderPipeline,renderAudit) {
   const effectsDisplay=environmentLifetime.effects=new EffectsDisplay(scene,{wakeBindings:hydrosphere.wakeBindings,elevation,worldSeed:WORLD_SEED,renderAudit});
   const weatherSeed=readWeatherSeed(window.location?.href)??(replay?893:(Math.random()*0x100000000)>>>0);
   const weather=new WeatherSystem(weatherSeed);
-  const weatherDisplay=environmentLifetime.weatherDisplay=new WeatherPresentation(scene,weather);
+  const weatherDisplay=environmentLifetime.weatherDisplay=new WeatherPresentation(scene,weather,
+    ()=>renderPipeline.borrowGlassBackground());
   weather.setSurfaceSampler(elevation);
   const worldContext=new WorldContext({weather,solarDirection:sunDir,terrainSeed:WORLD_SEED,weatherSeed,time:worldSeconds,estuaryTrial});
   if(!weatherDisplay.bindCloudMaterial(cloudBindings)||!isCloudWeatherBinding(cloudBindings,weather))throw Error('Cloud weather bindings unavailable');

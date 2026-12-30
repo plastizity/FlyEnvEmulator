@@ -107,6 +107,12 @@ export class RenderPipeline{
   // Scene/camera remain native synchronous borrows for producer setup and view rig.
   borrowScene(){return this.#scene;}
   borrowCamera(){return this.#camera;}
+  // The world target is sampleable only during the layered foreground draw.
+  // Never expose an attachment while it is being written or after fallback.
+  borrowGlassBackground(){
+    const quad=this.#layers?.quad;
+    return quad?.visible?quad.material.uniforms:null;
+  }
   // Optional volume shader link/preflight, not runtime native scene submission.
   // It may retain renderer identity for onBeforeRender/driver-link checks.
   borrowRendererForPreflight(){

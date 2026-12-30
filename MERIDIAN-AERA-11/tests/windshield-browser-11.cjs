@@ -53,17 +53,20 @@ mkdirSync(folder,{recursive:true});
      gl.readPixels(0,0,width,height,gl.RGBA,gl.UNSIGNED_BYTE,pixels);
      return pixels;
     }
-    const off=capture(false),on=capture(true);
+    const off=capture(false),calls=r.info.render.calls,textures=r.info.memory.textures;
+    const on=capture(true);
+    const drawDelta=r.info.render.calls-calls,textureDelta=r.info.memory.textures-textures;
     let changed=0,panel=0;
     for(let i=0;i<on.length;i+=4){
      let d=0;for(let j=i;j<i+3;j++)d+=Math.abs(on[j]-off[j]);
      if(d>4){changed++;if(i<width*height)panel++;}
     }
     return {heightM:h,solid:exposure.y,phase:a.solidFraction,precipitation:a.precipitation,mesh:m.id,
-     drops:m.geometry.instanceCount,changed,panel,error:gl.getError()};
+     drops:m.geometry.instanceCount,changed,panel,drawDelta,textureDelta,error:gl.getError()};
    },height);
    console.log(JSON.stringify(result));
    assert.equal(result.solid,result.phase);assert.equal(result.solid,height===650?0:1);
+   assert.equal(result.drawDelta,1);assert.equal(result.textureDelta,0);
    assert(result.precipitation>.9&&result.drops<=228&&result.changed>50&&result.panel===0&&!result.error);
    if(mesh!=null)assert.equal(result.mesh,mesh);
    mesh=result.mesh;

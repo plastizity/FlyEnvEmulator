@@ -60,9 +60,9 @@ try{
  report.passed=checks.passed;
  server.listen(0,'127.0.0.1');await once(server,'listening');
  const host='http://127.0.0.1:'+server.address().port,A=host+'/A.html',B=host+'/B.html';
- for(const name of ['panel','windshield','estuary','normal-flight','sailing','reef']){
+ for(const name of ['panel','windshield','windshield-routes','estuary','normal-flight','sailing','reef']){
   const args=['tests/'+name+'-browser-11.cjs',B];
-  if(name==='estuary'||name==='panel'||name==='windshield')args.push(resolve(out,name==='estuary'?'shots':'panels'));
+  if(name==='estuary'||name==='panel'||name.startsWith('windshield'))args.push(resolve(out,name==='estuary'?'shots':'panels'));
   await run(name,process.execPath,args);
  }
  if(baseline){

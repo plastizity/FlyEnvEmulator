@@ -383,11 +383,33 @@ const wxDescribe=(r,i)=>{
  const span=r.horizontalSpans||[r.axes?.[0],r.axes?.[2]];
  return String(i+1).padStart(2,'0')+'  '+name+'  /  '+stage+phase+'\n    参考水平跨度 '+wxKm(span[0])+' × '+wxKm(span[1])+' km · 云底–云顶 '+wxKm(r.base)+'–'+wxKm(r.top)+' km\n    核点相对密度 '+wxPercent(r.coreDensity)+' · 云体不透明度 '+wxPercent(r.opacity);
 };
-function weatherPage(){
+const GLASS_ROUTES={
+  rain:['群岛阵雨','archipelago','business',638,15.75],
+  snow:['雪峰降雪','snowpeaks','business',571,10.5],
+  squall:['风暴驾驶台','coast','yacht',35,13.4]
+};
+export function windshieldDeparture(href,id){
+  if(!Object.hasOwn(GLASS_ROUTES,id))return null;
+  const [,site,aircraft,weatherSeed,sunHour]=GLASS_ROUTES[id];
+  const url=urlForTerrainSite(href,site);
+  if(!url)return null;
+  const u=new URL(url);
+  for(const key of ['pickOnce','cinema','dive','sea','estuaryDemo'])u.searchParams.delete(key);
+  for(const [key,value] of Object.entries({seed:893,aircraft,weatherSeed,sunHour,view:'cockpit'}))
+    u.searchParams.set(key,value);
+  if(id==='squall')u.searchParams.set('sea','storm');
+  return u.href;
+}
+function weatherPage(intro=false){
   const fields=(keys)=>keys.map(k=>`<div><dt>${k==='cloudiness'?'相机处天气场云量':WX_FIELDS[k]}</dt><dd data-wxfield="${k}">—</dd></div>`).join('');
   const hdr=['altitudeM','band','cloudiness'];
   return `<div class="fh-page-lead"><small>WEATHER LAB / LOCAL</small><h3 data-wxfield="label">等待读数</h3><p>游戏天气场与当前渲染诊断，不是实况预报。</p></div>
     <dl class="fh-wx-grid fh-wx-summary">${fields(hdr)}</dl>
+    ${intro?`<details class="fh-guide"><summary>雨雪驾驶舱 <span>3 个起点</span></summary>
+      <div class="fh-quality-choices fh-shot-list">${Object.entries(GLASS_ROUTES).map(([id,[name]])=>
+        `<button type="button" data-glass-route="${id}">${name}</button>`).join('')}</div>
+      <p class="fh-note">选择后将载入固定的载具、地点和天气种子。开始后直接进入驾驶舱，雨刷自动工作。</p>
+    </details>`:''}
     <details class="fh-guide fh-weather-inspector" open><summary>天气检查器 <span>实测采样与渲染</span></summary>
       <div class="fh-wx-modes" role="group" aria-label="天气检查器视图">${WX_SECTIONS.map((k,i)=>`<button type="button" data-wxmode="${k}" aria-pressed="${i===0}">${WX_NAV[k]}</button>`).join('')}</div>
       <div data-wxdiag="region">
@@ -536,7 +558,7 @@ export class HUD {
       <h1 id="fh-welcome-title">子午线<span>海空行星模拟器</span></h1>
       ${pageNav('intro')}
       <div id="fh-intro-page-1" class="fh-page" data-pagereg="intro" data-pagenum="1" role="region" aria-labelledby="fh-intro-tab-1">${terrainPicker(this.cb.departure)}${hangar('intro')}${worldPicker()}</div>
-      <div id="fh-intro-page-2" class="fh-page" data-pagereg="intro" data-pagenum="2" role="region" aria-labelledby="fh-intro-tab-2" hidden>${weatherPage()}</div>
+      <div id="fh-intro-page-2" class="fh-page" data-pagereg="intro" data-pagenum="2" role="region" aria-labelledby="fh-intro-tab-2" hidden>${weatherPage(true)}</div>
       <div id="fh-intro-page-3" class="fh-page" data-pagereg="intro" data-pagenum="3" role="region" aria-labelledby="fh-intro-tab-3" hidden>${motionPanel()}<button type="button" class="fh-sensor-shortcut" data-do="sensorTest">传感器测试</button>${keyboardGuide()}</div>
       <div id="fh-intro-page-4" class="fh-page" data-pagereg="intro" data-pagenum="4" role="region" aria-labelledby="fh-intro-tab-4" hidden>${introSwitches(this.cb.estuaryTrial)}</div>
       <div class="fh-launch-foot"><button id="fh-start" type="button" class="fh-primary" data-do="start"><b id="fh-start-label">起飞</b> <span>↗</span></button><small id="fh-start-note">${this.cb.departure?.randomized?'随机起飞':'起飞点'} · ${TERRAIN_SITES[this.cb.departure?.id]||'海岸上空'}</small></div>
@@ -643,6 +665,13 @@ export class HUD {
       if(light){this.cb.onSolarHour?.(+light.dataset.solarHour);return;}
       const quality=e.target.closest('button[data-quality]');
       if(quality){const level=quality.dataset.quality;if(this.setEnvironmentQuality(level))this.cb.onEnvironmentQuality?.(level);return;}
+      const glassRoute=e.target.closest('[data-glass-route]');
+      if(glassRoute&&!this.started){
+        const loc=window.location,href=windshieldDeparture(loc.href,glassRoute.dataset.glassRoute);
+        if(href&&href!==loc.href)loc.assign(href);
+        else if(href)this.selectPage('intro',1);
+        return;
+      }
       const shot=e.target.closest('[data-shot]');
       if(shot&&!this.started){
         const loc=window.location,href=filmDeparture(loc.href,shot.dataset.shot);
