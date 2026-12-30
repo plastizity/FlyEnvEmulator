@@ -207,6 +207,65 @@ export function findSeaFront(weather,time=0,core=false){
  return {unit,heading:(360+Math.atan2(centre.dot(east),centre.dot(north))/d2r)%360};
 }
 
+// Sample the swept beam from the stern to a 24-second departure and two
+// gentle turns. The bed is a height field, so a clear column also leaves
+// room to surface. This is a spawn survey, not a navigation guarantee.
+export function departureClear(unit,heading,profile,waveHeight=0,depth=oceanDepth){
+ const sub=profile.kind==='submersible';
+ const required=profile.clearance+Math.max(0,-profile.spawnAltitude)+
+  (sub?.30:Math.max(.6,Math.min(5,waveHeight)));
+ const half=profile.span*.5,end=profile.length*.5;
+ const span=Math.max(28,profile.cruiseKts*(1852/3600)*24);
+ const angle=heading*d2r,east=new Vector3(unit.z,0,-unit.x).normalize();
+ const front=new Vector3().crossVectors(unit,east).multiplyScalar(Math.cos(angle)).addScaledVector(east,Math.sin(angle));
+ const right=new Vector3().crossVectors(front,unit),point=new Vector3();
+ function clear(x,z){
+  point.copy(unit).addScaledVector(front,x/R).addScaledVector(right,z/R).normalize();
+  const d=depth(point);
+  return Number.isFinite(d)&&(sub?reefClearDepth(d):d)>=required;
+ }
+ const step=sub?2:Math.max(4,Math.min(12,profile.length*.35));
+ const n=Math.ceil((span+2*end)/step);
+ for(let i=0;i<=n;i++){
+  const along=-end+i*(span+2*end)/n;
+  const t=Math.max(0,along-end),drift=.12*t*t/span;
+  if(!clear(along,0)||!clear(along,-half)||!clear(along,half))return false;
+  if(drift>.5&&(!clear(along,half+drift)||!clear(along,-half-drift)))return false;
+ }
+ return true;
+}
+
+export function chooseMarineStart(preferred,heading,profile,weather,time,berth){
+ const sub=profile.kind==='submersible',env=!sub&&weather?createSeaEnvironment():null;
+ function tryHeading(unit){
+  if(env)sampleSeaHistory(weather,true,unit,time,env);
+  if(oceanDepth(unit)<profile.clearance+Math.max(0,-profile.spawnAltitude))return null;
+  for(const offset of [0,30,-30,60,-60,90,-90,120,-120,150,-150,180]){
+   const h=(heading+offset+360)%360;
+   if(departureClear(unit,h,profile,env?.maxHeight??0))return {unit,heading:h};
+  }
+  return null;
+ }
+ const local=tryHeading(preferred);
+ if(local)return local;
+ const safe=berth??findOceanSpawn(preferred);
+ if(safe!==preferred){
+  const alternative=tryHeading(safe);
+  if(alternative)return alternative;
+ }
+ // Only a confined bay pays for an additional offshore search.
+ const east=new Vector3(safe.z,0,-safe.x).normalize();
+ const north=new Vector3().crossVectors(safe,east),p=new Vector3();
+ for(const metres of [600,2400,9600])for(let i=0;i<8;i++){
+  const a=i*Math.PI/4;
+  p.copy(safe).addScaledVector(east,Math.cos(a)*metres/R).addScaledVector(north,Math.sin(a)*metres/R).normalize();
+  if(!isSafe(p))continue;
+  const result=tryHeading(p);
+  if(result)return result;
+ }
+ return {unit:safe,heading:COAST_SPAWN.heading};
+}
+
 export function findOceanSpawn(preferred=home){
  const v=new Vector3(preferred?.x,preferred?.y,preferred?.z);
  if(!Number.isFinite(v.lengthSq())||v.lengthSq()<.000001)v.copy(home);

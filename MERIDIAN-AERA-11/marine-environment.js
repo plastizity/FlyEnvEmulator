@@ -452,6 +452,7 @@ export class MarineDisplay{
   this.world.renderOrder=1;
   this.wake=makeWake(this._day,this._waveU,this._clock);
   const bed=this._bed={...fieldU(this._clock,this._day),uSeaLight:this._waveU.uSeaLight,uSeaShade:this._waveU.uSeaShade,
+   uEstuaryExtinction:{value:0},
    uPanelCover:panel?.uPanelCover??{value:new T.Vector4(0,0,0,0)},uPanelViewport:panel?.uPanelViewport??{value:new T.Vector4()},
    uCausticA:hullLight?.uCausticA??{value:new T.Vector4()},uCausticB:hullLight?.uCausticB??{value:new T.Vector4()},
    uLamp:{value:V()},uAim:{value:V()},uLampArm:{value:V()},uVessel:{value:V()},
@@ -556,7 +557,7 @@ export class MarineDisplay{
   const aWave=bed.uCausticA.value,bWave=bed.uCausticB.value;
   const fade=sat((94+height)/20);
   bed.uColumn.value.set((ax*aWave.x+az*aWave.y+aWave.z)%(2*Math.PI),(ax*bWave.x+az*bWave.y+bWave.z)%(2*Math.PI),
-   Math.exp(.029*Math.min(0,height))*fade*fade*(3-2*fade),state.profile?.id==='sub'?1:0);
+   Math.exp((.029+bed.uEstuaryExtinction.value)*Math.min(0,height))*fade*fade*(3-2*fade),state.profile?.id==='sub'?1:0);
   if(this.hullLight){
    const {uReefX,uReefZ,uDive}=this.hullLight;
    // The world matrix translates to the vehicle origin. Encode the
@@ -819,7 +820,7 @@ export class MarineDisplay{
    origin:Object.freeze(origin.toArray()),statePosition:Object.freeze(state.pos.toArray()),h,time,gain,env,dt,nextClock,
    stateTime:state.time,rawGain:state.waveStrength,rawDepth:state.waterDepth});
  }
- present(ef,receipt,origin,cameraWorld){
+ present(ef,receipt,origin,cameraWorld,world){
   const frame=ef?.view?.frameId,v=ef?.view,r=ef?.renderRequest;
   const vec=(a,b)=>a?.isVector3&&b&&a.x===b[0]&&a.y===b[1]&&a.z===b[2];
   if(this.#disposed||!receipt||receipt!==this.#prepared||!v||!r||r.view!==v||r.frameId!==ef.frameId||
@@ -854,6 +855,8 @@ export class MarineDisplay{
   this._day.value=sat((state.pos.dot(this.sun)/state.pos.length()+.12)/.39);
   wu.uSeaLight.value.setScalar(this._day.value);
   this._setOwnUnderwater(submerged);
+  this._bed.uEstuaryExtinction.value=submerged&&world?.estuary?
+   world.sampleEstuary(cameraWorld,world.timeSeconds,this._mouth??={}).extinctionMInv:0;
   if(submerged){
    const d=-h,light=(.11+.89*this._day.value)*Math.exp(-d/72);
    this.medium.setRGB(.002+.010*light,.008+.158*light,.016+.215*light);
@@ -893,6 +896,15 @@ export class MarineDisplay{
      sat((speed-2)/14),this._waveU.uSeaBreeze.value.w);
    const k=(.09+.55*this.stats.skyFill+.36*this.stats.seaKey)*Math.exp(receipt.h/65);
    this.medium.setRGB(.0015+.011*k,.005+.166*k,.012+.245*k);
+   // Suspended silt shifts the in-scattered light towards ochre. This
+   // changes the veil only, not the transmission to a lit surface.
+   const dust=this._bed.uEstuaryExtinction.value;
+   if(dust>0){
+    const tint=1-Math.exp(-15*dust);
+    this.medium.r+=.108*k*tint;
+    this.medium.g-=.041*k*tint;
+    this.medium.b-=.172*k*tint;
+   }
    // Underwater objects composite in the native sRGB framebuffer.
    this._bed.uMedium.value.copyLinearToSRGB(this.medium);
    this.waterFog.color.copy(this.medium);

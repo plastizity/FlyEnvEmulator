@@ -1,0 +1,1387 @@
+{
+  "revisionA": "c47e5d3ff7933fd2b80879e1481f7d5c7d802d55",
+  "baselineSHA256": "a2affe7a0de2a25dbe4bc9112c93fbf2d1a345a6a9ecae8c83c09c5a0be3eff6",
+  "candidateSHA256": "6d3e94c37294e96f9bf5654fdc127d672618086fe34cc64cc7d0ec072289c893",
+  "trialDefault": false,
+  "hardwareAccepted": false,
+  "softwareTiming": {
+    "engine": "Chromium 156.0.8078.79, SwiftShader",
+    "size": [
+      448,
+      252
+    ],
+    "quality": "standard",
+    "siteSeed": 893,
+    "weatherSeeds": {
+      "coast": 35,
+      "delta": 893
+    },
+    "demoAltitudeM": 320,
+    "deltaBenchmarkAltitudeM": 1600,
+    "metricOrder": [
+      "firstP50ms",
+      "firstP95ms",
+      "secondP50ms",
+      "secondP95ms"
+    ],
+    "deltaOrder": [
+      "P50Fraction",
+      "P95Fraction"
+    ],
+    "noiseLimit": 0.05,
+    "regressionLimits": [
+      0.05,
+      0.1
+    ],
+    "noiseRule": "max absolute relative change of P50 and P95 in A/A, repeat used for all groups",
+    "samplesPerVersion": 60,
+    "results": [
+      {
+        "site": "delta",
+        "vehicle": "business",
+        "view": 0,
+        "aa": [
+          1563.6,
+          2435.1,
+          1377.1,
+          2179.8
+        ],
+        "repeat": [
+          1589.6,
+          3287.4,
+          1658.8,
+          2895.4
+        ],
+        "ab": [
+          1770.2,
+          2711.9,
+          1542.9,
+          2894.9
+        ],
+        "noise": 0.11927602967510875,
+        "noiseRepeat": 0.1192431708949322,
+        "delta": [
+          -0.12840357021805437,
+          0.0674803643202182
+        ],
+        "status": "待验",
+        "calls": [
+          100,
+          100
+        ],
+        "triangles": [
+          63274,
+          63274
+        ],
+        "n": 60
+      },
+      {
+        "site": "delta",
+        "vehicle": "business",
+        "view": 1,
+        "aa": [
+          1465.3,
+          2643.6,
+          2032.3,
+          2928.9
+        ],
+        "repeat": [
+          1681,
+          4044.1,
+          1429.1,
+          3050.5
+        ],
+        "ab": [
+          1489.5,
+          3256.9,
+          1590.4,
+          2743.8
+        ],
+        "noise": 0.3869514775131373,
+        "noiseRepeat": 0.24569125392547164,
+        "delta": [
+          0.06774085263511243,
+          -0.1575424483404464
+        ],
+        "status": "待验",
+        "calls": [
+          96,
+          97
+        ],
+        "triangles": [
+          58272,
+          58656
+        ],
+        "n": 60
+      },
+      {
+        "site": "delta",
+        "vehicle": "yacht",
+        "view": 0,
+        "aa": [
+          1244.4,
+          3456,
+          1526.2,
+          2690.1
+        ],
+        "repeat": [
+          1457.6,
+          2312.9,
+          1198.6,
+          1999.6
+        ],
+        "ab": [
+          1450.9,
+          2296.5,
+          1916.1,
+          2901.2
+        ],
+        "noise": 0.2264545162327225,
+        "noiseRepeat": 0.1776893523600439,
+        "delta": [
+          0.3206285753670135,
+          0.2633137382974091
+        ],
+        "status": "待验",
+        "calls": [
+          110,
+          110
+        ],
+        "triangles": [
+          74479,
+          74555
+        ],
+        "n": 60
+      },
+      {
+        "site": "delta",
+        "vehicle": "yacht",
+        "view": 1,
+        "aa": [
+          1140.4,
+          2059.6,
+          1299.2,
+          2464.5
+        ],
+        "repeat": [
+          1224.3,
+          2478.4,
+          1322.4,
+          2000.4
+        ],
+        "ab": [
+          1149.9,
+          2166,
+          1255.5,
+          2558.4
+        ],
+        "noise": 0.19659157117886972,
+        "noiseRepeat": 0.19286636539703028,
+        "delta": [
+          0.09183407252804576,
+          0.1811634349030471
+        ],
+        "status": "待验",
+        "calls": [
+          122,
+          123
+        ],
+        "triangles": [
+          67309,
+          67693
+        ],
+        "n": 60
+      },
+      {
+        "site": "delta",
+        "vehicle": "sub",
+        "view": 0,
+        "aa": [
+          298.6,
+          532.1,
+          240.1,
+          504
+        ],
+        "repeat": [
+          318.9,
+          516.9,
+          226.2,
+          492.2
+        ],
+        "ab": [
+          235.5,
+          376.8,
+          286.3,
+          568
+        ],
+        "noise": 0.1959142665773611,
+        "noiseRepeat": 0.29068673565381,
+        "delta": [
+          0.21571125265392777,
+          0.5074309978768576
+        ],
+        "status": "待验",
+        "calls": [
+          15,
+          15
+        ],
+        "triangles": [
+          58285,
+          57994
+        ],
+        "n": 60
+      },
+      {
+        "site": "delta",
+        "vehicle": "sub",
+        "view": 1,
+        "aa": [
+          380.2,
+          879.8,
+          430.5,
+          788.2
+        ],
+        "repeat": [
+          265.4,
+          464.4,
+          230.4,
+          485.7
+        ],
+        "ab": [
+          335.9,
+          651.8,
+          279.9,
+          601.1
+        ],
+        "noise": 0.1322987901104682,
+        "noiseRepeat": 0.13187641296156738,
+        "delta": [
+          -0.1667162846085144,
+          -0.07778459650199443
+        ],
+        "status": "待验",
+        "calls": [
+          15,
+          15
+        ],
+        "triangles": [
+          49834,
+          48106
+        ],
+        "n": 60
+      },
+      {
+        "site": "coast",
+        "vehicle": "business",
+        "view": 0,
+        "aa": [
+          1865.1,
+          3496.3,
+          1264.9,
+          2561.9
+        ],
+        "repeat": [
+          1281.5,
+          2131.5,
+          1518.8,
+          2534
+        ],
+        "ab": [
+          1293.4,
+          2152.9,
+          1246.1,
+          2346.8
+        ],
+        "noise": 0.32180580129751746,
+        "noiseRepeat": 0.18883415435139583,
+        "delta": [
+          -0.036570279882480405,
+          0.09006456407636221
+        ],
+        "status": "待验",
+        "calls": [
+          175,
+          175
+        ],
+        "triangles": [
+          84830,
+          84830
+        ],
+        "n": 60
+      },
+      {
+        "site": "coast",
+        "vehicle": "business",
+        "view": 1,
+        "aa": [
+          1247.4,
+          2270.8,
+          1210.3,
+          1946.9
+        ],
+        "repeat": [
+          1195.6,
+          1967.7,
+          1316.1,
+          2276.9
+        ],
+        "ab": [
+          1709.1,
+          2837.2,
+          1362.2,
+          2043.6
+        ],
+        "noise": 0.14263695613880578,
+        "noiseRepeat": 0.1571377750673375,
+        "delta": [
+          -0.20297232461529457,
+          -0.2797123924996475
+        ],
+        "status": "待验",
+        "calls": [
+          171,
+          171
+        ],
+        "triangles": [
+          81365,
+          81365
+        ],
+        "n": 60
+      },
+      {
+        "site": "coast",
+        "vehicle": "yacht",
+        "view": 0,
+        "aa": [
+          1322.3,
+          2297.6,
+          959.8,
+          1630.3
+        ],
+        "repeat": [
+          1216.2,
+          1779.9,
+          1649.7,
+          2432.1
+        ],
+        "ab": [
+          1126.8,
+          2244.4,
+          1108.7,
+          1998.5
+        ],
+        "noise": 0.29043349582172706,
+        "noiseRepeat": 0.3664250800606774,
+        "delta": [
+          -0.016063187788427302,
+          -0.10956157547674217
+        ],
+        "status": "待验",
+        "calls": [
+          152,
+          152
+        ],
+        "triangles": [
+          80917,
+          80917
+        ],
+        "n": 60
+      },
+      {
+        "site": "coast",
+        "vehicle": "yacht",
+        "view": 1,
+        "aa": [
+          1192.8,
+          2180.2,
+          1198.2,
+          2231.5
+        ],
+        "repeat": [
+          1348.1,
+          2558.4,
+          1409,
+          2281.8
+        ],
+        "ab": [
+          1464.3,
+          2199.2,
+          1300.9,
+          2026.6
+        ],
+        "noise": 0.023529951380607317,
+        "noiseRepeat": 0.10811444652908064,
+        "delta": [
+          -0.11158915522775381,
+          -0.07848308475809385
+        ],
+        "status": "待验",
+        "calls": [
+          162,
+          162
+        ],
+        "triangles": [
+          71974,
+          71974
+        ],
+        "n": 60
+      },
+      {
+        "site": "coast",
+        "vehicle": "sub",
+        "view": 0,
+        "aa": [
+          255.9,
+          527.3,
+          199.6,
+          379.4
+        ],
+        "repeat": [
+          260.2,
+          520.7,
+          232.6,
+          455.1
+        ],
+        "ab": [
+          170.6,
+          309.4,
+          142,
+          222.3
+        ],
+        "noise": 0.2804854921297174,
+        "noiseRepeat": 0.12598425196850394,
+        "delta": [
+          -0.16764361078546308,
+          -0.2815126050420167
+        ],
+        "status": "待验",
+        "calls": [
+          15,
+          15
+        ],
+        "triangles": [
+          55039,
+          52563
+        ],
+        "n": 60
+      },
+      {
+        "site": "coast",
+        "vehicle": "sub",
+        "view": 1,
+        "aa": [
+          243.5,
+          507.7,
+          215.4,
+          562.1
+        ],
+        "repeat": [
+          283.3,
+          552.4,
+          273.2,
+          482.7
+        ],
+        "ab": [
+          268.4,
+          460.8,
+          260.3,
+          468.4
+        ],
+        "noise": 0.11540041067761808,
+        "noiseRepeat": 0.12617668356263578,
+        "delta": [
+          -0.030178837555886573,
+          0.01649305555555558
+        ],
+        "status": "待验",
+        "calls": [
+          15,
+          14
+        ],
+        "triangles": [
+          41147,
+          40916
+        ],
+        "n": 60
+      }
+    ]
+  },
+  "offline": {
+    "node": "v24.22.3",
+    "passed": 99,
+    "total": 99
+  },
+  "browser": [
+    "panel",
+    "windshield",
+    "estuary",
+    "normal-flight",
+    "sailing",
+    "reef"
+  ],
+  "glass": [
+    {
+      "heightM": 650,
+      "solid": 0,
+      "phase": 0,
+      "precipitation": 1,
+      "mesh": 193,
+      "drops": 228,
+      "changed": 3180,
+      "panel": 0,
+      "error": 0
+    },
+    {
+      "heightM": 3500,
+      "solid": 1,
+      "phase": 1,
+      "precipitation": 1,
+      "mesh": 193,
+      "drops": 228,
+      "changed": 4162,
+      "panel": 0,
+      "error": 0
+    },
+    {
+      "low": 104,
+      "disabled": false,
+      "restored": true,
+      "exterior": false
+    }
+  ],
+  "coarseTerrain": {
+    "mobile": {
+      "E": {
+        "sha256": "759b822dea06459584cd3dee154d74450f3ab701f95da82d1063b4ae9a3c54b8",
+        "frame": {
+          "ms": 28080,
+          "qs": "standard",
+          "scale": 1,
+          "stopped": false,
+          "stats": {
+            "worker": "off",
+            "tiles": 208,
+            "maxLevel": 17,
+            "triangles": 114408,
+            "cached": 330,
+            "pending": 0,
+            "waveTriangles": 2436,
+            "behindHorizon": 0,
+            "hiddenSea": 0,
+            "occluded": 0,
+            "trimmed": 18008
+          },
+          "origin": [
+            2847459.664005643,
+            828455.4826906984,
+            -5638730.0714972615
+          ],
+          "eye": [
+            0.8201062139123678,
+            1.5646205277880654,
+            -1.910049319267273
+          ],
+          "wave": true,
+          "gl": 0
+        },
+        "comparison": {
+          "parents": 6,
+          "changed": 32164,
+          "pixels": 109720,
+          "radius": 218,
+          "error": 0
+        }
+      },
+      "F": {
+        "sha256": "6d3e94c37294e96f9bf5654fdc127d672618086fe34cc64cc7d0ec072289c893",
+        "frame": {
+          "ms": 28080,
+          "qs": "standard",
+          "scale": 1,
+          "stopped": false,
+          "stats": {
+            "worker": "off",
+            "tiles": 208,
+            "maxLevel": 17,
+            "triangles": 114408,
+            "cached": 330,
+            "pending": 0,
+            "waveTriangles": 2436,
+            "behindHorizon": 0,
+            "hiddenSea": 0,
+            "occluded": 0,
+            "trimmed": 18008
+          },
+          "origin": [
+            2847459.664005643,
+            828455.4826906984,
+            -5638730.0714972615
+          ],
+          "eye": [
+            0.8201062139123678,
+            1.5646205277880654,
+            -1.910049319267273
+          ],
+          "wave": true,
+          "gl": 0
+        },
+        "comparison": {
+          "parents": 6,
+          "changed": 0,
+          "pixels": 109720,
+          "radius": 218,
+          "error": 0
+        }
+      }
+    },
+    "desktop": [
+      {
+        "parents": 7,
+        "changed": 0,
+        "pixels": 110592,
+        "radius": 218,
+        "error": 0
+      },
+      {
+        "parents": 7,
+        "changed": 0,
+        "pixels": 110592,
+        "radius": 218,
+        "error": 0
+      }
+    ]
+  },
+  "panels": [
+    {
+      "touch": true,
+      "initial": {
+        "height": 390,
+        "bottom": 371,
+        "pageBottom": 322,
+        "top": 330,
+        "left": 139.5,
+        "right": 376.796875,
+        "width": 844,
+        "presented": "fh-start"
+      },
+      "state": {
+        "id": "yacht",
+        "mode": 1,
+        "depth": 0,
+        "paused": true,
+        "level": 10,
+        "waveTriangles": 2436,
+        "trial": true,
+        "essential": [
+          true,
+          true,
+          true,
+          true
+        ],
+        "badge": false,
+        "stopped": false,
+        "gl": 0
+      }
+    },
+    {
+      "touch": false,
+      "initial": {
+        "height": 720,
+        "bottom": 668.21875,
+        "pageBottom": 608.21875,
+        "top": 620.21875,
+        "left": 46.078125,
+        "right": 239.609375,
+        "width": 1152,
+        "presented": "fh-start"
+      },
+      "state": {
+        "id": "business",
+        "mode": 1,
+        "paused": true,
+        "level": 15,
+        "waveTriangles": 0,
+        "trial": false,
+        "essential": [
+          true,
+          true,
+          true,
+          true
+        ],
+        "badge": false,
+        "stopped": false,
+        "gl": 0
+      }
+    }
+  ],
+  "adaptive": {
+    "vessels": 13,
+    "outlets": 12,
+    "adaptiveBudget": true
+  },
+  "cpu": {
+    "uncachedHistoryReads": [
+      4000,
+      4000,
+      4000,
+      4000,
+      4000,
+      4000
+    ],
+    "cachedHistoryReads": [
+      4,
+      0,
+      0,
+      0,
+      0,
+      0
+    ],
+    "queriesPerRound": 1000,
+    "nodeAllocationSamples": [
+      {
+        "version": "B0",
+        "runtime": "v24.22.3",
+        "intervalBytes": 8192,
+        "queries": 1000,
+        "cumulativeTurbidity": 520.3497883717788,
+        "historicalReads": 4000,
+        "sampleEstimateBytes": 15603480,
+        "largest": [
+          [
+            "weather.js:",
+            4334808
+          ],
+          [
+            "world-context.js:sampleAir",
+            2946280
+          ],
+          [
+            "watershed.js:sample",
+            1656400
+          ],
+          [
+            "terrain.js:n",
+            1320208
+          ],
+          [
+            "terrain.js:sampleSurfaceFeatures",
+            534568
+          ],
+          [
+            ":getOwnPropertyDescriptor",
+            468400
+          ]
+        ]
+      },
+      {
+        "version": "B",
+        "runtime": "v24.22.3",
+        "intervalBytes": 8192,
+        "queries": 1000,
+        "cumulativeTurbidity": 520.3497883717788,
+        "historicalReads": 0,
+        "sampleEstimateBytes": 393672,
+        "largest": [
+          [
+            "estuary.js:sample",
+            164000
+          ],
+          [
+            "terrain.js:sampleSurfaceFeatures",
+            65600
+          ],
+          [
+            ":max",
+            41008
+          ],
+          [
+            "estuary.js:forBasin",
+            32840
+          ],
+          [
+            ":min",
+            32800
+          ],
+          [
+            "world-context.js:radial",
+            24608
+          ]
+        ]
+      }
+    ]
+  },
+  "stations": [
+    {
+      "seed": 893,
+      "height": 1294.8708412884116,
+      "stations": [
+        {
+          "f": 28,
+          "offset": 3.4,
+          "depthM": null,
+          "isOcean": false,
+          "wet": {
+            "basinId": null,
+            "extinctionMInv": 0,
+            "turbidity": 0,
+            "mask": 0,
+            "laggedMmHr": 0
+          },
+          "dry": {
+            "basinId": null,
+            "extinctionMInv": 0,
+            "turbidity": 0,
+            "mask": 0,
+            "laggedMmHr": 0
+          }
+        },
+        {
+          "f": 48,
+          "offset": 0,
+          "depthM": 27.351818006818004,
+          "isOcean": true,
+          "wet": {
+            "basinId": "basin-0",
+            "extinctionMInv": 0.06207352460449498,
+            "turbidity": 0.5172793717041249,
+            "mask": 1,
+            "laggedMmHr": 14.943626293674715
+          },
+          "dry": {
+            "basinId": "basin-0",
+            "extinctionMInv": 0,
+            "turbidity": 0,
+            "mask": 1,
+            "laggedMmHr": 0
+          }
+        },
+        {
+          "f": 48,
+          "offset": 9,
+          "depthM": 13.23182783383041,
+          "isOcean": true,
+          "wet": {
+            "basinId": "basin-0",
+            "extinctionMInv": 0.05059622657996618,
+            "turbidity": 0.42163522149971816,
+            "mask": 0.8151015574247303,
+            "laggedMmHr": 14.943626293674715
+          },
+          "dry": {
+            "basinId": "basin-0",
+            "extinctionMInv": 0,
+            "turbidity": 0,
+            "mask": 0.8151015574247303,
+            "laggedMmHr": 0
+          }
+        },
+        {
+          "f": 48,
+          "offset": 22,
+          "depthM": 93.05865401453231,
+          "isOcean": true,
+          "wet": {
+            "basinId": null,
+            "extinctionMInv": 0,
+            "turbidity": 0,
+            "mask": 0,
+            "laggedMmHr": 0
+          },
+          "dry": {
+            "basinId": null,
+            "extinctionMInv": 0,
+            "turbidity": 0,
+            "mask": 0,
+            "laggedMmHr": 0
+          }
+        },
+        {
+          "f": 72,
+          "offset": 0,
+          "depthM": 113.215996894434,
+          "isOcean": true,
+          "wet": {
+            "basinId": null,
+            "extinctionMInv": 0,
+            "turbidity": 0,
+            "mask": 0,
+            "laggedMmHr": 0
+          },
+          "dry": {
+            "basinId": null,
+            "extinctionMInv": 0,
+            "turbidity": 0,
+            "mask": 0,
+            "laggedMmHr": 0
+          }
+        }
+      ]
+    },
+    {
+      "seed": 42,
+      "height": 1047.9115901509117,
+      "stations": [
+        {
+          "f": 28,
+          "offset": 3.4,
+          "depthM": null,
+          "isOcean": false,
+          "wet": {
+            "basinId": null,
+            "extinctionMInv": 0,
+            "turbidity": 0,
+            "mask": 0,
+            "laggedMmHr": 0
+          },
+          "dry": {
+            "basinId": null,
+            "extinctionMInv": 0,
+            "turbidity": 0,
+            "mask": 0,
+            "laggedMmHr": 0
+          }
+        },
+        {
+          "f": 48,
+          "offset": 0,
+          "depthM": 12.262659538038818,
+          "isOcean": true,
+          "wet": {
+            "basinId": "basin-0",
+            "extinctionMInv": 0.04638077285970265,
+            "turbidity": 0.3865064404975221,
+            "mask": 1,
+            "laggedMmHr": 11.165741614372859
+          },
+          "dry": {
+            "basinId": "basin-0",
+            "extinctionMInv": 0,
+            "turbidity": 0,
+            "mask": 1,
+            "laggedMmHr": 0
+          }
+        },
+        {
+          "f": 48,
+          "offset": 9,
+          "depthM": 3.638766811536086,
+          "isOcean": true,
+          "wet": {
+            "basinId": "basin-0",
+            "extinctionMInv": 0.03882356380793944,
+            "turbidity": 0.32352969839949536,
+            "mask": 0.8370615971703828,
+            "laggedMmHr": 11.165741614372859
+          },
+          "dry": {
+            "basinId": "basin-0",
+            "extinctionMInv": 0,
+            "turbidity": 0,
+            "mask": 0.8370615971703828,
+            "laggedMmHr": 0
+          }
+        },
+        {
+          "f": 48,
+          "offset": 22,
+          "depthM": 61.892261058881026,
+          "isOcean": true,
+          "wet": {
+            "basinId": null,
+            "extinctionMInv": 0,
+            "turbidity": 0,
+            "mask": 0,
+            "laggedMmHr": 0
+          },
+          "dry": {
+            "basinId": null,
+            "extinctionMInv": 0,
+            "turbidity": 0,
+            "mask": 0,
+            "laggedMmHr": 0
+          }
+        },
+        {
+          "f": 72,
+          "offset": 0,
+          "depthM": 122.58708513828043,
+          "isOcean": true,
+          "wet": {
+            "basinId": null,
+            "extinctionMInv": 0,
+            "turbidity": 0,
+            "mask": 0,
+            "laggedMmHr": 0
+          },
+          "dry": {
+            "basinId": null,
+            "extinctionMInv": 0,
+            "turbidity": 0,
+            "mask": 0,
+            "laggedMmHr": 0
+          }
+        }
+      ]
+    },
+    {
+      "seed": 63971,
+      "height": 796.1815303793278,
+      "stations": [
+        {
+          "f": 28,
+          "offset": 3.4,
+          "depthM": null,
+          "isOcean": false,
+          "wet": {
+            "basinId": null,
+            "extinctionMInv": 0,
+            "turbidity": 0,
+            "mask": 0,
+            "laggedMmHr": 0
+          },
+          "dry": {
+            "basinId": null,
+            "extinctionMInv": 0,
+            "turbidity": 0,
+            "mask": 0,
+            "laggedMmHr": 0
+          }
+        },
+        {
+          "f": 48,
+          "offset": 0,
+          "depthM": 25.846931802834046,
+          "isOcean": true,
+          "wet": {
+            "basinId": "basin-0",
+            "extinctionMInv": 0,
+            "turbidity": 0,
+            "mask": 1,
+            "laggedMmHr": 0
+          },
+          "dry": {
+            "basinId": "basin-0",
+            "extinctionMInv": 0,
+            "turbidity": 0,
+            "mask": 1,
+            "laggedMmHr": 0
+          }
+        },
+        {
+          "f": 48,
+          "offset": 9,
+          "depthM": 42.31035005601232,
+          "isOcean": true,
+          "wet": {
+            "basinId": "basin-0",
+            "extinctionMInv": 0,
+            "turbidity": 0,
+            "mask": 0.8426034706296173,
+            "laggedMmHr": 0
+          },
+          "dry": {
+            "basinId": "basin-0",
+            "extinctionMInv": 0,
+            "turbidity": 0,
+            "mask": 0.8426034706296173,
+            "laggedMmHr": 0
+          }
+        },
+        {
+          "f": 48,
+          "offset": 22,
+          "depthM": 106.00543718779865,
+          "isOcean": true,
+          "wet": {
+            "basinId": null,
+            "extinctionMInv": 0,
+            "turbidity": 0,
+            "mask": 0,
+            "laggedMmHr": 0
+          },
+          "dry": {
+            "basinId": null,
+            "extinctionMInv": 0,
+            "turbidity": 0,
+            "mask": 0,
+            "laggedMmHr": 0
+          }
+        },
+        {
+          "f": 72,
+          "offset": 0,
+          "depthM": 115.44678068260653,
+          "isOcean": true,
+          "wet": {
+            "basinId": null,
+            "extinctionMInv": 0,
+            "turbidity": 0,
+            "mask": 0,
+            "laggedMmHr": 0
+          },
+          "dry": {
+            "basinId": null,
+            "extinctionMInv": 0,
+            "turbidity": 0,
+            "mask": 0,
+            "laggedMmHr": 0
+          }
+        }
+      ]
+    }
+  ],
+  "views": [
+    {
+      "phase": "off",
+      "id": "business",
+      "mode": 0,
+      "time": 28080,
+      "atVehicle": 0,
+      "atEye": 0,
+      "extinction": 0,
+      "depth": 27.35181800689069,
+      "programs": 17,
+      "textures": 17,
+      "calls": 109,
+      "triangles": 71793
+    },
+    {
+      "phase": "off",
+      "id": "business",
+      "mode": 1,
+      "time": 28080,
+      "atVehicle": 0,
+      "atEye": 0,
+      "extinction": 0,
+      "depth": 27.35181800689069,
+      "programs": 19,
+      "textures": 17,
+      "calls": 109,
+      "triangles": 58795
+    },
+    {
+      "phase": "off",
+      "id": "yacht",
+      "mode": 0,
+      "time": 28080,
+      "atVehicle": 0,
+      "atEye": 0,
+      "extinction": 0,
+      "depth": 27.351818006438513,
+      "programs": 20,
+      "textures": 19,
+      "calls": 113,
+      "triangles": 76143
+    },
+    {
+      "phase": "off",
+      "id": "yacht",
+      "mode": 1,
+      "time": 28080,
+      "atVehicle": 0,
+      "atEye": 0,
+      "extinction": 0,
+      "depth": 27.351818006438513,
+      "programs": 23,
+      "textures": 19,
+      "calls": 124,
+      "triangles": 65149
+    },
+    {
+      "phase": "off",
+      "id": "sub",
+      "mode": 0,
+      "time": 28080,
+      "atVehicle": 0,
+      "atEye": 0,
+      "extinction": 0,
+      "depth": 27.351818006901535,
+      "programs": 41,
+      "textures": 23,
+      "calls": 15,
+      "triangles": 54858
+    },
+    {
+      "phase": "off",
+      "id": "sub",
+      "mode": 1,
+      "time": 28080,
+      "atVehicle": 0,
+      "atEye": 0,
+      "extinction": 0,
+      "depth": 27.351818006901535,
+      "programs": 43,
+      "textures": 23,
+      "calls": 15,
+      "triangles": 49761
+    },
+    {
+      "phase": "wet",
+      "id": "business",
+      "mode": 0,
+      "time": 28080,
+      "atVehicle": 0.5172793717041249,
+      "atEye": 0.5172768542780208,
+      "extinction": 0,
+      "depth": 27.35181800689069,
+      "programs": 17,
+      "textures": 17,
+      "calls": 109,
+      "triangles": 71793
+    },
+    {
+      "phase": "wet",
+      "id": "business",
+      "mode": 1,
+      "time": 28080,
+      "atVehicle": 0.5172793717041249,
+      "atEye": 0.5172792559280432,
+      "extinction": 0,
+      "depth": 27.35181800689069,
+      "programs": 19,
+      "textures": 17,
+      "calls": 109,
+      "triangles": 58783
+    },
+    {
+      "phase": "wet",
+      "id": "yacht",
+      "mode": 0,
+      "time": 28080,
+      "atVehicle": 0.5172793717041249,
+      "atEye": 0.5172785339354333,
+      "extinction": 0,
+      "depth": 27.351818006438513,
+      "programs": 20,
+      "textures": 19,
+      "calls": 113,
+      "triangles": 75931
+    },
+    {
+      "phase": "wet",
+      "id": "yacht",
+      "mode": 1,
+      "time": 28080,
+      "atVehicle": 0.5172793717041249,
+      "atEye": 0.5172793627980025,
+      "extinction": 0,
+      "depth": 27.351818006438513,
+      "programs": 23,
+      "textures": 19,
+      "calls": 124,
+      "triangles": 65125
+    },
+    {
+      "phase": "wet",
+      "id": "sub",
+      "mode": 0,
+      "time": 28080,
+      "atVehicle": 0.5172793717041249,
+      "atEye": 0.517279271791993,
+      "extinction": 0.062073512615039156,
+      "depth": 27.351818006901535,
+      "programs": 41,
+      "textures": 23,
+      "calls": 15,
+      "triangles": 54858
+    },
+    {
+      "phase": "wet",
+      "id": "sub",
+      "mode": 1,
+      "time": 28080,
+      "atVehicle": 0.5172793717041249,
+      "atEye": 0.5172793676870423,
+      "extinction": 0.06207352412244507,
+      "depth": 27.351818006901535,
+      "programs": 43,
+      "textures": 23,
+      "calls": 15,
+      "triangles": 49761
+    },
+    {
+      "phase": "dry",
+      "id": "business",
+      "mode": 0,
+      "time": 77280,
+      "atVehicle": 0,
+      "atEye": 0,
+      "extinction": 0,
+      "depth": 27.35181800689069,
+      "programs": 14,
+      "textures": 16,
+      "calls": 107,
+      "triangles": 71781
+    },
+    {
+      "phase": "dry",
+      "id": "business",
+      "mode": 1,
+      "time": 77280,
+      "atVehicle": 0,
+      "atEye": 0,
+      "extinction": 0,
+      "depth": 27.35181800689069,
+      "programs": 15,
+      "textures": 16,
+      "calls": 106,
+      "triangles": 58399
+    },
+    {
+      "phase": "dry",
+      "id": "yacht",
+      "mode": 0,
+      "time": 77280,
+      "atVehicle": 0,
+      "atEye": 0,
+      "extinction": 0,
+      "depth": 27.351818006441054,
+      "programs": 16,
+      "textures": 18,
+      "calls": 111,
+      "triangles": 76187
+    },
+    {
+      "phase": "dry",
+      "id": "yacht",
+      "mode": 1,
+      "time": 77280,
+      "atVehicle": 0,
+      "atEye": 0,
+      "extinction": 0,
+      "depth": 27.351818006441054,
+      "programs": 19,
+      "textures": 18,
+      "calls": 121,
+      "triangles": 64797
+    },
+    {
+      "phase": "dry",
+      "id": "sub",
+      "mode": 0,
+      "time": 77280,
+      "atVehicle": 0,
+      "atEye": 0,
+      "extinction": 0,
+      "depth": 27.351818006901535,
+      "programs": 28,
+      "textures": 22,
+      "calls": 15,
+      "triangles": 54858
+    },
+    {
+      "phase": "dry",
+      "id": "sub",
+      "mode": 1,
+      "time": 77280,
+      "atVehicle": 0,
+      "atEye": 0,
+      "extinction": 0,
+      "depth": 27.351818006901535,
+      "programs": 30,
+      "textures": 22,
+      "calls": 15,
+      "triangles": 49761
+    }
+  ]
+}

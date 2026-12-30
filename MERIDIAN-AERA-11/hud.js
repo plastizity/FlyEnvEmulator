@@ -112,7 +112,9 @@ function hangar(where){
     }).join('')}</div>
     <div class="fh-hangar-split"><div class="fh-fleet-tabs" role="group" aria-label="选择载具，共 ${FLEET_IDS.length} 款">${tabs}<button type="button" data-static-exhibit class="fh-static-exhibit-card" title="RT-2PM 仅供静态查看，不可选择驾驶" aria-label="RT-2PM 静态展品，不可驾驶；仅查看外观"><svg aria-hidden="true" viewBox="0 0 48 44"><rect x="8" y="10" width="32" height="24" rx="3" fill="none" stroke="currentColor" stroke-width="3"/><path d="M14 29l8-9 6 5 5-7 3 11z" fill="currentColor"/></svg><span>RT-2PM <small>静态展品 · 不可驾驶</small></span></button></div>
     <div class="fh-fleet-info" aria-live="polite"><small class="fh-dossier-mark">VEHICLE FILE <i>／</i> 游戏参数</small><div class="fh-fleet-name"><strong class="fh-plane-name"></strong><span class="fh-engine-name"></span></div>
-      <p class="fh-plane-desc"></p><div class="fh-envelope"><span title="游戏机型的参考巡航真空速；实际取决于高度和油门"><i class="fh-cruise-caption">巡航</i> <b class="fh-ref-cruise"></b> <i class="fh-cruise-unit">km/h TAS</i></span><span title="固定模拟重量下的参考失速等效空速；不等于所有高度的真空速"><i class="fh-stall-caption">失速</i> <b class="fh-ref-stall"></b> <i class="fh-stall-unit">km/h EAS</i></span><span class="fh-size-field"><i class="fh-size-caption">翼展</i> <b class="fh-ref-span"></b> m</span><span class="fh-game-engine" hidden></span><span class="fh-jet-field"><i>喷流特效</i><b class="fh-jet-support">—</b></span><span class="fh-extra-field" hidden><i class="fh-extra-label"></i><b class="fh-extra-value"></b></span><span class="fh-control-field" hidden><i class="fh-control-label"></i><b class="fh-control-value"></b></span><span class="fh-civil-param" hidden title="游戏波阻逐渐增加的马赫数"><i>阻力起始</i><b class="fh-drag-rise">—</b> M</span><span class="fh-civil-param" hidden title="超速额外阻力参考，不是硬限速"><i>超速参考</i><b class="fh-max-mach">—</b> M</span><span class="fh-civil-param" hidden title="正向拉杆负荷软限制，非结构极限"><i>载荷软参考</i><b class="fh-max-g">—</b> g</span><span class="fh-civil-param" hidden title="游戏控制辅助强度，非实机自动驾驶"><i>操控辅助</i><b class="fh-flight-assist">—</b></span></div></div></div>
+      <div class="fh-envelope fh-brief"><span title="游戏机型的参考巡航真空速；实际取决于高度和油门"><i class="fh-cruise-caption">巡航</i> <b class="fh-ref-cruise"></b> <i class="fh-cruise-unit">km/h TAS</i></span><span title="固定模拟重量下的参考失速等效空速；不等于所有高度的真空速"><i class="fh-stall-caption">失速</i> <b class="fh-ref-stall"></b> <i class="fh-stall-unit">km/h EAS</i></span><span class="fh-size-field"><i class="fh-size-caption">翼展</i> <b class="fh-ref-span"></b> m</span></div>
+      <details class="fh-specs"><summary>性能与操控</summary>
+      <p class="fh-plane-desc"></p><div class="fh-envelope"><span class="fh-game-engine" hidden></span><span class="fh-jet-field"><i>喷流特效</i><b class="fh-jet-support">—</b></span><span class="fh-extra-field" hidden><i class="fh-extra-label"></i><b class="fh-extra-value"></b></span><span class="fh-control-field" hidden><i class="fh-control-label"></i><b class="fh-control-value"></b></span><span class="fh-civil-param" hidden title="游戏波阻逐渐增加的马赫数"><i>阻力起始</i><b class="fh-drag-rise">—</b> M</span><span class="fh-civil-param" hidden title="超速额外阻力参考，不是硬限速"><i>超速参考</i><b class="fh-max-mach">—</b> M</span><span class="fh-civil-param" hidden title="正向拉杆负荷软限制，非结构极限"><i>载荷软参考</i><b class="fh-max-g">—</b> g</span><span class="fh-civil-param" hidden title="游戏控制辅助强度，非实机自动驾驶"><i>操控辅助</i><b class="fh-flight-assist">—</b></span></div></details></div></div>
     ${where==='help'?'<div class="fh-switch-row"><small class="fh-switch-note">将结束当前航段，从本次起点重新开始。</small><button type="button" data-do="switchAircraft" disabled>更换机型并重新起飞</button></div>':''}
     </section>`;
 }
@@ -348,12 +350,15 @@ function environmentQualityControls(){
   return `<fieldset class="fh-env-quality"><legend>环境质量</legend>
     <div class="fh-quality-choices">${Object.entries(ENV_QUALITY).map(([id,label])=>`<button type="button" data-quality="${id}" aria-pressed="${id==='auto'}">${label}</button>`).join('')}</div>
     <p>自动档以 30 FPS 为目标，优先保留载具和近景。环境分辨率可单独锁定。</p></fieldset>
-    <fieldset class="fh-env-quality"><legend>当地光照</legend>
+    `;
+}
+function solarControls(){
+  return `<fieldset class="fh-env-quality"><legend>当地光照</legend>
       <div class="fh-quality-choices">${[['晨光',6],['正午',12],['夕照',18.25],['夜航',22]].map(([label,h])=>`<button type="button" data-solar-hour="${h}">${label}</button>`).join('')}</div>
       <p>按当前位置调整太阳，航程与天气保持连续。</p>
     </fieldset>`;
 }
-const PAGE_NAMES=['载具','天气','操作','开关'];
+const PAGE_NAMES=['载具','天气','操作','设置'];
 function pageNav(where){
   return `<nav class="fh-menu-tabs" aria-label="面板页面">${PAGE_NAMES.map((name,i)=>`<button type="button" id="fh-${where}-tab-${i+1}" data-pagesel="${where}" data-pagenum="${i+1}" aria-controls="fh-${where}-page-${i+1}" aria-pressed="${i===0}"><small>0${i+1}</small>${name}</button>`).join('')}</nav>`;
 }
@@ -447,21 +452,44 @@ export function filmDeparture(href,id){
     u.searchParams.set(key,value);
   return u.href;
 }
-function introSwitches(){
+export function estuaryURL(href,enabled,id){
+ const url=new URL(href);
+ if(!['file:','http:','https:'].includes(url.protocol))return null;
+ if(enabled)url.searchParams.set('estuaryTrial','all');
+ else url.searchParams.delete('estuaryTrial');
+ if(validId(id))url.searchParams.set('aircraft',id);
+ return url.href;
+}
+function instrumentControl(){
+ return '<button type="button" data-do="instruments"><span>仪表显示</span><b data-instruments>自动</b></button>';
+}
+function extraSettings(){
+ return `<details class="fh-guide fh-extra"><summary>气流与光照</summary>${flowPanel()}${solarControls()}</details>`;
+}
+function introSwitches(trial){
+ const label=trial==='all'?'自动选流域':trial?'单流域':'关闭';
   return `<div class="fh-page-lead"><small>CONFIGURATION</small><h3>模拟设置</h3></div>
     <fieldset class="fh-env-quality"><legend>电影跟拍</legend>
       <div class="fh-quality-choices fh-shot-list">${Object.entries(SHOTS).map(([id,[name]])=>
        `<button type="button" data-shot="${id}">${name}</button>`).join('')}</div>
       <p>选择场景会重新载入起点、机型和天气。飞行或航行中可按 K 跟拍，拖动取景，轻点画面退出。</p>
     </fieldset>
-    <div class="fh-settings">${[['weather','区域天气','开启'],['airflow','气流显示','开启'],['scale','渲染分辨率','自动']].map(([k,label,d])=>`<button type="button" data-preaction="${k}"><span>${label}</span><b data-prestatus="${k}">${d}</b></button>`).join('')}</div>${flowPanel()}${environmentQualityControls()}`;
+    <div class="fh-settings">${[['weather','区域天气','开启'],['airflow','气流显示','开启'],['scale','渲染分辨率','自动']].map(([k,label,d])=>`<button type="button" data-preaction="${k}"><span>${label}</span><b data-prestatus="${k}">${d}</b></button>`).join('')}${instrumentControl()}</div>
+    ${environmentQualityControls()}${extraSettings()}
+    <details class="fh-guide fh-extra"><summary>河口联动试验 · ${label}</summary>
+     <p>根据上游降雨自动调整河口水色和水下透光。更改后将重新载入。</p>
+     <button type="button" data-estuary="toggle">${trial?'关闭试验':'自动选择流域并启用'}</button>
+     ${trial===true?'<button type="button" data-estuary="all">扩大到所有流域</button>':''}
+    </details>`;
 }
 export class HUD {
   constructor(callbacks={}) {
     this.cb=callbacks;this.openDive=callbacks.openDive===true;this.started=false;this.dead=false;this.help=false;this.layout='qwerty';this.paused=false;
     this.activeAircraft='business';this.pendingAircraft='business';this.pages={intro:1,help:1};this.stickMode='stick';this.stickPointer=null;this.wxUpdated=-Infinity;this.lastMotionView='';
     this.lastUi=-1e9;this.mapLast=-1e9;this.mapDirty=true;this.track=[];this.presses=new Map();this.lastTime=performance.now();this.elapsed=0;this.cache=new Map();this._listeners=[];
-    const root=this.root=document.createElement('div');root.id='fh-shell';root.dataset.state='intro';root.dataset.domain='air';
+    const root=this.root=document.createElement('div');root.id='fh-shell';
+    this.instrumentMode='auto';root.dataset.instruments='auto';
+    root.dataset.state='intro';root.dataset.domain='air';
     root.innerHTML=`<div class="fh-flight" data-flight>
       <header class="fh-top">
         <div class="fh-badge"><i>${icon}</i><div><b>MERIDIAN</b><small id="fh-aircraft-tag">03 / 公务机</small><small class="fh-input-badge" data-input-status="true">自动控制</small></div></div>
@@ -509,20 +537,20 @@ export class HUD {
       ${pageNav('intro')}
       <div id="fh-intro-page-1" class="fh-page" data-pagereg="intro" data-pagenum="1" role="region" aria-labelledby="fh-intro-tab-1">${terrainPicker(this.cb.departure)}${hangar('intro')}${worldPicker()}</div>
       <div id="fh-intro-page-2" class="fh-page" data-pagereg="intro" data-pagenum="2" role="region" aria-labelledby="fh-intro-tab-2" hidden>${weatherPage()}</div>
-      <div id="fh-intro-page-3" class="fh-page" data-pagereg="intro" data-pagenum="3" role="region" aria-labelledby="fh-intro-tab-3" hidden>${motionPanel()}${keyboardGuide()}</div>
-      <div id="fh-intro-page-4" class="fh-page" data-pagereg="intro" data-pagenum="4" role="region" aria-labelledby="fh-intro-tab-4" hidden>${introSwitches()}</div>
-      <div class="fh-launch-foot"><button id="fh-start" type="button" class="fh-primary" data-do="start"><b id="fh-start-label">起飞</b> <span>↗</span></button><small id="fh-start-note">${this.cb.departure?.randomized?'随机起飞':'起飞点'} · ${TERRAIN_SITES[this.cb.departure?.id]||'海岸上空'}</small><button type="button" class="fh-sensor-shortcut" data-do="sensorTest">传感器测试</button></div>
+      <div id="fh-intro-page-3" class="fh-page" data-pagereg="intro" data-pagenum="3" role="region" aria-labelledby="fh-intro-tab-3" hidden>${motionPanel()}<button type="button" class="fh-sensor-shortcut" data-do="sensorTest">传感器测试</button>${keyboardGuide()}</div>
+      <div id="fh-intro-page-4" class="fh-page" data-pagereg="intro" data-pagenum="4" role="region" aria-labelledby="fh-intro-tab-4" hidden>${introSwitches(this.cb.estuaryTrial)}</div>
+      <div class="fh-launch-foot"><button id="fh-start" type="button" class="fh-primary" data-do="start"><b id="fh-start-label">起飞</b> <span>↗</span></button><small id="fh-start-note">${this.cb.departure?.randomized?'随机起飞':'起飞点'} · ${TERRAIN_SITES[this.cb.departure?.id]||'海岸上空'}</small></div>
       </div>
     </section>
     <section id="fh-help" class="fh-modal fh-shade" role="dialog" aria-modal="true" aria-labelledby="fh-help-title" hidden><div class="fh-dialog"><p class="fh-route">CONTROL PANEL <b>02</b></p><h2 id="fh-help-title">飞行控制</h2>
       ${pageNav('help')}
       <div id="fh-help-page-1" class="fh-page" data-pagereg="help" data-pagenum="1" role="region" aria-labelledby="fh-help-tab-1">${hangar('help')}${landmarkGuide()}</div>
       <div id="fh-help-page-2" class="fh-page" data-pagereg="help" data-pagenum="2" role="region" aria-labelledby="fh-help-tab-2" hidden>${weatherPage()}</div>
-      <div id="fh-help-page-3" class="fh-page" data-pagereg="help" data-pagenum="3" role="region" aria-labelledby="fh-help-tab-3" hidden>${motionPanel()}${keyboardGuide()}
+      <div id="fh-help-page-3" class="fh-page" data-pagereg="help" data-pagenum="3" role="region" aria-labelledby="fh-help-tab-3" hidden>${motionPanel()}<button type="button" class="fh-sensor-shortcut" data-do="sensorTest">传感器测试</button>${keyboardGuide()}
       <details class="fh-guide" id="fh-aero-legend"><summary>迎角与失速仪表 <span>游戏读数</span></summary><p class="fh-note">α 是机身与相对气流的夹角，不是机头相对地平线的俯仰角。“起始”是当前正或负迎角方向的分离阈值；“分离”表示气流分离程度，不表示发动机熄火。主速度读数 TAS 是真空速，EAS 是按动压折算的等效空速；速度均显示 km/h。滚转舵效衡量此刻的横滚响应；气动载荷是气动力在机身上方向上的分量与机重之比。所有数值仅用于游戏。</p></details></div>
-      <div id="fh-help-page-4" class="fh-page" data-pagereg="help" data-pagenum="4" role="region" aria-labelledby="fh-help-tab-4" hidden><div class="fh-settings"><button type="button" data-do="boost"><span>轨道辅助</span><b id="fh-boost-tag">关闭</b></button><button type="button" data-do="descend"><span>返航辅助</span><b id="fh-descend-tag">关闭</b></button><button type="button" data-do="time"><span>模拟时间</span><b id="fh-time-tag">1×</b></button><button type="button" data-do="pause"><span>模拟状态</span><b id="fh-pause-tag">飞行中</b></button><button type="button" data-do="airflow"><span>气流显示</span><b id="fh-airflow-tag">开启</b></button><button type="button" data-do="weather" title="区域天气开关 (H)"><span>区域天气</span><b id="fh-weather-tag">开启</b></button><button type="button" data-do="perf"><span>性能诊断 (O)</span><b id="fh-perf-tag">关闭</b></button><button type="button" data-do="scale"><span>渲染分辨率</span><b id="fh-scale-tag">自动</b></button><button type="button" data-do="afterburner" title="高油门时启用加力 (G)" hidden><span>加力燃烧室</span><b id="fh-ab-tag">关闭</b></button></div>
+      <div id="fh-help-page-4" class="fh-page" data-pagereg="help" data-pagenum="4" role="region" aria-labelledby="fh-help-tab-4" hidden><div class="fh-settings">${instrumentControl()}<button type="button" data-do="boost"><span>轨道辅助</span><b id="fh-boost-tag">关闭</b></button><button type="button" data-do="descend"><span>返航辅助</span><b id="fh-descend-tag">关闭</b></button><button type="button" data-do="time"><span>模拟时间</span><b id="fh-time-tag">1×</b></button><button type="button" data-do="pause"><span>模拟状态</span><b id="fh-pause-tag">飞行中</b></button><button type="button" data-do="airflow"><span>气流显示</span><b id="fh-airflow-tag">开启</b></button><button type="button" data-do="weather" title="区域天气开关 (H)"><span>区域天气</span><b id="fh-weather-tag">开启</b></button><button type="button" data-do="perf"><span>性能诊断 (O)</span><b id="fh-perf-tag">关闭</b></button><button type="button" data-do="scale"><span>渲染分辨率</span><b id="fh-scale-tag">自动</b></button><button type="button" data-do="afterburner" title="高油门时启用加力 (G)" hidden><span>加力燃烧室</span><b id="fh-ab-tag">关闭</b></button></div>
       <div class="fh-settings fh-cinema-action"><button type="button" data-do="cinema"><span>电影跟拍 · 轻点画面退出</span><b>K</b></button></div>
-      ${flowPanel()}${environmentQualityControls()}<p class="fh-note" id="fh-help-note">打开控制面板时自动暂停，返回仪表会恢复原状态。升轨和返航辅助互斥：前者爬升至约 400 km 并加速入轨，后者逐步回到离地约 100 m。</p></div>
+      ${environmentQualityControls()}${extraSettings()}<p class="fh-note" id="fh-help-note">打开控制面板时自动暂停，返回仪表会恢复原状态。升轨和返航辅助互斥：前者爬升至约 400 km 并加速入轨，后者逐步回到离地约 100 m。</p></div>
       <button type="button" class="fh-primary" data-do="closeHelp">返回仪表 <span>↗</span></button></div>
     </section>
     <section id="fh-crash" class="fh-modal fh-shade" role="dialog" aria-modal="true" aria-labelledby="fh-crash-title" hidden><div class="fh-dialog fh-crash"><div class="fh-kicker"><i></i> FLIGHT RECORDER</div><p class="fh-route">事件记录 <b>03</b></p><h2 id="fh-crash-title">飞行中断</h2>
@@ -604,6 +632,13 @@ export class HUD {
       const flow=e.target.closest('[data-flowpick]');if(flow){this.cb.onFlowTrigger?.(Number(flow.dataset.flowpick));return;}
       const pre=e.target.closest('[data-preaction]');if(pre){this.action(pre.dataset.preaction);return;}
       if(e.target.closest('[data-touchcmd="afterburner"]')){if(this.started&&!this.help&&!this.paused&&!this.crashed&&!this.touchAB.hidden)this.action('afterburner');return;}
+      const experiment=e.target.closest('[data-estuary]');
+      if(experiment&&!this.started){
+        const loc=window.location;
+        const next=estuaryURL(loc.href,experiment.dataset.estuary==='all'||!this.cb.estuaryTrial,this.activeAircraft);
+        if(next)loc.assign(next);
+        return;
+      }
       const light=e.target.closest('button[data-solar-hour]');
       if(light){this.cb.onSolarHour?.(+light.dataset.solarHour);return;}
       const quality=e.target.closest('button[data-quality]');
@@ -763,6 +798,7 @@ export class HUD {
     }
   }
   berthName(id){
+    if(this.cb.estuaryReplay)return '河口测点';
     if(this.cb.seaRoute==='front')return '雨带前缘';
     if(this.cb.seaRoute==='storm')return '风暴海域';
     return isDive(id)&&!this.openDive?'珊瑚礁':'开阔海域';
@@ -775,7 +811,7 @@ export class HUD {
     if(sub&&vessel?.waterDepth>45)this.openDive=true;
     const name=this.berthName(id);
     this.set('berth',name+(vessel?' · 水深 '+NUM(vessel.waterDepth)+' 米':''));
-    this.set('start-note',sub?name+' · 水下 '+NUM(depth)+' 米':id==='lun'?'持续加速掠海 · 减速回落':'动力就绪 · '+(this.cb.seaRoute?name:'开阔水面'));
+    this.set('start-note',sub?name+' · 水下 '+NUM(depth)+' 米':id==='lun'?'持续加速掠海 · 减速回落':'动力就绪 · '+(this.cb.seaRoute||this.cb.estuaryReplay?name:'开阔水面'));
   }
   showAircraft(where){
     const id=where==='help'?this.pendingAircraft:this.activeAircraft,h=this.hangars[where],skin=isSkin(id),base=skin?PROFILES[SKIN_BASE[id]]:null,sea=isMarine(id),p=PROFILES[id]||MARINE_PROFILES[id]||AEROSTATS[id]||base||{},cls=FLEET[id][0];
@@ -914,6 +950,13 @@ export class HUD {
   action(name,event){
     const cb=this.cb;
     switch(name){
+      case 'instruments':{
+        this.instrumentMode=({auto:'compact',compact:'full',full:'auto'})[this.instrumentMode];
+        this.root.dataset.instruments=this.instrumentMode;
+        const label=({auto:'自动',compact:'精简',full:'完整'})[this.instrumentMode];
+        for(const el of this.root.querySelectorAll('b[data-instruments]'))el.textContent=label;
+        break;
+      }
       case 'sensorTest':this.selectPage(this.started?'help':'intro',3);for(const el of this.root.querySelectorAll('.fh-mobile-diag'))el.open=true;this.cb.onMotionDiagnostic?.(event);break;
       case 'start':this.started=true;this.elapsed=0;this.lastTime=performance.now();this.welcome.hidden=true;this.root.dataset.state='flying';cb.onStart?.(event);break;
       case 'reset':this.mapOverlay?.close({resume:false,focus:false});this.liftAll();this.track=[];this.elapsed=0;this.crashed=false;this.crashEl.hidden=true;this.root.dataset.state='flying';document.activeElement?.blur();cb.onReset?.();break;
@@ -1033,6 +1076,10 @@ export class HUD {
         this.showBerth(this.activeAircraft,flight);this.awaitBerth=false;
       }
       return;
+    }
+    if(this.lastPanelMode!==mode){
+      this.lastPanelMode=mode;
+      this.root.dataset.cockpit=String(mode===1);
     }
     const changedCrash=!!flight.crashed!==!!this.crashed;
     if(now-this.lastUi<54 && !changedCrash)return;

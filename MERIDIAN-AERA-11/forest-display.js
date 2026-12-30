@@ -6,6 +6,14 @@ import {TERRAIN_HORIZON_GLSL} from './terrain-horizon.js';
 import {LOW_MIST_GLSL,PLANET_LIGHT_GLSL} from './natural-light.js';
 
 const clamp=x=>Math.max(0,Math.min(1,x));
+// The pole-facing component of the slope changes sign at the equator.
+// A dry, steep, sun-facing slope loses canopy. Stream banks retain shade.
+// Use terrain attributes only: a passing shower must never move a tree.
+export function canopyRetention(radialY,normalY,up,dry,bank){
+ const aspect=clamp((up*radialY-normalY)*radialY*3.6);
+ const drainage=clamp((1-up)*4);
+ return 1-(.09+.24*aspect)*drainage*clamp(.35+dry*1.6)*(1-clamp(bank*1.6));
+}
 function random(x){
  x=Math.imul(x^(x>>>16),0x7feb352d);
  x=Math.imul(x^(x>>>15),0x846ca68b);
@@ -104,6 +112,8 @@ export function scatterLayer(q,N,coarse,kind){
    normal.crossVectors(B,C).normalize();
    const exposure=normal.dot(q.normal);
    if(exposure<(grass?.88:.711))continue;
+   if(!short&&marsh<=.22&&!desert)
+    chance*=canopyRetention(q.normal.y,normal.y,exposure,dry,bank);
    if(grove){
     if(alt<22||desert||marsh>.22||exposure<.84)continue;
     // A coarser global grid samples the same humidity, frost, river,

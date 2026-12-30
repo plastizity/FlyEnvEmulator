@@ -74,6 +74,7 @@ float seaFocus(vec2 st,float clock,float depth){
 `;
 
 export const waterLightGLSL=`
+uniform float uEstuaryExtinction;
 uniform vec3 uMedium,uRefract,uLamp,uAim,uLampArm,uVessel,uObserver;
 uniform vec2 uPatch,uHullShadow;
 uniform float uTime,uDay;
@@ -110,11 +111,12 @@ float twinSpots(vec3 beam,vec3 n){
  vec2 incidence=max(vec2(0.),(vec2(-dot(n,beam))+vec2(1.,-1.)*dot(n,uLampArm))*inv);
  vec2 beams=(.32*smoothstep(vec2(.77),vec2(.96),spot)+smoothstep(vec2(.922),vec2(.994),spot))*
   (.12+incidence)*(1.-smoothstep(vec2(144.),vec2(625.),r2))/(1.+.022*r2);
+ if(uEstuaryExtinction>0.)beams*=exp(-uEstuaryExtinction*(r2*inv));
  return beams.x+beams.y;
 }
 vec3 waterLighting(vec3 p,vec2 st,vec3 n,vec3 pigment,float exposure,float skyPath){
  float depth=max(0.,-p.y-dot(st,st)/12742000.);
- vec4 trans=exp(-depth*vec4(.043,.016,.010,.017));
+ vec4 trans=exp(-depth*vec4(vec3(.043,.016,.010)+uEstuaryExtinction,.017));
  vec3 sun=trans.rgb;
  // The sun is attenuated along its cloud and water path. Hemispherical
  // skylight still reaches vertical faces, even directly under the sub.
@@ -166,7 +168,11 @@ vec3 headlight(vec3 ray,float d){
  vec4 miss=max(vec4(0.),uLampLength2-t*t);
  vec4 start=clamp(.5+.5*(t*inv),0.,1.),end=clamp(.5+.5*((t-d/k)*inv),0.,1.);
  vec4 segment=start*start*(3.-2.*start)-end*end*(3.-2.*end);
- float light=dot(segment*exp2(-2.5*miss*inv*inv),vec4(1.,1.,.42,.42));
+ // Reuse the lobe exponential. Convert the compressed axial coordinate
+ // to metres along the ray before applying the round trip attenuation.
+ vec4 falloff=-2.5*miss*inv*inv;
+ if(uEstuaryExtinction>0.)falloff-=2.88539008*uEstuaryExtinction*clamp(t*k,0.,d);
+ float light=dot(segment*exp2(falloff),vec4(1.,1.,.42,.42));
  return vec3(.176,.195,.153)*light*min(1.6,k)*uLampPath.w;
 }
 // Short underwater light columns. The integration points are projected
@@ -197,7 +203,9 @@ vec3 waterVeil(vec3 ray){
  return color;
 }
 vec3 waterTransmission(vec3 color,vec3 ray,float d){
- vec3 trans=exp(-max(0.,d-1.4)*vec3(.047,.022,.017));
+ // Only clear-water attenuation has a near-field fade. C applies to the
+ // complete optical path; fold it into the existing exponential.
+ vec3 trans=exp(-max(0.,d-1.4)*vec3(.047,.022,.017)-uEstuaryExtinction*d);
  trans*=1.-smoothstep(45.,102.,d);
  // The lamp integral is already clipped to the hit distance. Do not
  // attenuate its near end again by the transmission to the distant wall.

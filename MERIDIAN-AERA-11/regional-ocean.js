@@ -175,6 +175,13 @@ export const REGIONAL_OCEAN_GLSL=`
 // subpixel footprint individual banks are integrated to their zero mean.
 // No added textures: seafloor colour stays still when waves or wind move.
 export const WATER_COLUMN_GLSL = `
+ #ifdef MERIDIAN_ESTUARY
+ // Both the terrain and the local wave disk tint the water pigment
+ // before lighting. Keep reflections, foam and the hull out of the mix.
+ vec3 estuaryPigment(vec3 pigment,float tint){
+  return mix(pigment,vec3(.435,.397,.272),tint);
+ }
+ #endif
  float meridianBedDepth(vec3 unit,float shelf,float footprint,out float regionalDepth){
   float c=min(0.,shelf),s=1.-exp(37.*c),i=1.-exp(145.*c);
   float banks=0.;

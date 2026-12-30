@@ -13,7 +13,8 @@ export function createAtmosphereSubsystem({weather,weatherDisplay,volumes,world,
   const air={},surface={},proof={nativeAGL:false};
   const Weather=Object.freeze({
     update(ef,observer,origin,dt,mode,camera,activeWeather){
-      return weatherDisplay.update(observer,origin,dt,mode,camera,ef.renderRequest.workPlan.weatherVisuals,activeWeather,ef.view.simulationTimeS);
+      return weatherDisplay.update(observer,origin,dt,mode,camera,ef.renderRequest.workPlan.weatherVisuals,
+        activeWeather,ef.view.simulationTimeS,ef.quality==='low'||!!ef.renderRequest.workPlan.graphics?.mobile);
     }
   });
   const Clouds=Object.freeze({

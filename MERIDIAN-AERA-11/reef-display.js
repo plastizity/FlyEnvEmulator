@@ -6,6 +6,13 @@ import {waterLightGLSL} from './water-optics.js';
 import {ViewFrustum} from './view-frustum.js';
 import {R} from './terrain.js';
 
+// Long-term bottom illumination proxy, independent of the current hour or
+// instantaneous suspended silt. Soft sediments attenuate light faster.
+export function benthicLight(depth,rock){
+ const path=Math.max(0,depth-8)*(.026+.016*(1-rock));
+ return 1/(1+path+.5*path*path);
+}
+
 const reefVS=`
 #include <common>
 #include <logdepthbuf_pars_vertex>
@@ -656,20 +663,22 @@ export class ReefDisplay{
    const depth=-(pos.getY(a)*(1-u-v)+pos.getY(b)*u+pos.getY(c)*v)-(fx*fx+fz*fz)/(2*R);
    if(depth<3||depth>132)continue;
    const choice=random(hash+3);
+   const light=benthicLight(depth,rock);
+   const coral=reef*(.57+.17*light);
    let kind,size;
    const r=random(hash+5);
-   if(choice<.74*reef){
+   if(choice<coral){
     // Local patches share recruitment conditions. Branching tables
     // favour lit crests. Overlapping fans extend down the shoulders.
     const nursery=.25*Math.sin(.37*fx+.58*fz)+.24*Math.cos(.63*fx-.31*fz);
     const species=random(hash+2)+.43*nursery;
-    kind=species<.31-.007*(depth-16)?'antler':species<.68?'plate':'brain';
+    kind=species<.31-.007*(depth-16)?'antler':species<.68+.12*(1-light)?'plate':'brain';
     size=.98+.69*r+.18*nursery+.42*reef;
-   }else if(choice<.74*reef+.14*rock&&depth<96){
+   }else if(choice<coral+(.14+.045*(1-light))*rock&&depth<96){
     kind='sponge';size=.79+.76*r;
    }else if(choice>.967-.32*rock){
     kind='rock';size=.42+(.89+1.77*rock)*r;
-   }else if(depth<37&&rock<.48&&random(hash+2)<.53){
+   }else if(depth<37&&rock<.48&&random(hash+2)<.66*light){
     kind='grass';size=.41+.70*r;
    }else continue;
    const batch=this.batches[kind];
@@ -678,7 +687,7 @@ export class ReefDisplay{
    if(d>=Math.max(shadowReach,radius)+this.margin)continue;
    A.fromBufferAttribute(pos,a);B.fromBufferAttribute(pos,b).sub(A);C.fromBufferAttribute(pos,c).sub(A);
    N.crossVectors(B,C).normalize().negate();
-   if(N.y<.64)continue;
+   if(N.y<.64||(kind==='grass'&&N.y<.86))continue;
    // Same diagonal and weights as the depth mesh. Never root on the old
    // patch, the undisplaced tangent plane or a sample of the waterline.
    A.addScaledVector(B,u).addScaledVector(C,v);

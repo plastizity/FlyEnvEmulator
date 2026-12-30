@@ -2,6 +2,7 @@
 // actual sampled banks shape the mesh, including its crest and plunge pool.
 import * as T from './vendor/three.module.min.js';
 import {drainageAt,R} from './terrain.js';
+import {sedimentSupply} from './estuary.js';
 const vs=`
  #include <common>
  #include <logdepthbuf_pars_vertex>
@@ -111,6 +112,16 @@ export class RiverDisplay{
  }
  update(up,alt,mobile,world){
   const o=drainageAt(up),m=this.material.uniforms,forcing=m.uCatchment.value;
+  const trial=world?.estuary;
+  if(trial){
+   const band=m.uEstuary.value;
+   band.w=-1;
+   const source=world.weatherEnabled&&alt<=95000?trial.forBasin(o):null;
+   if(source){
+    const q=source.flow(world,world.timeSeconds);
+    if(Number.isFinite(q))band.set(o.ux,o.uy,o.uz,sedimentSupply(q,source.mud));
+   }
+  }
   if(!o||alt>95000){if(this.near)this.clear();forcing.set(0,0,0,0);return;}
   const state=world?.basinWeather?.get(world,o);
   const seconds=world?.timeSeconds??m.uOceanTime.value;

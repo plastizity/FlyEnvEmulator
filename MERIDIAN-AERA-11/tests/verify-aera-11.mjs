@@ -9,7 +9,7 @@ import {readFileSync} from 'node:fs';
 const root=fileURLToPath(new URL('../',import.meta.url));
 const out=resolve(process.argv[2]??'aera-11-results');
 mkdirSync(out,{recursive:true});
-const suites=["hydrology-11","habitat-11","native-stands-11","atlas-11","terrain-channel-11","inland-water-11","aera-10","vehicle-lod","vehicle-lod-seams","terrain-display-10","aera-09","vegetation-09","terrain-showcase-final","particulate-p01/cpu","aera-08","aera-07",
+const suites=["hydrology-11","estuary-11","adaptive-environment-11","habitat-11","native-stands-11","atlas-11","terrain-channel-11","inland-water-11","aera-10","vehicle-lod","vehicle-lod-seams","terrain-display-10","aera-09","vegetation-09","terrain-showcase-final","particulate-p01/cpu","aera-08","aera-07",
   "aera-07-entry",
   "offline-entry",
   "aera-foundation-entry",

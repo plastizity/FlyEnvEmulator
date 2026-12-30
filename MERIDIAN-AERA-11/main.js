@@ -9,12 +9,13 @@ import {FlightAir,windComponents} from './flight-air.js';
 import { AerostatState, isAerostat } from './aerostats.js';
 import { PROFILES,gameReheatMode } from './profiles.js';
 import { MarineState, MARINE_PROFILES } from './marine-physics.js';
-import { findOceanSpawn, findReefDive, findSeaFront } from './ocean-floor.js';
+import { findOceanSpawn, findReefDive, findSeaFront, chooseMarineStart } from './ocean-floor.js';
 import { localWaterDepth } from './water-optics.js';
 import { MarineDisplay } from './marine-environment.js';
 import { WeatherSystem } from './weather.js';
 import {WeatherPresentation,isCloudWeatherBinding} from './weather-presentation.js';
 import { WorldContext } from './world-context.js';
+import { estuaryReplay } from './estuary.js';
 import { PARTICULATE_OPTICAL_SOURCE,createParticulateSample,particulateVisibilityM } from './particulate.js';
 import {ParticulateDisplay} from './particulate-display.js';
 import { createAtmosphereSubsystem } from './aera-environment.js';
@@ -85,7 +86,9 @@ function boot(renderPipeline,renderAudit) {
   const cloudAcceleration=bootParams.get('cloudAccel')==='column2'?'column2':'native';
   const atlasWork=environmentLifetime.atlasWork=cloudAcceleration==='native'?beginCloudBake():null;
   progress('正在生成地形和云场…');
-  const spawn=selectDeparture(window.location?.href,terrainShowcaseSpawn);
+  const replay=estuaryReplay(bootParams),trial=bootParams.get('estuaryTrial');
+  const estuaryTrial=trial==='all'?'all':trial==='1';
+  const spawn=replay??selectDeparture(window.location?.href,terrainShowcaseSpawn);
   // Remove only a menu selection, keeping explicit photo links reproducible.
   if(new URL(window.location?.href||'about:blank').searchParams.get('pickOnce')==='1'){
     try{window.history?.replaceState(null,'',urlForTerrainSite(window.location.href,'random'));}catch{}
@@ -94,18 +97,19 @@ function boot(renderPipeline,renderAudit) {
   const west=new THREE.Vector3(-spawnDir.z,0,spawnDir.x).normalize();
   const sunDir=spawnDir.clone().multiplyScalar(.55).addScaledVector(west,.835).normalize();
   let worldSeconds=0,subsolarLon=Math.atan2(-sunDir.z,sunDir.x)*180/Math.PI;
+  if(replay)worldSeconds=replay.seconds;
   const solarCycle=new SolarCycle(sunDir,R);
   const radiation=environmentLifetime.radiation=new RadiationDisplay(scene,solarCycle.direction,R);
   // One independently owned regional chart is attached at boot. The immutable
   // predecessor is the rollback, not a second current owner switch.
   const hydrosphere=environmentLifetime.hydrosphere=new HydrosphereDisplay();
-  const terrain=environmentLifetime.terrain=new TerraDisplay(scene,sunDir,hydrosphere.uniforms);
+  const terrain=environmentLifetime.terrain=new TerraDisplay(scene,sunDir,hydrosphere.uniforms,estuaryTrial);
   hydrosphere.attach(terrain.material);
   const cryosphere=environmentLifetime.cryosphere=new CryosphereDisplay({parent:terrain.group,site:terrainFeatureSite(7),R,seed:WORLD_SEED,waterMask:landMask,elevation,terrainUniforms:terrain.material.uniforms,lightGLSL:PLANET_LIGHT_GLSL});
   // The aircraft solver and marine solver never share an integration state.
   const airframe=new Flight('business');
   const seaRoute=['front','storm'].includes(bootParams.get('sea'))?bootParams.get('sea'):null;
-  const openDive=!!seaRoute||bootParams.get('dive')==='open';
+  const openDive=!!replay||!!seaRoute||bootParams.get('dive')==='open';
   let flight=airframe, vessel=null, seaSpawn=null, reefDive=null, marineDisplay=null;
   const globalCloudDisplay=environmentLifetime.globalCloudDisplay=new GlobalCloudDisplay();
   radiation.attachSky(globalCloudDisplay.texture);
@@ -119,11 +123,11 @@ function boot(renderPipeline,renderAudit) {
   const cruiser=environmentLifetime.cruiserController=createCruiserView(THREE,{siteDirection:spawnDir.clone(),readView:()=>vehicleView.rig.view});
   let presentation=vehiclePresentation.model;
   const effectsDisplay=environmentLifetime.effects=new EffectsDisplay(scene,{wakeBindings:hydrosphere.wakeBindings,elevation,worldSeed:WORLD_SEED,renderAudit});
-  const weatherSeed=readWeatherSeed(window.location?.href)??((Math.random()*0x100000000)>>>0);
+  const weatherSeed=readWeatherSeed(window.location?.href)??(replay?893:(Math.random()*0x100000000)>>>0);
   const weather=new WeatherSystem(weatherSeed);
   const weatherDisplay=environmentLifetime.weatherDisplay=new WeatherPresentation(scene,weather);
   weather.setSurfaceSampler(elevation);
-  const worldContext=new WorldContext({weather,solarDirection:sunDir,terrainSeed:WORLD_SEED,weatherSeed,time:worldSeconds});
+  const worldContext=new WorldContext({weather,solarDirection:sunDir,terrainSeed:WORLD_SEED,weatherSeed,time:worldSeconds,estuaryTrial});
   if(!weatherDisplay.bindCloudMaterial(cloudBindings)||!isCloudWeatherBinding(cloudBindings,weather))throw Error('Cloud weather bindings unavailable');
   terrain.world=worldContext;
   const renderDemand=renderPipeline.bindDemand(createRenderDemand(worldContext,{globalCloud:{display:globalCloudDisplay,scene,terrain,sky:radiation.sky}}));
@@ -293,7 +297,7 @@ function boot(renderPipeline,renderAudit) {
   let renderScale=budget.profile.scale,scaleMode='auto',panelLast=-1e9;
   const terrainBoot=readTerraBootOptions(window.location?.href);
   // Reproducible lighting for the same weather and route, without advancing time.
-  const startHour=bootParams.get('sunHour');
+  const startHour=bootParams.get('sunHour')??(replay?'16.02':null);
   if(startHour?.trim()&&Number(startHour)>=0&&Number(startHour)<24)
     solarCycle.setLocalHour(Number(startHour),spawnDir,worldSeconds);
   if(!bootParams.has('terra'))terrainBoot.terrainMode='cooperative';
@@ -311,7 +315,7 @@ function boot(renderPipeline,renderAudit) {
       throw Error('Global cloud frame binding lost before consumer');
   };
   renderPipeline.bindSceneWork(ENVIRONMENT_DOMAIN_ORDER,{
-    marinePresentation(c){return c.ef.renderRequest.workPlan.marinePresentation?marineDisplay.present(c.ef,c.marineReceipt,origin,cameraWorld):null;},
+    marinePresentation(c){return c.ef.renderRequest.workPlan.marinePresentation?marineDisplay.present(c.ef,c.marineReceipt,origin,cameraWorld,worldContext):null;},
     globalCloud(c){
       globalCloudDisplay.setDetail(c.ef.renderRequest.workPlan.graphics.detail);
       if(!isCloudWeatherBinding(cloudBindings,weather))throw Error('Global cloud weather binding is stale');
@@ -392,11 +396,16 @@ function boot(renderPipeline,renderAudit) {
       // Compute the deep-water berth only when first entering water. Choose a
       // point near the scenic coastal start, never on a shoreline or a land tile.
       const front=seaRoute?findSeaFront(weather,worldSeconds,seaRoute==='storm'):null;
-      if(front)seaSpawn=front.unit;
+      if(replay)seaSpawn=spawnDir;
+      else if(front)seaSpawn=front.unit;
       else seaSpawn??=findOceanSpawn(coastDir);
       vessel??=new MarineState(aircraftId,undefined,seaSpawn);vessel.setProfile(aircraftId);
       const dive=MARINE_PROFILES[aircraftId]?.kind==='submersible'&&!openDive?(reefDive??=findReefDive(seaSpawn)):null;
-      vessel.reset((dive?.unit??seaSpawn).clone(),dive?.heading??front?.heading??COAST_SPAWN.heading,MARINE_PROFILES[aircraftId].spawnAltitude);
+      const route=dive??{unit:seaSpawn,heading:front?.heading??replay?.heading??COAST_SPAWN.heading};
+      const launch=front||replay||openDive||!spawn.randomized?route:
+        chooseMarineStart(route.unit,route.heading,MARINE_PROFILES[aircraftId],weatherEnabled?weather:null,worldSeconds,seaSpawn);
+      vessel.reset(launch.unit.clone(),launch.heading,
+        replay&&aircraftId==='sub'?-17:MARINE_PROFILES[aircraftId].spawnAltitude);
       vessel.setOceanEnvironment(weather,weatherEnabled,worldSeconds);
       flight=vessel;
       if(renderPipeline.localWaterDepth){
@@ -467,7 +476,7 @@ function boot(renderPipeline,renderAudit) {
   }
   syncBudget();
   const setSolarHour=h=>!renderPipeline.stopped&&solarCycle.setLocalHour(h,flight.pos,worldSeconds);
-  const hud=new HUD({weatherSeed,openDive,seaRoute,onSolarHour:setSolarHour,terrainSite:spawn.id,departure:spawn,
+  const hud=new HUD({weatherSeed,openDive,seaRoute,estuaryTrial,estuaryReplay:!!replay,onSolarHour:setSolarHour,terrainSite:spawn.id,departure:spawn,
     onMobilePresentation:event=>{if(event?.isTrusted===true){requestMobilePresentation();publishMotion();}},
     onMotionEnable:event=>selectInput('motion',event),
     onMotionAuto:event=>selectInput('auto',event),
@@ -635,7 +644,8 @@ function boot(renderPipeline,renderAudit) {
     if(!renderPipeline.beginAttempt(aera.frameId+1,rawMs,inspecting))return;
     fpsFrames++;fpsTime+=rawMs/1000;
     if(fpsTime>.5){fpsDisplayAverage=fpsDisplayAverage?fpsDisplayAverage*.55+fpsFrames/fpsTime*.45:fpsFrames/fpsTime;fps=Math.round(fpsDisplayAverage);fpsTime=0;fpsFrames=0;}
-    if(!document.hidden&&budget.sample(rawMs,scaleMode==='auto')){
+    const viewChanged=budget.setView(!!flight.marine&&!journey.active,!!marineDisplay?.underwater&&!!flight.marine&&!journey.active,mode===1);
+    if((!document.hidden&&budget.sample(rawMs,scaleMode==='auto'))||viewChanged){
       const prev=renderScale;
       syncBudget();
       if(prev!==renderScale)resizeQueued=true;

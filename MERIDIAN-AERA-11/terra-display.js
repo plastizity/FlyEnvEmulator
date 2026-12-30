@@ -142,6 +142,9 @@ function makeMat(sun,hydroBindings) {
  #include <common>
  #include <logdepthbuf_pars_fragment>
  uniform vec4 uPanelCover,uPanelViewport;
+ #ifdef MERIDIAN_ESTUARY
+ uniform vec4 uEstuary;
+ #endif
  uniform mat3 uGroundLobe;
  uniform vec3 uGroundReturn,uSun,uNightMoon,uDownstream,uAcross; uniform vec4 uCatchment; uniform vec4 uTurfOffset; uniform float uHeight,uReliefDetail,uWeatherHaze,uWeatherVisibility,uOceanTime; uniform sampler2D uDetail,uLand,uSeaAtlas; uniform vec4 uSeaChart01; uniform vec2 uSeaChart2,uSeaRipple; uniform float uSeaState,uSeaQuality;uniform vec3 uSeaWind,uSeaRun,uSeaReach;uniform vec2 uSeaOffset;
   ${oceanConstants}
@@ -197,9 +200,11 @@ function makeMat(sun,hydroBindings) {
     }
   }
   #ifdef MERIDIAN_WATERLINE
-   // The local surface eases onto the ocean datum before this cut.
-   // Only skip ocean fragments inside the guaranteed wet disk.
-   if(uWaterGrid.w>0.&&vShelf<0.){
+   // VesselSurface surveys the local shore before publishing its wet
+   // radius. Coarse parent triangles can interpolate a positive shelf
+   // even over deep water and obscure the helm while children stream.
+   // The wave mesh reaches sea level at 0.85 radii, inside this seam.
+   if(uWaterGrid.w>0.){
     vec2 gap=marineXY(cameraPosition-vEye-uWaterGrid.xyz);
     if(dot(gap,gap)<.79*uWaterGrid.w*uWaterGrid.w)discard;
    }
@@ -215,9 +220,18 @@ function makeMat(sun,hydroBindings) {
   float steep=1.-clamp(dot(n,N),0.,1.), outcrop=smoothstep(.051,.25,steep);
   float opticFace=clamp(dot(N,V),0.,1.),bedFoot=dist/(440.*max(.045,opticFace));
   float bedDepth=0.,basinDepth=0.;vec3 water=vec3(0.);
+  float sediment=vWaters.z*(1.-land);
   if(land<.9999){
    bedDepth=meridianBedDepth(N,vShelf,bedFoot,basinDepth);
    water=meridianWaterColour(N,bedDepth,basinDepth,bedFoot,opticFace,clamp(dot(N,uSun),0.,1.),vColor);
+   #ifdef MERIDIAN_ESTUARY
+    // Basin centres are separated by at least acos(.996) on the sphere.
+    // vWaters.z encodes tidal flat over land, so gate it at the shoreline.
+    if(uEstuary.w>=0.&&dot(N,uEstuary.xyz)>.9997){
+     water=estuaryPigment(water,sediment*(.28+.42*uEstuary.w));
+     sediment=0.;
+    }
+   #endif
   }
   // Keep sunlit rock planes distinct while avoiding a fully faceted grid.
   vec3 plane=cross(dFdx(vEye),dFdy(vEye));
@@ -738,7 +752,6 @@ function makeMat(sun,hydroBindings) {
       tropic=mix(tropic,vec3(.70,.83,.78),.77*surf);
       col=mix(col,tropic*day*(.4+.56*sunThroughCloud),(1.-land)*smoothstep(.0,.56,reef)*.89);
     }
-    float sediment=vWaters.z*(1.-land);
     col=mix(col,day*vec3(.126,.141,.078),sediment*(.28+.42*uCatchment.x));
   }
   /*MERIDIAN_SURFACE_DRIFT*/
@@ -1080,7 +1093,7 @@ export class RidgeOcclusion{
 export class TerraDisplay {
  #lastDisplayFrame=0; #displayGlEpoch=null; #contextInvalid=false; #ownedGroup; #ownedMaterial=null; #detailTexture=null;
 
- constructor(scene,sunDir,hydroBindings){
+ constructor(scene,sunDir,hydroBindings,estuaryTrial=false){
   if(!scene?.isScene||!sunDir?.isVector3||!(sunDir.lengthSq()>0)||![sunDir.x,sunDir.y,sunDir.z].every(Number.isFinite)||
      !hydroBindings?.surface?.uSeaAtlas?.value?.isTexture||!hydroBindings?.regional?.uSeaRegions?.value?.isTexture)
     throw new TypeError('Terra requires native scene, finite sun and borrowed Hydro bindings');
@@ -1092,6 +1105,11 @@ export class TerraDisplay {
   try{
    scene.add(this.group);
    this.#ownedMaterial=this.material=makeMat(sunDir,hydroBindings);
+   if(estuaryTrial){
+    this.material.defines.MERIDIAN_ESTUARY=1;
+    this.material.uniforms.uEstuary={value:new T.Vector4(0,0,0,-1)};
+    this.material.uniforms.uMouthTint={value:0};
+   }
    this.#detailTexture=this.material.uniforms.uDetail.value;
    this.vesselSurface=new VesselSurface(this.group,this.material);
    this.aircraftShadow=new AircraftShadow();
@@ -1336,6 +1354,11 @@ export class TerraDisplay {
   const clip=this.frustum.set(viewStamp)?this.frustum:null;
   this.stats.waveTriangles=this.vesselSurface.update(cameraWorld,origin,clip?.forward??this.focus,clip?viewStamp:null,
     this.forest.mobile||this.material.uniforms.uSeaQuality?.value<.5);
+  if(this.world?.estuary){
+   const water=this.stats.waveTriangles?this.world.sampleEstuary(cameraWorld,this.world.timeSeconds,this._mouth??={}):null;
+   this.material.uniforms.uMouthTint.value=water?.basinId?
+    .28*water.mask+.42*water.turbidity:0;
+  }
   // Horizon distance on a sphere of radius R-4 m, leaving room for
   // mesh chords, skirts and rounding. A whole tile can be rejected if
   // even its nearest point is farther than the two tangent segments.

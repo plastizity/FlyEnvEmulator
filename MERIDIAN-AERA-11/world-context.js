@@ -3,6 +3,7 @@
  * No global simulation grid or per-vehicle parameters here. */
 import * as T from './vendor/three.module.min.js';
 import {BasinWeather} from './basin-weather.js';
+import {Estuary} from './estuary.js';
 import * as terrain from './terrain.js';
 import {WeatherSystem,hasIsolatedWeatherQueries,sampleWeatherQuery} from './weather.js';
 import * as cryo from './cryosphere.js';
@@ -15,10 +16,11 @@ function radial(position,out){if(!position||!Number.isFinite(position.x)||!Numbe
 function queryWork(){return {unit:new T.Vector3(),features:{},pair:{landMask:0,elevationM:0},phase:{},wave:{}};}
 const nativeWorldOwners=new WeakSet();
 export class WorldContext {
- constructor({weather=null,solarDirection=new T.Vector3(1,0,0),terrainSeed=terrain.WORLD_SEED,weatherSeed=weather?.seed??null,time=0}={}){
+ constructor({weather=null,solarDirection=new T.Vector3(1,0,0),terrainSeed=terrain.WORLD_SEED,weatherSeed=weather?.seed??null,time=0,estuaryTrial=false}={}){
   this.radiusM=terrain.R;this.terrainSeed=terrainSeed;this.weatherSeed=weatherSeed;this.timeSeconds=time;this.solarDirection=solarDirection.clone().normalize();this.weather=weather;this.weatherEnabled=!!weather;
   if(new.target===WorldContext)nativeWorldOwners.add(this);
   this._freeQueryWork=[];this.basinWeather=new BasinWeather();
+  if(estuaryTrial)this.estuary=new Estuary(.9,estuaryTrial==='all');
  }
  setFrame(time,solarDirection,weatherEnabled=this.weatherEnabled){if(!Number.isFinite(time))throw RangeError('Invalid world time');this.timeSeconds=time;if(solarDirection)this.solarDirection.copy(solarDirection).normalize();this.weatherEnabled=!!weatherEnabled;return this;}
  sampleSurface(position,out={}){
@@ -51,6 +53,16 @@ export class WorldContext {
   out.temperatureK=t;out.precipitationMmHr=rate;out.liquidFraction=phase.liquidFraction;out.solidFraction=phase.solidFraction;out.liquidMmHr=rate*phase.liquidFraction;out.solidMmHr=rate*phase.solidFraction;
   out.humidityIndex=Number.isFinite(out.humidity)?out.humidity:null;
   out.mslM=msl;out.surfaceElevationM=terrain.elevation(u);out.aglM=msl-out.surfaceElevationM;out.altitudeMSLM=msl;out.altitudeAGLM=out.aglM;out.weatherEnabled=this.weatherEnabled;out.simulationTimeS=time;return out;
+  }finally{this._freeQueryWork.push(work);}
+ }
+ sampleEstuary(position,time=this.timeSeconds,out={}){
+  out.basinId=null;out.laggedMmHr=out.mask=out.turbidity=out.extinctionMInv=0;
+  if(!this.estuary)return out;
+  if(!Number.isFinite(time))throw RangeError('Invalid sample time');
+  const work=this._freeQueryWork.pop()||queryWork();
+  try{
+   radial(position,work.unit);
+   return this.estuary.sample(this,work.unit,time,out,work.features);
   }finally{this._freeQueryWork.push(work);}
  }
  sampleSea(position,time=this.timeSeconds,out={}){

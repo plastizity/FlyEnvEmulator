@@ -432,7 +432,9 @@ export function terrainShowcaseSpawn(id,along=0,across=0,yaw=0){
  const start=unit(f+along,s+across),subject=unit(tf+along,ts+across);
  const east=new T.Vector3(start.z,0,-start.x).normalize(),north=new T.Vector3().crossVectors(start,east);
  const heading=(360+yaw+Math.atan2(subject.dot(east),subject.dot(north))/DR)%360;
- const groundM=elevation(start),peakM=localPeak(start,east,north,R,elevation),altitudeMSL=peakM+100;
+ // Explicitly addressed starts retain their original camera and altitude.
+ const groundM=elevation(start),peakM=localPeak(start,east,north,R,elevation,
+  along||across||yaw?heading:undefined),altitudeMSL=peakM+100;
  return {id,lat:Math.asin(start.y)/DR,lon:Math.atan2(-start.z,start.x)/DR,heading,groundM,
     peakM,peakRadiusM:PEAK_RADIUS_M,altitudeMSL,agl:altitudeMSL-groundM};
 }

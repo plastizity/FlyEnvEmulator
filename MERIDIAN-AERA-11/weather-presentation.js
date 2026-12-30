@@ -2,6 +2,7 @@
 // fields. Owns all precipitation resources, display binding and camera optical
 // history. No dynamics updates or independent weather field/clock.
 import * as T from './vendor/three.module.min.js';
+import {Windshield} from './windshield.js';
 import {deckRegimeAt,lowDeckBounds,deckLowMask,deckMidMask,deckCellDensity} from './cloud-deck-regimes.js';
 import {WEATHER_FIELD_KERNEL,inversionFog,cloudPresence,CLOUD_PRESENCE_GLSL,CLOUD_ADVECTION_GLSL,cloudLocalHumidityGLSL,cloudHumidityGLSL,middleDeckBounds} from './weather.js';
 const {R,clamp,smooth,lerp,V,random32,makeState,home,fwd,right,globeShader,coastalShader,cloudField}=WEATHER_FIELD_KERNEL;
@@ -334,8 +335,9 @@ export class WeatherPresentation{
   m.needsUpdate=true;this._bound=null;this._saved=null;
   if(this._cloudClaim){this._cloudClaim.active=false;this._cloudClaim.descriptor=null;this._cloudClaim.provider=null;this._cloudClaim.field=null;this._cloudClaim.records=null;this._cloudClaim.objectValues=null;this._cloudClaim.rootUniforms=null;this._cloudClaim.extraUniforms=null;this._cloudClaim.sunValue=null;this._cloudClaim.moonValue=null;this._cloudClaim.groundSampler=null;this._cloudClaim.rootVS=null;this._cloudClaim.rootFS=null;this._cloudClaim.extraShaders=null;this._cloudClaim.tileSource=null;this._cloudClaim.tileBytes=null;}this._cloudBinding=null;this._cloudClaim=null;
  }
- update(flight,origin,dt,mode,camera,enabled=true,preSample=null,worldWeatherTime=undefined){
+ update(flight,origin,dt,mode,camera,enabled=true,preSample=null,worldWeatherTime=undefined,low=false){
   if(this._disposed)throw Error('WeatherPresentation retired');
+  if(this.windshield)this.windshield.mesh.visible=false;
   const time=Number.isFinite(worldWeatherTime)?worldWeatherTime:(Number.isFinite(flight?.time)?flight.time:0);
   this._assertCloudBinding();
   this._uniformOn.value=enabled?1:0;
@@ -384,10 +386,14 @@ export class WeatherPresentation{
   const su=this._su;su.uClock.value=time%(200*Math.PI);su.uAlpha.value=solid*smooth(.012,.12,w.precipitation)*(.53+.38*rainLoad)*(.27+.73*lit);
   su.uColor.value.setRGB(.31+.65*lit,.39+.59*lit,.51+.49*lit);
   this.snow.geometry.setDrawRange(0,Math.round(28+(RAIN_COUNT-28)*Math.min(1,.66*w.precipitation+.34*rainLoad)));
+  if(mode===1&&!remoteEye&&flight.profile&&!flight.aerostat&&flight.profile.id!=='outrigger'&&!flight.crashed){
+   this.windshield??=new Windshield(this.precipRoot,random32(this.field.precipitationSeed^0x5e5517));
+   this.windshield.update(time,w,up,flight.vel,camera,lit,low);
+  }
   return w;
  }
  dispose(){if(this._disposed)return;this._disposed=true;let fault=null;
-  const tasks=[()=>this._unbindCloud(),()=>this.precipRoot.removeFromParent(),...([this.rain,this.snow].flatMap(m=>[()=>m.geometry.dispose(),()=>m.material.dispose()])),()=>this.precipRoot.clear()];
+  const tasks=[()=>this._unbindCloud(),()=>this.precipRoot.removeFromParent(),()=>this.windshield?.dispose(),...([this.rain,this.snow].flatMap(m=>[()=>m.geometry.dispose(),()=>m.material.dispose()])),()=>this.precipRoot.clear()];
   for(const run of tasks)try{run();}catch(err){fault??=err;}if(fault)throw fault;
  }
 }

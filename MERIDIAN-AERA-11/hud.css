@@ -639,7 +639,6 @@ html[data-vv-layout="landscape"] #fh-shell[data-touch-device="true"] .fh-touch-p
 }
 #fh-shell[data-touch-device="true"] .fh-launch-foot{flex-wrap:wrap;align-items:center;gap:8px}
 #fh-shell[data-touch-device="true"] .fh-launch-foot>small{flex:1;min-width:70px;overflow-wrap:anywhere}
-#fh-shell[data-touch-device="true"] .fh-launch-foot .fh-sensor-shortcut{flex:none}
 
 /* V23.3 device adaptation: compact non-interactive status, no new dock rows. */
 #fh-shell .fh-input-badge{display:none}
@@ -739,7 +738,6 @@ html[data-vv-layout="landscape"] #fh-shell[data-touch-device="true"] .fh-touch b
 #fh-shell .fh-launch-foot>small{color:#c3d5e6;flex:1}
 #fh-shell .fh-launch-foot #fh-start{border-radius:7px;min-width:134px;min-height:48px;background:#ffc07e;color:#11202a;border:0;box-shadow:none}
 #fh-shell .fh-launch-foot #fh-start:hover{background:#ffdbac}
-#fh-shell .fh-launch-foot .fh-sensor-shortcut{background:#19354e;border:1px solid #9fbcd25c;color:#e1eef6;border-radius:6px}
 #fh-shell #fh-welcome .mer-obs-launch{font-size:12px;margin:0;color:#aed2e7}
 #fh-shell .fh-site-tag{position:absolute;bottom:6vh;right:4vw;text-align:right;pointer-events:none;color:#fff;text-shadow:0 1px 6px #00162e}
 #fh-shell .fh-site-tag strong{display:block;font-size:24px;letter-spacing:.1em;line-height:1.4}
@@ -747,7 +745,7 @@ html[data-vv-layout="landscape"] #fh-shell[data-touch-device="true"] .fh-touch b
 #fh-shell[data-domain=sea] .fh-site-tag{display:none}
 #fh-shell .fh-pfd,#fh-shell .fh-nav,#fh-shell .fh-badge{background:linear-gradient(115deg,#0c2032ed,#0b1b2ae3);border-color:#98c5dd65;color:#eff8ff;border-radius:8px;box-shadow:0 5px 16px #04182926}
 #fh-shell #fh-welcome:has(details[open]){align-items:start}
-#fh-shell #fh-welcome:has(details[open]) .fh-launch{align-self:start}
+#fh-shell #fh-welcome:has(.fh-page:not([hidden]) details[open]) .fh-launch{align-self:start}
 @media (max-width:1060px){#fh-shell #fh-welcome .fh-launch{width:min(490px,54vw)}#fh-shell #fh-welcome{padding-inline:2.5vw}}
 @media (max-width:790px),(pointer:coarse){
  #fh-shell #fh-welcome{padding:max(15px,env(safe-area-inset-top)) max(13px,env(safe-area-inset-right)) max(10px,env(safe-area-inset-bottom)) max(13px,env(safe-area-inset-left));background:linear-gradient(110deg,#091828f5,#0b1d2ec9);align-items:start}
@@ -794,3 +792,67 @@ html[data-vv-layout="landscape"] #fh-shell[data-touch-device="true"] .fh-touch b
 #fh-shell .fh-filters button:focus-visible{outline:2px solid #fff;outline-offset:0}
 #fh-shell .fh-hangar-split .fh-fleet-tabs button[hidden],#fh-shell .fh-fleet-info .fh-envelope>span[hidden]{display:none}
 @media(any-pointer:coarse){#fh-shell .fh-filters button{min-height:40px}}
+
+/* The launch action stays outside the page scroller, including phone landscape.
+   Keep detailed figures, diagnostics and experiments a deliberate step away. */
+#fh-shell #fh-welcome .fh-launch{
+ display:flex;flex-direction:column;min-height:0;
+ max-height:calc(100dvh - max(48px,env(safe-area-inset-top) + env(safe-area-inset-bottom) + 24px))
+}
+#fh-shell .fh-launch>:not(.fh-page){flex:none}
+#fh-shell .fh-launch>.fh-page{
+ min-height:0;overflow-y:auto;overflow-x:hidden;overscroll-behavior:contain;
+ padding:0 5px 3px 0;scrollbar-width:thin;scrollbar-color:#608b9d transparent
+}
+#fh-shell .fh-launch .fh-launch-foot{position:static;background:none;margin:6px 0 0;padding:6px 0}
+#fh-shell .fh-launch-foot #fh-start{min-width:42%;gap:22px;justify-content:space-between}
+#fh-shell .fh-launch-foot #fh-start-note{line-height:1.45}
+#fh-shell .fh-menu-tabs small,#fh-shell .fh-hangar-head,#fh-shell[data-domain="sea"] .fh-site-tag{display:none}
+#fh-shell .fh-launch h1{font-size:clamp(32px,4.5vh,48px);letter-spacing:.03em}
+#fh-shell .fh-launch .fh-kicker{margin-bottom:0}
+#fh-shell .fh-hangar-split .fh-fleet-tabs{min-block-size:0;max-block-size:clamp(156px,25dvh,222px)}
+#fh-shell .fh-hangar-split{align-items:start}
+#fh-shell .fh-fleet-info .fh-brief{margin-top:11px;padding:9px 0;gap:6px}
+#fh-shell .fh-specs{border-top:1px solid #86abb73d}
+#fh-shell .fh-specs summary,#fh-shell .fh-extra summary{
+ cursor:pointer;font:600 13px/1.4 system-ui;color:#9ce2d6;padding:10px 0 4px
+}
+#fh-shell .fh-specs summary::marker,#fh-shell .fh-extra summary::marker{color:#ffc98d}
+#fh-shell .fh-extra>button,#fh-shell .fh-page .fh-sensor-shortcut{
+ background:#194457;color:#dff9ff;border:1px solid #719eac80;font:600 12px/1.3 system-ui;
+ border-radius:6px;padding:10px 14px;min-height:38px;margin:4px 5px 6px 0
+}
+#fh-shell .fh-extra p{font-size:12px;color:#b8cdd8}
+#fh-shell .fh-extra{margin:5px 0;padding:4px 0 8px}
+#fh-shell .fh-launch .fh-world{margin:3px 0 8px}
+#fh-shell .fh-dialog .fh-route{display:none}
+#fh-shell .fh-page .fh-note{line-height:1.55}
+#fh-shell .fh-page :is(button,summary,input):focus-visible{outline:2px solid #ffcb97;outline-offset:-2px}
+@media(max-height:560px){
+ #fh-shell #fh-welcome .fh-launch{max-height:calc(100dvh - max(32px,env(safe-area-inset-top) + env(safe-area-inset-bottom) + 20px))}
+ #fh-shell .fh-launch h1{font-size:22px;margin:0}
+ #fh-shell .fh-launch .fh-menu-tabs{margin:5px 0}
+ #fh-shell .fh-launch #fh-terrain-picker summary,#fh-shell .fh-launch #fh-sea-start summary{padding-block:0}
+ #fh-shell .fh-launch .fh-brief{padding:3px 0}
+ #fh-shell .fh-launch .fh-menu-tabs button{min-height:34px}
+ #fh-shell .fh-launch .fh-launch-foot{padding:2px 0}
+ #fh-shell .fh-launch .fh-launch-foot #fh-start{min-height:41px;padding-block:8px}
+ #fh-shell .fh-hangar-split .fh-fleet-tabs{max-block-size:clamp(84px,100dvh - 272px,160px)}
+ #fh-shell .fh-fleet-info:not(:has(.fh-specs[open])) .fh-engine-name,
+ #fh-shell .fh-fleet-info:not(:has(.fh-specs[open])) .fh-size-field{display:none}
+ #fh-shell .fh-fleet-info{padding:8px 10px}
+ #fh-shell .fh-fleet-info .fh-brief{gap:1px;margin-top:6px;padding:4px 0}
+ #fh-shell .fh-fleet-info .fh-fleet-name strong{font-size:15px}
+ #fh-shell .fh-specs summary{padding:6px 0;font-size:12px}
+ #fh-shell .fh-launch .fh-world{margin:0 0 4px}
+}
+/* The cockpit already carries a physical instrument panel. Keep readings,
+   alerts, the map target and touch controls available in the compact HUD. */
+#fh-shell:is([data-instruments="compact"],[data-instruments="auto"][data-cockpit="true"])
+ :is(.fh-instrument-label,.fh-attitude small,.fh-badge,.fh-aero-secondary,.fh-coords,.fh-atmo-band){display:none}
+#fh-shell:is([data-instruments="compact"],[data-instruments="auto"][data-cockpit="true"]) .fh-nav{max-width:134px}
+#fh-shell:is([data-instruments="compact"],[data-instruments="auto"][data-cockpit="true"]) .fh-status{margin-left:0}
+#fh-shell:not([data-touch-device="true"]):is([data-instruments="compact"],[data-instruments="auto"][data-cockpit="true"]) .fh-pfd{
+ max-width:292px;padding:8px 10px
+}
+#fh-shell:not([data-touch-device="true"]):is([data-instruments="compact"],[data-instruments="auto"][data-cockpit="true"]) .fh-attitude canvas{width:68px;height:68px}

@@ -17,6 +17,9 @@ const vertexShader=marineWaveGLSL+WATER_COLUMN_GLSL+`
  uniform vec3 uSun;
  varying vec3 vEye;
  varying vec4 vWave,vColumn;
+ #ifdef MERIDIAN_ESTUARY
+ uniform float uMouthTint;
+ #endif
  varying vec2 vLightWind;
  void main(){
   vec2 xz=position.xz*uWaterShelf.w;
@@ -61,6 +64,9 @@ const vertexShader=marineWaveGLSL+WATER_COLUMN_GLSL+`
   vec3 radial=normalize(up+(base-uWaterGrid.xyz)/6371000.);
   float depth=meridianBedDepth(radial,shelf,footprint,regionalDepth);
   vec3 colour=meridianWaterColour(radial,depth,regionalDepth,footprint,nv,clamp(dot(up,uSun),0.,1.),vec3(.53,.58,.46));
+  #ifdef MERIDIAN_ESTUARY
+   colour=estuaryPigment(colour,uMouthTint);
+  #endif
   vColumn=vec4(pow(colour,vec3(2.2)),depth);
   gl_Position=projectionMatrix*modelViewMatrix*vec4(point,1.);
   #include <logdepthbuf_vertex>
@@ -320,6 +326,7 @@ export class VesselSurface{
   const g=this.grids[+low]??=vesselGrid(low);
   if(!this.mesh){
    const surface=new T.ShaderMaterial({uniforms:u,vertexShader,fragmentShader});
+   if(u.uMouthTint)surface.defines.MERIDIAN_ESTUARY=1;
    const m=this.mesh=new T.Mesh(g,surface);
    m.name='Sea / resolved waves';m.frustumCulled=false;
    this.group.add(m);
