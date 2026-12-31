@@ -74,7 +74,7 @@ background={uScene:pass({}),uSize:pass(new Vector2(960,480)),uInvCapacity:pass(n
  uDepth:pass({}),uCloud:pass({}),uCloudZ:pass({})};
 update(12,business,true);glass.mesh.onBeforeRender();
 assert.equal(accesses,0);assert.equal(u.uWorld.value,null);
-assert(glass.mesh.geometry.instanceCount<=104);
+assert(glass.mesh.geometry.instanceCount<=88);
 update(12);glass.mesh.onBeforeRender();
 assert.equal(accesses,1);assert.equal(u.uWorld.value,background.uScene.value);
 assert.deepEqual(u.uWorldUV.value.toArray(),[.75,.75,.5/1280,.5/640]);
@@ -86,6 +86,31 @@ background.uCloudSize.value.set(0,0);
 glass.mesh.onBeforeRender();assert(u.uWorld.value&&!u.uCloudUV.value.x&&!u.uAir.value);
 glass.mesh.onAfterRender();background=null;
 glass.mesh.onBeforeRender();assert.equal(u.uWorldUV.value.x,0);
+// Actual foreground canvas height selects the instance cap. Exposure and
+// storm clocks are independent of resolution, including while paused.
+air.precipitation=1;update(14);
+for(const [height,count] of [[432,160],[720,192],[1080,228]]){
+ glass.mesh.onBeforeRender({domElement:{height}});
+ assert.equal(glass.mesh.geometry.instanceCount,count);
+ assert.equal(u.uHeight.value,height);
+ glass.mesh.onAfterRender();
+}
+update(14,business,true);assert.equal(glass.mesh.geometry.instanceCount,88);
+glass.reset();update(20);update(20.3);
+const level=glass.glass.z,stroke=sweep.x;
+air.precipitation=0;update(20.5);
+assert(glass.mesh.visible&&glass.glass.z<level&&sweep.x>stroke,'finish the stroke after a shower');
+close(u.uDry.value,.2);
+update(21.7);assert(!sweep.w);
+update(25);assert(!glass.mesh.visible&&!glass.wetness);
+Object.assign(air,{temperatureK:260,solidFraction:1,precipitation:1});
+update(30);update(34);const packed=u.uFrost.value;
+air.precipitation=0;update(39);
+assert(glass.mesh.visible&&u.uFrost.value>0&&u.uFrost.value<packed);
+assert.equal(glass.mesh.geometry.instanceCount,25);assert(!glass.refract);
+const frozen=u.uFrost.value;update(39);assert.equal(u.uFrost.value,frozen);
+air.temperatureK=287;update(51);
+assert(!glass.mesh.visible&&!u.uFrost.value);
 glass.dispose();
 assert(!parent.children.length&&!glass.readBackground&&!glass.mesh.visible);
 console.log('PASS windshield routes, pause, thaw, sweep, aircraft and wet-glass target lifetime');

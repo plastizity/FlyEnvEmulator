@@ -354,12 +354,25 @@ export class WeatherPresentation{
   const w=remoteEye?this.weather.sample(eye,time,this._rainCameraSample):(preSample||this.weather.sample(flight.pos,time,this.weather.current));
   // Advance the cloud field to rendered time even if physics used its pre-step sample.
   this.field.publish(time);
-  if(w.precipitation<=.012){
-   this.windshield?.reset();this.rain.visible=this.snow.visible=false;this._lastTime=NaN;return w;
+  const dry=w.precipitation<=.012;
+  if(dry){
+   this.rain.visible=this.snow.visible=false;this._lastTime=NaN;
+   if(!this.windshield?.wetness)return w;
   }
   const c=this._center,up=this._up.copy(remoteEye?eye:flight.pos).normalize(),ru=this._ru,mesh=this.rain;
+  const light=this._bound?.uniforms?.uSun?.value;
+  const lit=light?smooth(-.13,.26,up.dot(light)):.85;
+  camera.getWorldDirection(this._view);
+  // A passing shower stops feeding the glass immediately. The existing
+  // drops finish their travel and cold deposits soften on their own clock.
+  if(mode===1&&!remoteEye&&flight.profile&&!flight.aerostat&&flight.profile.id!=='outrigger'&&!flight.crashed){
+   this.windshield??=new Windshield(this.precipRoot,random32(this.field.precipitationSeed^0x5e5517),
+    this.readGlassBackground);
+   this.windshield.update(time,w,up,flight.vel,camera,lit,low,flight.profile);
+  }else if(this.windshield&&(dry||this.windshield.profile!==flight.profile))this.windshield.reset();
+  if(dry)return w;
   // Rebasing only the mesh, not the meteorology, prevents jitter at Earth radii.
-  camera.getWorldDirection(this._view);mesh.position.copy(camera.position).addScaledVector(this._view,7);
+  mesh.position.copy(camera.position).addScaledVector(this._view,7);
   c.copy(mesh.position).add(origin);
   const ds=Number.isFinite(this._lastTime)&&time>=this._lastTime?Math.min(20,time-this._lastTime):0;
   const total=w.precipitationMmHr??w.rainRate??0,solid=w.solidFraction??0,liquid=w.liquidFraction??(1-solid);
@@ -381,8 +394,6 @@ export class WeatherPresentation{
   this.snow.position.copy(mesh.position);
   const v=ru.uStreak.value.copy(w.wind).addScaledVector(up,-terminal).sub(camVel);
   const speed=v.length();v.multiplyScalar(speed>0?Math.min(3.4,Math.max(.28,speed*.021))/speed:0);
-  const light=this._bound?.uniforms?.uSun?.value;
-  const lit=light?smooth(-.13,.26,up.dot(light)):.85;
   const rainLoad=1-Math.exp(-(w.rainRate||0)/29);ru.uRainLoad.value=rainLoad;
   ru.uAlpha.value=smooth(.012,.12,w.precipitation)*(.18+.31*rainLoad+.10*(w.extreme||0))*(.35+.65*lit);
   ru.uColor.value.setRGB(.25+.42*lit,.34+.46*lit,.45+.42*lit);
@@ -391,11 +402,6 @@ export class WeatherPresentation{
   const su=this._su;su.uClock.value=time%(200*Math.PI);su.uAlpha.value=solid*smooth(.012,.12,w.precipitation)*(.53+.38*rainLoad)*(.27+.73*lit);
   su.uColor.value.setRGB(.31+.65*lit,.39+.59*lit,.51+.49*lit);
   this.snow.geometry.setDrawRange(0,Math.round(28+(RAIN_COUNT-28)*Math.min(1,.66*w.precipitation+.34*rainLoad)));
-  if(mode===1&&!remoteEye&&flight.profile&&!flight.aerostat&&flight.profile.id!=='outrigger'&&!flight.crashed){
-   this.windshield??=new Windshield(this.precipRoot,random32(this.field.precipitationSeed^0x5e5517),
-    this.readGlassBackground);
-   this.windshield.update(time,w,up,flight.vel,camera,lit,low,flight.profile);
-  }else if(this.windshield&&this.windshield.profile!==flight.profile)this.windshield.reset();
   return w;
  }
  dispose(){if(this._disposed)return;this._disposed=true;let fault=null;

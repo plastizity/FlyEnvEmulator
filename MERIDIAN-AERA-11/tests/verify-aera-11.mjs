@@ -40,7 +40,7 @@ suites.push('cockpit-cover-11','marine-models','marine-hulls-11','surface-craft-
   'marine-wake-11','bow-spray-11','hud-marine-entry-11','bed-visibility-11','reef-11',
   'reef-relief-11','shoal-display-11','reef-navigation-11','reef-colony-11',
   'vessel-surface-11','marine-swell-11','marine-front-11','marine-light-11','marine-camera-11','marine-drift-11');
-suites.push('windshield-11','day-columns-11','cloud-clearance-11','bow-contact-11','vessel-film-11',
+suites.push('wing-icing-11','icing-flight-entry-11','windshield-11','day-columns-11','cloud-clearance-11','bow-contact-11','vessel-film-11',
   'dive-visibility-11','reef-support-11','dive-fleet-11','coastal-vessels-11',
   'sport-aircraft-11','flight-deck-11','fleet-entry-11','fleet-handling-11',
   'civil-flight-envelope-v17','input-feel-v19a','reheat-v19b',

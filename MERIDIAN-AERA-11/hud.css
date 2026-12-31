@@ -773,6 +773,11 @@ html[data-vv-layout="landscape"] #fh-shell[data-touch-device="true"] .fh-touch b
 /* Keep the canvas interactive while filming. Tap it to restore the flight HUD. */
 #fh-shell[data-cinema="true"] .fh-flight{visibility:hidden}
 #fh-shell .fh-cinema-tip,#fh-shell[data-domain="air"][data-fixed-wing="false"] :is([data-do="cinema"],.fh-cinema-action){display:none}
+#fh-shell .fh-glass-routes{grid-template-columns:repeat(2,minmax(0,1fr))}
+#fh-shell .fh-ice{display:flex;justify-content:space-between;align-items:center;gap:4px;flex-wrap:wrap;margin-top:4px;padding-top:3px;border-top:1px solid var(--fh-line);color:#b9ddf0;font:550 10px/1.3 system-ui;font-variant-numeric:tabular-nums}
+#fh-shell #fh-ice-level{color:var(--fh-amber)}
+#fh-shell .fh-ice[data-active="true"] #fh-ice-mode{color:#91edd8}
+@media(max-width:680px),(max-height:500px){#fh-shell .fh-ice{font-size:8px}}
 #fh-shell .fh-shot-list{grid-template-columns:repeat(3,minmax(0,1fr))}
 #fh-shell .fh-cinema-action button{grid-column:1/-1}
 #fh-shell[data-cinema="true"] .fh-cinema-tip{

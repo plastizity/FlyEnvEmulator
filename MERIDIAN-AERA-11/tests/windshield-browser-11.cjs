@@ -53,7 +53,7 @@ mkdirSync(folder,{recursive:true});
      gl.readPixels(0,0,width,height,gl.RGBA,gl.UNSIGNED_BYTE,pixels);
      return pixels;
     }
-    const off=capture(false),calls=r.info.render.calls,textures=r.info.memory.textures;
+    const off=capture(false),calls=r.info.render.calls,textures=r.info.memory.textures,triangles=r.info.render.triangles;
     const on=capture(true);
     const drawDelta=r.info.render.calls-calls,textureDelta=r.info.memory.textures-textures;
     let changed=0,panel=0;
@@ -62,12 +62,13 @@ mkdirSync(folder,{recursive:true});
      if(d>4){changed++;if(i<width*height)panel++;}
     }
     return {heightM:h,solid:exposure.y,phase:a.solidFraction,precipitation:a.precipitation,mesh:m.id,
-     drops:m.geometry.instanceCount,changed,panel,drawDelta,textureDelta,error:gl.getError()};
+     drops:m.geometry.instanceCount,triangleDelta:r.info.render.triangles-triangles,changed,panel,drawDelta,textureDelta,error:gl.getError()};
    },height);
    console.log(JSON.stringify(result));
    assert.equal(result.solid,result.phase);assert.equal(result.solid,height===650?0:1);
+   assert.equal(result.triangleDelta,result.drops*2);
    assert.equal(result.drawDelta,1);assert.equal(result.textureDelta,0);
-   assert(result.precipitation>.9&&result.drops<=228&&result.changed>50&&result.panel===0&&!result.error);
+   assert(result.precipitation>.9&&result.drops<=160&&result.changed>50&&result.panel===0&&!result.error);
    if(mesh!=null)assert.equal(result.mesh,mesh);
    mesh=result.mesh;
    await p.evaluate(()=>settle(2));
@@ -83,7 +84,7 @@ mkdirSync(folder,{recursive:true});
    return {low,disabled,restored,exterior};
   });
   console.log(JSON.stringify(transitions));
-  assert(transitions.low<=104&&!transitions.disabled&&transitions.restored&&!transitions.exterior);
+  assert(transitions.low<=88&&!transitions.disabled&&transitions.restored&&!transitions.exterior);
   assert.deepEqual(errors,[]);
  }finally{await browser.close();}
 })().catch(e=>{console.error(e);process.exitCode=1;});

@@ -16,7 +16,7 @@
 
 **首发之后**　[当前分支的离线版](MERIDIAN-AERA-11.html)共有 **34 款载具**，可按飞行、水面和水下筛选。新增的 9 款各有独立模型、驾驶台和操控设定。试试滑翔机收油、水翼渡船加速、微潜艇绕礁。沿岸可见红杉林与鱼群，风浪推动船身，云影改变水面反光和海床光斑。[场景指南](MERIDIAN-AERA-11/README.md)提供起点链接。后续计划改善远景地貌和低性能设备的帧时间稳定性。
 
-**当前分支的驾驶舱**　在首页展开「天气 → 雨雪驾驶舱」，可选群岛阵雨、雪峰降雪或风暴驾驶台。普通航行中按 C 也能进入驾驶舱。水珠随气流滑移，湿雪在玻璃边缘堆积，配有雨刷的载具会自动刮水。[画面与适用范围](MERIDIAN-AERA-11/docs/AUTOMATION-11.md#驾驶舱里的雨和雪)
+**当前分支的驾驶舱**　在首页打开「天气 → 雨雪驾驶舱 → 峡湾除冰」，观察涡桨机的翼冰指数和失速参考速度。18 款固定翼飞机都能在湿冷云中积冰，升力、阻力和操纵响应会随[自动除冰](MERIDIAN-AERA-11/docs/WING-ICING-11.md)逐渐恢复。按 C 切换视角。雨刷会扫开水珠，玻璃边缘的湿雪在降水结束后逐渐消退。[画面与适用范围](MERIDIAN-AERA-11/docs/AUTOMATION-11.md#驾驶舱里的雨和雪)
 
 仪表默认自动精简，可在「设置 → 仪表显示」恢复完整布局。随机起点会检查前方地形或航道，画质会根据视角和慢帧调整。想观察上游降雨对水色的影响，可在出发前展开「设置 → 河口联动试验」。该试验默认关闭，仍待目标显卡验证。
 
@@ -32,7 +32,7 @@ A lightweight, open-source browser simulator. Fly through clouds, follow the coa
 
 **Since release**　The [current build](MERIDIAN-AERA-11.html) offers **34 vehicles**, grouped by air, surface and underwater travel. Each of the nine additions has its own model, cockpit and handling. Cut power in the glider, bring the ferry up on its foils or steer a one-seat sub around a reef. Watch for redwoods and fish, wind-driven hull motion and cloud shadows on the water and seabed. Further work on distant terrain and steadier frame times on slower devices is planned.
 
-**Cockpits on this branch**　Open 天气 → 雨雪驾驶舱 before departure to fly through island showers or mountain snow, or take a yacht into a storm. In any flight or voyage, press C to change views. Airflow moves droplets across the glass. Wet snow builds up at the edges. Wipers operate automatically on equipped vehicles.
+**Cockpits on this branch**　Choose 天气 → 雨雪驾驶舱 → 峡湾除冰 to watch the wing ice indicator and estimated stall speed on a turboprop. All 18 fixed-wing aircraft can accumulate ice in cold, wet clouds. Ice reduces lift and control response and increases drag. Automatic ice protection gradually restores performance. Press C to change views. Wipers clear droplets on equipped vehicles, and wet snow lingers at the edges of the windshield.
 
 The HUD becomes compact automatically. Select 完整 under 设置 → 仪表显示 for the full layout. Random starts check the terrain or water ahead. Automatic quality responds to camera changes and slow frames. To try rainfall-driven water colour, open 设置 → 河口联动试验 before departure. This experiment stays off by default pending hardware tests.
 

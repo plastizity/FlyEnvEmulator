@@ -17,7 +17,7 @@ mkdirSync(folder,{recursive:true});
   url.search=new URLSearchParams({seed:893,aircraft:'sub',terrainSite:'delta',estuaryDemo:'wet',
    cinema:1,dive:'open',renderAudit:1,msaa:0,terraWorker:0});
   await p.goto(url.href,{waitUntil:'domcontentloaded'});
-  for(const id of ['rain','snow','squall','single']){
+  for(const id of ['rain','snow','icing','squall','single']){
    await p.waitForFunction(()=>window.__flightSim);
    if(id==='single'){
     const single=new URL(p.url());single.searchParams.set('layers','0');
@@ -36,7 +36,7 @@ mkdirSync(folder,{recursive:true});
    }
    await p.waitForFunction(()=>window.__flightSim);
    assert(!new URL(p.url()).searchParams.has('cinema'));
-   await p.addStyleTag({content:'#fh-shell{visibility:hidden!important}'});
+   const hidden=await p.addStyleTag({content:'#fh-shell{visibility:hidden!important}'});
    const result=await p.evaluate(async()=>{
     const s=__flightSim;
     const wait=()=>new Promise(requestAnimationFrame);
@@ -85,17 +85,37 @@ mkdirSync(folder,{recursive:true});
      crashed:s.flight.crashed,gl:r.getContext().getError()};
    });
    await p.screenshot({path:join(folder,'cockpit-'+id+'.png')});
+   if(id==='icing'){
+    await hidden.evaluate(el=>el.remove());
+    result.ice=await p.evaluate(async()=>{
+     const s=__flightSim,ice=s.flight.icing,box=document.querySelector('#fh-ice');
+     const key=code=>{for(const type of ['keydown','keyup'])
+      window.dispatchEvent(new KeyboardEvent(type,{code,key:code.slice(-1).toLowerCase()}));};
+     const frame=()=>new Promise(requestAnimationFrame);
+     key('KeyT');key('KeyP');
+     for(let i=0;i<130&&!ice.active;i++)await frame();
+     key('KeyP');await frame();await frame();
+     const width=box.getBoundingClientRect().width;
+     if(!s.paused||!ice.active||!width||box.scrollWidth>box.clientWidth+1||box.dataset.active!=='true')
+      throw Error('Missing or overflowing de-icing display '+box.textContent);
+     return {level:ice.level,water:ice.water,stallKts:ice.polar.stallKts,
+      cleanKts:s.flight.profile.stallKts,text:box.textContent.trim(),width};
+    });
+    assert(result.ice.level>0&&result.ice.water>0&&result.ice.stallKts>result.ice.cleanKts);
+    assert.match(result.ice.text,/自动除冰/);
+    await p.screenshot({path:join(folder,'wing-icing.png')});
+   }
    Object.assign(result,await p.evaluate(()=>testFallback()));
    console.log(JSON.stringify({id,...result}));
    assert.deepEqual(errors,[]);
    assert(result.draws>0&&result.stroke[3]>0&&result.stroke[0]>=.215&&result.stroke[0]<.5);
    assert(!result.stopped&&!result.crashed&&!result.bound&&!result.gl);
-   assert.equal(result.aircraft,['rain','snow'].includes(id)?'business':'yacht');
-   assert.equal(result.phase,id==='snow'?1:0);
-   if(id==='snow')assert(result.after>result.initial&&result.initial>0);
+   assert.equal(result.aircraft,id==='icing'?'turboprop':['rain','snow'].includes(id)?'business':'yacht');
+   assert.equal(result.phase,id==='snow'||id==='icing'?1:0);
+   if(result.phase===1)assert(result.after>result.initial&&result.initial>0);
    if(id==='single')assert(!result.layered);
-   assert.equal(result.samples,result.layered&&id!=='snow'?result.draws:0);
-   assert.equal(result.lowSamples,0);assert(result.count<=104);
+   assert.equal(result.samples,result.layered&&result.phase!==1?result.draws:0);
+   assert.equal(result.lowSamples,0);assert(result.count<=88);
    if(id!=='squall'&&id!=='single')await p.reload({waitUntil:'domcontentloaded'});
   }
  }finally{await browser.close();}

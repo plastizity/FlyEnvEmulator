@@ -5,6 +5,7 @@ import {Vector3 as V, Quaternion as Q, Matrix4} from './vendor/three.module.min.
 
 import {PROFILES,resolveProfile,KNOT,densityAt as atmosphere,soundSpeedAt,availableThrust,liftCoefficient,dragCoefficient,civilAeroID,flowSeparation,civilHandling} from './profiles.js';
 import {groundEffect} from './flight-air.js';
+import {WingIcing} from './wing-icing.js';
 export {PROFILES};
 export const FLIGHT_RADIUS = 6371000;
 const R = FLIGHT_RADIUS, MU = 3.986004418e14, RHO = 1.225;
@@ -50,9 +51,16 @@ export class Flight {
   setProfile(id='business'){
     this.profile=resolveProfile(id);this.afterburner=false;this.afterburnerLevel=0;
     this.civilAero=civilAeroID(this.profile.id);
+    this.icing=new WingIcing(this.profile);
     this.handling=this.civilAero?civilHandling(this.profile.id):null;
     this.stallState='unavailable';this.stallSeverity=0;this.stallAngleDeg=null;this.controlAuthority=0;this.loadFactor=null;
     return this;
+  }
+  clearIcing(){
+    this.icing.reset();
+    // H can switch off weather during pause. Recompute the stall margin
+    // and authority immediately, without integrating another force step.
+    this._report();
   }
   _setAir(air){
     this._densityFactor=this.civilAero&&Number.isFinite(air?.densityFactor)&&air.densityFactor>0?air.densityFactor:1;
@@ -63,6 +71,7 @@ export class Flight {
     const p=this.profile,TRIM=p.trim,CLEARANCE=p.clearance;
     setWind(this._wind,wind);
     this._setAir(air);
+    this.icing.reset();
     this.groundEffect=0;
     if(!unitDir||![unitDir.x,unitDir.y,unitDir.z,headingDeg,altitude].every(Number.isFinite)) throw new TypeError('Invalid flight reset');
     const [u,east,north,track,right,nose,up,back]=this._v;
@@ -126,7 +135,7 @@ export class Flight {
     if(this.civilAero){
       // Report the *current* air-relative vector in the current body frame,
       // never confuse pitch above the horizon with angle of attack.
-      const p=this.profile,air=this.airVelocity,chord=air.dot(f),normal=air.dot(up);
+      const p=this.icing.polar,air=this.airVelocity,chord=air.dot(f),normal=air.dot(up);
       if(this.assist!=='off'||this.grounded||this.crashed||this.density<.003*RHO||
          this.airspeed<.8||chord*chord+normal*normal<.09){
         this.stallState='unavailable';this.stalled=false;this.stallAngleDeg=null;
@@ -136,7 +145,7 @@ export class Flight {
         this.aoa=a*DEG;this.beta=Math.asin(clamp(air.dot(r)/this.airspeed,-1,1))*DEG;
         this.stallAngleDeg=crit*DEG;this.stallSeverity=flowSeparation(p,a);
         const vs=p.stallKts*KNOT,pressure=smooth(.16*vs,1.12*vs,this.indicatedSpeed);
-        this.controlAuthority=rollGain(pressure,this.stallSeverity);
+        this.controlAuthority=rollGain(pressure,this.stallSeverity)*this.icing.roll;
         // Signed body-normal *aerodynamic* load from the last force step, in
         // local g units. Excludes gravity, engine thrust and ground reaction.
         this.loadFactor=this._lastAeroLoad;
@@ -151,6 +160,7 @@ export class Flight {
   step(dt,c={},elevation=ZERO_GROUND) {
     if(this.crashed||!Number.isFinite(dt)||dt<=0)return;
     dt=Math.min(dt,1);
+    if(this.icing.clean!==this.profile)this.icing=new WingIcing(this.profile);
     setWind(this._wind,c.wind);
     this._setAir(c.air);
     const mode=c.descend?'descent':c.boost?'ascent':'off';
@@ -182,6 +192,7 @@ export class Flight {
     this._report();
   }
   _beginTour(mode) {
+    this.icing.reset();
     const [u,flat,e,n]=this._v;
     u.copy(this.pos).normalize();flat.copy(this.vel).addScaledVector(u,-this.vel.dot(u));
     this._vt=flat.length();this._vr=this.vel.dot(u);
@@ -247,7 +258,6 @@ export class Flight {
   }
   _normal(h,c,ground) {
     const [rad,right,up,nose,vhat,lift,side,acc,axis,nextRad,tan,groundN,gA,gB,north,east]=this._v;
-    const p=this.profile, TRIM=p.trim, CLEARANCE=p.clearance;
     const r=this.pos.length(),alt=r-R,rho=atmosphere(alt)*this._densityFactor,g=accG(r);
     rad.copy(this.pos).multiplyScalar(1/r);
     // Symmetric central-gravity kick / drift / kick. Unlike forward-Euler
@@ -257,6 +267,9 @@ export class Flight {
     // Aerodynamics and instrumentation use velocity relative to the *air mass*.
     // Gravity, position integration, ground contact and landing use ground velocity.
     const air=this._v[16].copy(this.vel).sub(this._wind),spd=air.length(),mach=spd/(soundSpeedAt(alt)*this._soundFactor);
+    const ice=this.icing;
+    ice.step(h,c.air??c.icingAir,alt,spd);
+    const p=ice.polar,TRIM=p.trim,CLEARANCE=p.clearance;
     right.set(1,0,0).applyQuaternion(this.q);
     up.set(0,1,0).applyQuaternion(this.q);nose.set(0,0,-1).applyQuaternion(this.q);
     if(spd>1e-5)vhat.copy(air).multiplyScalar(1/spd);else vhat.copy(nose);
@@ -286,6 +299,9 @@ export class Flight {
       const shape=(value,gain)=>{const n=value/gain;return value*(1+(1-handling.curve)*(1-n*n));};
       pa=shape(pa,feel[0]);ba=shape(ba,feel[1]);ya=shape(ya,feel[2]);
     }
+    // Reduced surface effectiveness acts on pilot commands only. Keep the
+    // passive damping and recovery moments available through a stall.
+    pa*=ice.pitch;ba*=ice.roll;ya*=ice.yaw;
     // A game trim aid varies the passive pitch moment only; it never writes
     // position, velocity or bank. Around wings-level, neutral-stick flight
     // it trims for weight minus vertical thrust and damps small flight-path
@@ -332,11 +348,12 @@ export class Flight {
         // monotone; no extra tuning coefficient or structural G limit.
         const cap=Math.min(loadCap,aoaCap),width=.035*p.positiveStall;
         const cmdBase=targetTrim+extraCl/p.clAlpha;
-        const playerInc=(1-.54*sep)*pa*p.pitchRate/2.15,fullInc=(1-.54*sep)*feel[0]*p.pitchRate/2.15;
+        const pitchLimit=feel[0]*ice.pitch;
+        const playerInc=(1-.54*sep)*pa*p.pitchRate/2.15,fullInc=(1-.54*sep)*pitchLimit*p.pitchRate/2.15;
         const loadDominance=smooth(0,width,aoaCap-loadCap);
-        if(pa>0&&pa<feel[0]&&fullInc>0&&loadDominance>0){
+        if(pa>0&&pa<pitchLimit&&fullInc>0&&loadDominance>0){
           const usableInc=Math.max(0,Math.min(fullInc,cap+width-cmdBase));
-          const fraction=clamp(pa/feel[0],0,1),ratio=usableInc/fullInc;
+          const fraction=clamp(pa/(pitchLimit),0,1),ratio=usableInc/fullInc;
           // Rational remapping preserves small-input derivative and the full
           // endpoint. Only the load-limited region is compressed; the
           // low-speed/AoA-limited response and stall recovery are unchanged.
@@ -350,10 +367,10 @@ export class Flight {
         // Blend no further than necessary toward linear trim handoff to remove
         // this sign reversal in the commanded incidence. Both endpoints stay
         // unchanged. Not a model of a physical ATR yoke, and no new airframe gain.
-        if(p.id==='turboprop'&&pa>0&&pa<feel[0]&&fullInc>0&&loadDominance<1){
-          const u=pa/feel[0],gate=smooth(.30,.82,up.dot(rad))*smooth(.82,1.25,vi/vs)*capture;
+        if(p.id==='turboprop'&&pa>0&&pa<pitchLimit&&fullInc>0&&loadDominance<1){
+          const u=pa/(pitchLimit),gate=smooth(.30,.82,up.dot(rad))*smooth(.82,1.25,vi/vs)*capture;
           const support=Math.max(0,incidence-TRIM)*gate;
-          const maxLoss=support*(1.5*feel[0]/(.35-.03));
+          const maxLoss=support*(1.5*pitchLimit/(.35-.03));
           if(maxLoss>fullInc&&maxLoss>support){
             const need=clamp((maxLoss-fullInc)/(maxLoss-support),0,1);
             const originalLoss=smooth(.03,.35,pa);

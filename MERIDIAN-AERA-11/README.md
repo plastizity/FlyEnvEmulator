@@ -8,6 +8,7 @@
 
 - 普通打开和刷新都会重新随机选取地貌、附近坐标与航向。没有计时分组或存档。展开起飞点可点「随机换一处」或手选地点。手选只对本次加载生效，按 R 复飞会回到本次起点。
 - 普通飞机以当前位置半径 6 公里内的估算最高海拔加 100 米起飞。随机出发时加密前方采样，远处仍会遇到更高的山峰。船艇在随机出发时检查航道净空。近空间巡航器沿用 20 公里初始高度。
+- 想看机翼积冰，选[峡湾除冰](Planet-Flight-Offline.html?seed=893&terrainSite=fjord&weatherSeed=11&aircraft=turboprop&sunHour=14.25&view=cockpit)，点「起飞」。留意仪表上的翼冰指数、自动除冰和失速参考速度。按 **P** 暂停观察。[模型与实测](docs/WING-ICING-11.md)
 - 想看雨刷和积雪，在首页展开「天气 → 雨雪驾驶舱」。可选[群岛阵雨](Planet-Flight-Offline.html?seed=893&terrainSite=archipelago&weatherSeed=638&aircraft=business&sunHour=15.75&view=cockpit)、[雪峰降雪](Planet-Flight-Offline.html?seed=893&terrainSite=snowpeaks&weatherSeed=571&aircraft=business&sunHour=10.5&view=cockpit)或[风暴驾驶台](Planet-Flight-Offline.html?seed=893&terrainSite=coast&weatherSeed=35&aircraft=yacht&sea=storm&sunHour=13.4&view=cockpit)。重新载入后点「起飞」或「出航」。[效果与限制](docs/AUTOMATION-11.md#驾驶舱里的雨和雪)
 - 想看地形和光照，选公务机起飞，进入「控制 → 设置 → 气流与光照」，切换晨光、正午、夕照和夜航。时间预设按当前位置转动太阳，保留航行进度和天气。
 - 想观察水面，选 Earthrace 出航。近处的碎波、船尾泡沫和远处的反光带会随视角改变。

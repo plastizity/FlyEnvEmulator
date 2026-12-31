@@ -383,6 +383,7 @@ function boot(renderPipeline,renderAudit) {
   };
   function reset(keepIntro=false) {if(renderPipeline.stopped)return;
     cinema(false);
+    weatherDisplay.windshield?.reset();
     // Restore the outgoing scene before selecting the new material/model. R and
     // ship swaps keep the global ocean phase and solar clock continuous.
     marineDisplay?.reset();renderPipeline.restoreSurfaceMedium();
@@ -449,7 +450,11 @@ function boot(renderPipeline,renderAudit) {
   function setTimeScale(next) { if(cruiser.active)return;timeScale=[1,10,100].includes(next)?next:({1:10,10:100,100:1}[timeScale]);accumulator=0; }
   function togglePause(next) { const wasPaused=paused;if(started)paused=typeof next==='boolean'?next:!paused;if(cruiser.active)cruiser.setPlaying(started&&!paused);keys.clear();clearStick();motion.read(0,false);if(wasPaused&&!paused)motion.resetCalibration(); }
   function toggleAirflow(next) { if(cruiser.active||flight.marine||flight.aerostat)return;airflowEnabled=typeof next==='boolean'?next:!airflowEnabled; }
-  function toggleWeather(next){weatherEnabled=typeof next==='boolean'?next:!weatherEnabled;activeWeather=sampleVehicleAir(flight.pos,worldSeconds);}
+  function toggleWeather(next){
+    weatherEnabled=typeof next==='boolean'?next:!weatherEnabled;
+    if(!weatherEnabled&&flight===airframe)airframe.clearIcing();
+    activeWeather=sampleVehicleAir(flight.pos,worldSeconds);
+  }
   function togglePerf(next){if(renderPipeline.stopped)return;const before=renderPipeline.profileEnabled;renderPipeline.setProfile(typeof next==='boolean'?next:!before);if(before!==renderPipeline.profileEnabled)aera.resetEnvironmentTiming();panelLast=-1e9;hud.showPerf(renderPipeline.profileEnabled);}
   // Freezing preserves the current on-screen quality; 1x is a canonical fixed
   // setting for comparable A/B runs on mixed-DPR devices.
@@ -539,7 +544,11 @@ function boot(renderPipeline,renderAudit) {
       roll:right||left?Number(right)-Number(left):stick.active?stick.roll:motionCommand.roll,
       yaw:Number(down('KeyE'))-Number(down(az?'KeyA':'KeyQ')),
       throttleUp:down('ShiftLeft','ShiftRight'),throttleDown:down('ControlLeft','ControlRight'),
-      brake:down('KeyB'),boost,descend,afterburner:gameReheatMode(aircraftId)==='game'&&afterburner,wind:activeWeather?.wind||zeroWind,air:flight===airframe&&airframe.civilAero?activeWeather:null};
+      brake:down('KeyB'),boost,descend,afterburner:gameReheatMode(aircraftId)==='game'&&afterburner,wind:activeWeather?.wind||zeroWind,
+      air:flight===airframe&&airframe.civilAero?activeWeather:null,
+      // The generic fixed-wing solver uses the weather for ice only. It
+      // retains its original density and sound-speed model.
+      icingAir:flight===airframe&&!airframe.civilAero?activeWeather:null};
   }
   canvas.addEventListener('pointerdown',e=>{
     if((mode!==2&&!orbit.cinema)||drag)return;
@@ -683,8 +692,11 @@ function boot(renderPipeline,renderAudit) {
       // owns a stable wind vector, so the control packet sees the update.
       const sampleEvery=Math.max(1,Math.round(.1/h));
       while(accumulator>=h&&steps<260&&!flight.crashed){
-        if(input.air&&steps&&steps%sampleEvery===0)
-          flightAir.sample(flight.pos,worldSeconds+(flight.time-stepStart),input.air);
+        if(steps&&steps%sampleEvery===0){
+          const t=worldSeconds+(flight.time-stepStart);
+          if(input.air)flightAir.sample(flight.pos,t,input.air);
+          else if(input.icingAir)weather.sample(flight.pos,t,input.icingAir);
+        }
         flight.step(h,input,elevation);accumulator-=h;steps++;
       }
       if(steps>=260)accumulator=Math.min(accumulator,h);

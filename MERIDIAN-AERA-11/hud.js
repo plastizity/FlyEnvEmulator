@@ -386,6 +386,7 @@ const wxDescribe=(r,i)=>{
 const GLASS_ROUTES={
   rain:['群岛阵雨','archipelago','business',638,15.75],
   snow:['雪峰降雪','snowpeaks','business',571,10.5],
+  icing:['峡湾除冰','fjord','turboprop',11,14.25],
   squall:['风暴驾驶台','coast','yacht',35,13.4]
 };
 export function windshieldDeparture(href,id){
@@ -405,10 +406,10 @@ function weatherPage(intro=false){
   const hdr=['altitudeM','band','cloudiness'];
   return `<div class="fh-page-lead"><small>WEATHER LAB / LOCAL</small><h3 data-wxfield="label">等待读数</h3><p>游戏天气场与当前渲染诊断，不是实况预报。</p></div>
     <dl class="fh-wx-grid fh-wx-summary">${fields(hdr)}</dl>
-    ${intro?`<details class="fh-guide"><summary>雨雪驾驶舱 <span>3 个起点</span></summary>
-      <div class="fh-quality-choices fh-shot-list">${Object.entries(GLASS_ROUTES).map(([id,[name]])=>
+    ${intro?`<details class="fh-guide"><summary>雨雪驾驶舱 <span>${Object.keys(GLASS_ROUTES).length} 个起点</span></summary>
+      <div class="fh-quality-choices fh-glass-routes">${Object.entries(GLASS_ROUTES).map(([id,[name]])=>
         `<button type="button" data-glass-route="${id}">${name}</button>`).join('')}</div>
-      <p class="fh-note">选择后将载入固定的载具、地点和天气种子。开始后直接进入驾驶舱，雨刷自动工作。</p>
+      <p class="fh-note">选择起点后重新载入，开始即进入驾驶舱。「峡湾除冰」可观察翼冰、自动除冰和失速参考速度的变化。</p>
     </details>`:''}
     <details class="fh-guide fh-weather-inspector" open><summary>天气检查器 <span>实测采样与渲染</span></summary>
       <div class="fh-wx-modes" role="group" aria-label="天气检查器视图">${WX_SECTIONS.map((k,i)=>`<button type="button" data-wxmode="${k}" aria-pressed="${i===0}">${WX_NAV[k]}</button>`).join('')}</div>
@@ -529,6 +530,9 @@ export class HUD {
           <div class="fh-aero-meter" aria-hidden="true"><i id="fh-aero-fill"></i></div>
           <div class="fh-aero-row fh-aero-secondary"><span id="fh-aero-eas-slot" title="等效空速，按当前动压折算；主速度仪为真空速">EAS <b id="fh-aero-eas"></b> km/h</span><span id="fh-aero-authority-slot" title="当前副翼横滚控制效能；不代表所有操纵面">滚转舵效 <b id="fh-aero-authority"></b></span><span id="fh-aero-load-slot" title="气动力沿机身上方的分量除以当地机重，不是座舱加速度计">气动载荷 <b id="fh-aero-load"></b></span></div>
         </section>
+        <div class="fh-ice" id="fh-ice" title="翼冰为模拟积冰程度。失速参考值按当前升力上限与 1 g 等效空速估算。" hidden>
+          <span>翼冰 <b id="fh-ice-level"></b></span><b id="fh-ice-mode"></b><span>失速参考 <b id="fh-ice-vs"></b> km/h</span>
+        </div>
         <div class="fh-waterline" id="fh-waterline" aria-label="平均海面为零，正值向上" hidden><span title="艇中心处波面的瞬时高度，高于或低于平均海面，不是波峰到波谷的浪高">波面 <b id="fh-wave-height"></b> m</span><span title="艇体水线参考点相对于平均海面的升沉，不是潜航深度">艇体升沉 <b id="fh-vessel-heave"></b> m</span></div>
         <div class="fh-throttle"><span title="发动机功率或油门指令百分比"><span id="fh-command-label">THR</span> <b id="fh-power">–</b>%</span><i><b id="fh-power-bar"></b></i><em id="fh-mach" title="马赫数；100 公里以上不显示">M –</em><em id="fh-thrust" title="当前发动机总推力">– kN</em><b id="fh-ab-light" hidden title="加力燃烧室已点燃">AB</b><em id="fh-fps">– FPS</em></div>
       </section>
@@ -620,6 +624,8 @@ export class HUD {
     }
     this.terrainPicker=id('terrain-picker');this.seaStart=id('sea-start');
     this.waterline=id('waterline');this.sunRow=id('sun-row');
+    this.iceBox=id('ice');
+    for(const key of ['ice-level','ice-mode','ice-vs'])this.nodes[key]=id(key);
     this.aeroBox=id('aero');this.aeroFill=id('aero-fill');this.aeroLegend=id('aero-legend');
     this.aeroSlots={eas:id('aero-eas-slot'),authority:id('aero-authority-slot'),load:id('aero-load-slot')};
     this.cameraZoomInput=id('camera-zoom');this.cameraZoomText=id('camera-zoom-value');
@@ -1119,6 +1125,15 @@ export class HUD {
     this.set('heading',Number.isFinite(t.heading)?hdg3(t.heading)+'°':'–––°');this.set('heading-cardinal',compassPoint(t.heading));
     const sea=isMarine(this.activeAircraft),sub=isDive(this.activeAircraft),scenic=this.activeAircraft===CRUISER_ID&&flight.scenic===true;
     const aero=this.showAero(flight,boost||descend);
+    const ice=flight.icing,showIce=!!(weatherEnabled&&!boost&&!descend&&!flight.crashed&&ice&&(ice.active||ice.level>=.005));
+    if(this.iceBox.hidden===showIce)this.iceBox.hidden=!showIce;
+    if(showIce){
+      this.set('ice-level',Math.round(100*ice.level)+'%');
+      this.set('ice-mode',ice.active?(ice.cyclic?'自动除冰':'加热防冰'):'自动监测');
+      this.set('ice-vs',NUM(displayKmhFromKnots(ice.polar.stallKts)));
+      const state=String(ice.active);
+      if(this.iceBox.dataset.active!==state)this.iceBox.dataset.active=state;
+    }
     // Speed is displayed in km/h; internal instruments and solver units stay unchanged.
     this.set('speed-unit',scenic?'游戏 km/h':aero?'km/h TAS':'km/h');
     const bobbing=sea&&!sub&&flight.marine===true&&Number.isFinite(flight.waveHeight)&&Number.isFinite(flight.heave);
