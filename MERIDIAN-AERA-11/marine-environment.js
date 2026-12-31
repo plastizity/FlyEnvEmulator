@@ -431,6 +431,7 @@ function makeWake(day,{uSeaDome,...waves},clock){
 function whiteNoise(n){const x=Math.sin(n*127.1+91.71)*43758.5453123;return x-Math.floor(x);}
 export class MarineDisplay{
  #prepared=null;#lastFrame=0;#disposed=false;
+ get surfaceWaveUniforms(){return this._waveU;}
  constructor(scene,hydrosphere,sunDir,hullLight=null,panel=null,nativeDepth=false){
   this._needLocalDepth=nativeDepth;
   this.hullLight=hullLight;

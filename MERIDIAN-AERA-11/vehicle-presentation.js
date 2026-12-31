@@ -21,11 +21,11 @@ export class VehiclePresentation{
   #lastFrame=0;
   #viewportHeightPx=720;
   #counts={prepared:0,modelPoses:0,cockpitPoses:0,modelUpdates:0,lodUpdates:0,externalDecorations:0,observationHides:0};
-  constructor(scene,radialUniform,factory=createVehicleAsset,groundLobe=undefined,hullLight=null){
+  constructor(scene,radialUniform,factory=createVehicleAsset,groundLobe=undefined,hullLight=null,initialAircraft='business'){
     if(!scene?.isScene||!radialUniform?.value?.isVector3||typeof factory!=='function')throw TypeError('Invalid VehiclePresentation resources');
     this.#scene=scene;this.#radial=radialUniform;this.#factory=factory;this.#groundLobe=groundLobe;
     this.#hullLight=hullLight;
-    this.select('business');
+    this.select(initialAircraft);
   }
   get model(){return this.#record?.model??null;}
   get aircraftId(){return this.#record?.id??null;}

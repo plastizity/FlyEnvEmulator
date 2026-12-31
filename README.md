@@ -72,6 +72,9 @@ python3 -m http.server 8000 --bind 127.0.0.1
 三角洲示例 / Reproducible delta start　`?seed=893&terrainSite=delta&weatherSeed=893&sunHour=16.02`<br>
 生成离线版 / Build the standalone file　`python3 make-standalone.py` → `Planet-Flight-Offline.html`
 
+构建时若能运行 `node`，脚本会提前生成并压缩云模板，缩短启动时间。没有 Node.js 时，浏览器会在启动时生成模板。<br>
+When `node` is available at build time, the script embeds compressed cloud templates for faster startup. Otherwise, the browser generates them on launch.
+
 ## 许可 / License
 
 [MIT](LICENSE) © 2026 plastizity. 再分发时请保留项目和 [Three.js][three] 的许可声明。<br>

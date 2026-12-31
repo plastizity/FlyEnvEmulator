@@ -168,6 +168,7 @@ vec3 waterline(vec3 water,vec3 position,vec3 up,vec3 mirror,vec3 sun,
 }
 `;
 const waterVariants=new WeakMap();
+const airWavesVisible=(alt,y,active)=>alt<(active?870:745)&&seaIceCoverage(y)<1;
 export function useMarineSurfaceShader(mat,on,uniforms){
  if(!mat?.isShaderMaterial)return;
  let v=waterVariants.get(mat);if(!v&&!on)return;
@@ -252,6 +253,18 @@ export class HydrosphereDisplay {
  }
  isAttachedTo(material){return !this.#disposed&&!this.#lost&&this.#material===material&&this.#regional.isAttachedTo(material);}
  bindSource(provider,seed,revision){return this.#source=this.#regional.bindSource(provider,seed,revision);}
+ // Three submits links synchronously, even when polling their completion
+ // asynchronously. Warm the expected first program without advancing the
+ // wave history or leaving a provisional view bound to the material.
+ primeSurface(position,vesselUniforms,compile){
+  if(this.#lastFrame||!this.isAttachedTo(this.#material))throw Error('Surface preflight closed');
+  const radius=position.length();
+  if(!vesselUniforms&&!airWavesVisible(radius-R,position.y/radius,false))return compile();
+  const uniforms=vesselUniforms??this._airWaveUniforms;
+  useMarineSurfaceShader(this.#material,true,uniforms);
+  try{return compile();}
+  finally{useMarineSurfaceShader(this.#material,false,uniforms);}
+ }
  setVesselDisplay(env,position,uniforms){
   if(!this.#material||this.#disposed||this.#lost||!position?.isVector3||!uniforms?.uWGerstner)throw Error('Invalid vessel display receiver');
   this._airSurfaceActive=false;this._seaVessel=env;this._seaVesselPos=position;
@@ -339,7 +352,7 @@ export class HydrosphereDisplay {
   // passes. Hysteresis changes the program OUTSIDE its 700m zero-weight radius;
   // no global ocean mesh, no new draw and no displacement in orbit or ice.
   if(this._seaReady&&!this._seaVesselPos){
-   const active=alt<(this._airSurfaceActive?870:745)&&seaIceCoverage(U.y)<1;
+   const active=airWavesVisible(alt,U.y,this._airSurfaceActive);
    const uniforms=this._airWaveUniforms;
    if(active){
     const ur=this._airWaveRad.copy(origin).normalize(),ex=uniforms.uWAxisX.value,ez=uniforms.uWAxisZ.value;ex.set(ur.z,0,-ur.x);if(ex.lengthSq()<1e-12)ex.set(0,0,1);ex.normalize();ez.crossVectors(ex,ur).normalize();

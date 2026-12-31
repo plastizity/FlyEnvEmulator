@@ -262,12 +262,51 @@ if(typeof DedicatedWorkerGlobalScope!=='undefined'&&self instanceof DedicatedWor
  self.postMessage(result,[result.data.buffer]);
 }
 
-// Launch before other environment producers. The worker owns no WebGL
-// resources. Transfer the array once and release the worker even on failure.
-export function beginCloudBake(WorkerType=globalThis.Worker){
+function validAtlas(result){
+ const bounds=b=>[b?.lo,b?.hi].every(v=>Array.isArray(v)&&v.length===3&&v.every(Number.isFinite));
+ return result?.data instanceof Uint8Array&&result.data.length===TW*TH*4&&
+  Array.isArray(result.shapes)&&result.shapes.length===4&&result.shapes.every((s,k)=>
+   Number.isFinite(s?.tallest)&&bounds(s.bounds)&&Array.isArray(s.bands)&&s.bands.length===4&&
+   s.bands.every(bounds)&&Array.isArray(s.parts)&&s.parts.length===(k===2?HUMILIS.length:0)&&s.parts.every(bounds));
+}
+
+// Standalone builds carry the fixed optical templates, never live weather.
+// Keep the data outside the import map so workers don't parse a copy.
+async function unpackAtlas(encoded){
+ let bytes;
+ if(Uint8Array.fromBase64)bytes=Uint8Array.fromBase64(encoded);
+ else{
+  const raw=atob(encoded);
+  bytes=new Uint8Array(raw.length);
+  for(let i=0;i<bytes.length;i++)bytes[i]=raw.charCodeAt(i);
+ }
+ const stream=new Blob([bytes]).stream().pipeThrough(new DecompressionStream('deflate'));
+ const packed=new Uint8Array(await new Response(stream).arrayBuffer()),end=packed.indexOf(10);
+ if(end<=0||packed.length-end-1!==TW*TH*4)throw Error('Invalid cloud template size');
+ const shapes=JSON.parse(new TextDecoder().decode(packed.subarray(0,end)));
+ const result={data:packed.subarray(end+1),shapes,source:'embedded'};
+ if(!validAtlas(result))throw Error('Invalid cloud template metadata');
+ return result;
+}
+
+export function beginCloudBake(WorkerType=globalThis.Worker,encoded=null){
+ const generate=()=>beginCloudWorker(WorkerType,import.meta.url,workerName,validAtlas);
+ if(!encoded||typeof DecompressionStream==='undefined')return generate();
+ let closed=false,fallback;
+ const ready=unpackAtlas(encoded).catch(()=>{
+  if(closed)return null;
+  fallback=generate();
+  return fallback?.ready??null;
+ });
+ return {ready,dispose(){closed=true;fallback?.dispose();}};
+}
+
+// No WebGL resources cross the worker boundary. Both cloud producers
+// transfer their buffers once and release the worker even on failure.
+export function beginCloudWorker(WorkerType,url,name,validate){
  if(!WorkerType)return null;
  let worker;
- try{worker=new WorkerType(import.meta.url,{type:'module',name:workerName});}
+ try{worker=new WorkerType(url,{type:'module',name});}
  catch{return null;}
  let timer,resolve;
  const ready=new Promise(done=>{resolve=done;});
@@ -278,12 +317,7 @@ export function beginCloudBake(WorkerType=globalThis.Worker){
   worker.terminate();worker=null;
   resolve(result);
  };
- worker.onmessage=({data})=>{
-  const valid=data?.data instanceof Uint8Array&&data.data.length===TW*TH*4&&
-    Array.isArray(data.shapes)&&data.shapes.length===4&&data.shapes.every(shape=>
-      Number.isFinite(shape?.tallest)&&shape.bounds?.lo?.length===3&&shape.bounds?.hi?.length===3&&Array.isArray(shape.parts));
-  finish(valid?data:null);
- };
+ worker.onmessage=({data})=>finish(validate(data)?data:null);
  worker.onerror=event=>{event.preventDefault?.();finish(null);};
  worker.onmessageerror=()=>finish(null);
  timer=setTimeout(()=>finish(null),12000);

@@ -19,7 +19,7 @@ import { estuaryReplay } from './estuary.js';
 import { PARTICULATE_OPTICAL_SOURCE,createParticulateSample,particulateVisibilityM } from './particulate.js';
 import {ParticulateDisplay} from './particulate-display.js';
 import { createAtmosphereSubsystem } from './aera-environment.js';
-import {GlobalCloudDisplay} from './global-cloud-display.js';
+import {GlobalCloudDisplay,beginCloudFields} from './global-cloud-display.js';
 import {RadiationDisplay} from './radiation-display.js';
 import {SolarCycle} from './solar-state.js';
 import {VehiclePresentation} from './vehicle-presentation.js';
@@ -59,19 +59,27 @@ function closeEnvironmentLifetime(){
   environmentLifetime.closed=true;
   const failures=[];
   try{primaryDisplay?.restoreSurfaceMedium();}catch(error){failures.push('medium: '+String(error));}
-  for(const key of ['atlasWork','journeyController','cruiserController','observationPresentation','scenicPresentation','effects','marineDisplay','vehiclePresentation','cryosphere','hydrosphere','particulateDisplay','radiation','cloudVolumes','weatherDisplay','globalCloudDisplay','terrain']){
+  for(const key of ['atlasWork','fieldWork','journeyController','cruiserController','observationPresentation','scenicPresentation','effects','marineDisplay','vehiclePresentation','cryosphere','hydrosphere','particulateDisplay','radiation','cloudVolumes','weatherDisplay','globalCloudDisplay','terrain']){
     try{if(key==='journeyController')environmentLifetime[key]?.dispose({notifyExit:false});else environmentLifetime[key]?.dispose();}catch(error){failures.push(key+': '+String(error));}
     environmentLifetime[key]=null;
   }
   if(failures.length)console.error('Environmental resource cleanup failed',failures);
 }
 try{
-  let audit=false;try{audit=new URL(window.location?.href).searchParams.get('renderAudit')==='1';}catch{}
+  const href=globalThis.window?.location?.href;
+  const params=href?new URL(href).searchParams:null;
+  const audit=params?.get('renderAudit')==='1';
+  const cloudAcceleration=params?.get('cloudAccel')==='column2'?'column2':'native';
+  // Let optical detail build in parallel with WebGL context creation.
+  if(cloudAcceleration==='native')
+    environmentLifetime.fieldWork=beginCloudFields();
   const mobileAtBoot=detectDevice(globalThis.window,globalThis.document,false).mobile;
   primaryDisplay=new RenderPipeline(canvas,{aspect:(globalThis.innerWidth||1)/(globalThis.innerHeight||1),audit,mobileAtBoot});
-  boot(primaryDisplay,audit);
+  boot(primaryDisplay,audit,params??new URL('about:blank').searchParams,cloudAcceleration);
 }catch(error){
-  if(primaryDisplay){primaryDisplay.abort('boot',error,0);closeEnvironmentLifetime();primaryDisplay.dispose();}
+  primaryDisplay?.abort('boot',error,0);
+  closeEnvironmentLifetime();
+  primaryDisplay?.dispose();
   if(error instanceof RenderUnavailable)showError('此浏览器未提供 WebGL 2。请尝试桌面 Chrome / Edge / Firefox，开启图形加速后重新打开本页。');
   else {showError('渲染初始化未能安全完成，请刷新本页恢复。');console.error('MERIDIAN boot stopped',error);}
 }
@@ -80,17 +88,18 @@ function dir(lat,lon) {
   const a=lat*Math.PI/180, b=lon*Math.PI/180;
   return new THREE.Vector3(Math.cos(a)*Math.cos(b),Math.sin(a),-Math.cos(a)*Math.sin(b));
 }
-function boot(renderPipeline,renderAudit) {
+function boot(renderPipeline,renderAudit,bootParams,cloudAcceleration) {
   const scene=renderPipeline.borrowScene(),camera=renderPipeline.borrowCamera();
-  const bootParams=new URL(window.location?.href||'about:blank').searchParams;
-  const cloudAcceleration=bootParams.get('cloudAccel')==='column2'?'column2':'native';
-  const atlasWork=environmentLifetime.atlasWork=cloudAcceleration==='native'?beginCloudBake():null;
+  const fieldWork=environmentLifetime.fieldWork;
+  const packed=document.getElementById?.('cloud-atlas');
+  const atlasWork=environmentLifetime.atlasWork=cloudAcceleration==='native'?beginCloudBake(globalThis.Worker,packed?.textContent):null;
+  packed?.remove();
   progress('正在生成地形和云场…');
   const replay=estuaryReplay(bootParams),trial=bootParams.get('estuaryTrial');
   const estuaryTrial=trial==='all'?'all':trial==='1';
   const spawn=replay??selectDeparture(window.location?.href,terrainShowcaseSpawn);
   // Remove only a menu selection, keeping explicit photo links reproducible.
-  if(new URL(window.location?.href||'about:blank').searchParams.get('pickOnce')==='1'){
+  if(bootParams.get('pickOnce')==='1'){
     try{window.history?.replaceState(null,'',urlForTerrainSite(window.location.href,'random'));}catch{}
   }
   const coastDir=dir(COAST_SPAWN.lat,COAST_SPAWN.lon),spawnDir=dir(spawn.lat,spawn.lon);
@@ -107,17 +116,20 @@ function boot(renderPipeline,renderAudit) {
   hydrosphere.attach(terrain.material);
   const cryosphere=environmentLifetime.cryosphere=new CryosphereDisplay({parent:terrain.group,site:terrainFeatureSite(7),R,seed:WORLD_SEED,waterMask:landMask,elevation,terrainUniforms:terrain.material.uniforms,lightGLSL:PLANET_LIGHT_GLSL});
   // The aircraft solver and marine solver never share an integration state.
+  const requestedAircraft=bootParams.get('aircraft');
+  const initialAircraft=Object.hasOwn(PROFILES,requestedAircraft)||Object.hasOwn(MARINE_PROFILES,requestedAircraft)?
+    requestedAircraft:'business';
   const airframe=new Flight('business');
   const seaRoute=['front','storm'].includes(bootParams.get('sea'))?bootParams.get('sea'):null;
   const openDive=!!replay||!!seaRoute||bootParams.get('dive')==='open';
   let flight=airframe, vessel=null, seaSpawn=null, reefDive=null, marineDisplay=null;
-  const globalCloudDisplay=environmentLifetime.globalCloudDisplay=new GlobalCloudDisplay();
+  const globalCloudDisplay=environmentLifetime.globalCloudDisplay=new GlobalCloudDisplay(fieldWork);
   radiation.attachSky(globalCloudDisplay.texture);
   const cloudBindings=globalCloudDisplay.attach(scene,radiation.displaySun,radiation.moonUniform);
   renderPipeline.bindMediumOwners([terrain,radiation,globalCloudDisplay]);
   const hullLight={uReefX:{value:new THREE.Vector4()},uReefZ:{value:new THREE.Vector4()},uDive:{value:new THREE.Vector4()},
     uCausticA:{value:new THREE.Vector4()},uCausticB:{value:new THREE.Vector4()}};
-  const vehiclePresentation=environmentLifetime.vehiclePresentation=new VehiclePresentation(scene,radiation.radialUniform,undefined,terrain.material.uniforms.uGroundLobe,hullLight);
+  const vehiclePresentation=environmentLifetime.vehiclePresentation=new VehiclePresentation(scene,radiation.radialUniform,undefined,terrain.material.uniforms.uGroundLobe,hullLight,initialAircraft);
   const vehicleView=new VehicleView(camera,elevation);
   const scenicPresentation=environmentLifetime.scenicPresentation=new ScenicPresentation(THREE,scene,undefined,radiation.displaySun);
   const cruiser=environmentLifetime.cruiserController=createCruiserView(THREE,{siteDirection:spawnDir.clone(),readView:()=>vehicleView.rig.view});
@@ -154,7 +166,7 @@ function boot(renderPipeline,renderAudit) {
     return flight===airframe&&airframe.civilAero?
       flightAir.sample(position,time,out):weather.sample(position,time,out);
   }
-  let started=false, paused=false, boost=false, descend=false, mode=0, timeScale=1, airflowEnabled=true, weatherEnabled=true, afterburner=false, aircraftId='business', layout='qwerty';
+  let started=false, paused=false, boost=false, descend=false, mode=0, timeScale=1, airflowEnabled=true, weatherEnabled=true, afterburner=false, aircraftId=initialAircraft, layout='qwerty';
   let fps=0, fpsFrames=0, fpsTime=0, fpsDisplayAverage=0, accumulator=0;
   const origin=new THREE.Vector3(), cameraWorld=new THREE.Vector3();
   const orbit={azimuth:0,elevation:.38,distance:60,followScale:1,cinema:null};
@@ -504,8 +516,7 @@ function boot(renderPipeline,renderAudit) {
     onExit(){worldSeconds=journeyWorldStart;solarCycle.invalidate();keys.clear();clearStick();accumulator=0;hud.root.style.display='';cameraFeel.resetMotion();activeWeather=sampleVehicleAir(flight.pos,worldSeconds);}
   });
   journey.mount(document.getElementById?.('fh-intro-page-1'));
-  const initialAircraft=bootParams.get('aircraft');
-  if(initialAircraft&&(Object.hasOwn(PROFILES,initialAircraft)||Object.hasOwn(MARINE_PROFILES,initialAircraft)))hud.pickAircraft(initialAircraft);
+  hud.pickAircraft(initialAircraft);
   cameraHUDReady=true;publishCameraZoom();
   const down=(a,b,c)=>keys.has(a)||(b!==undefined&&keys.has(b))||(c!==undefined&&keys.has(c));
   const keyCode=event=>/^[a-z]$/i.test(event.key||'')?'Key'+event.key.toUpperCase():event.code;
@@ -850,33 +861,40 @@ function boot(renderPipeline,renderAudit) {
   }
   let warmTimer;
   function launch(){
-    if(warmTimer!==undefined)clearTimeout(warmTimer);
     if(renderPipeline.stopped)return;
     progress('正在绘制首帧…');
     Object.defineProperty(window,'__flightSim',{value:diagnostics});
     last=performance.now();
-    requestAnimationFrame(frame);
+    // GPU startup may delay the first animation callback. Keep populating
+    // the bounded CPU terrain cache until the real view takes ownership.
+    requestAnimationFrame(now=>{
+      if(warmTimer!==undefined)clearTimeout(warmTimer);
+      frame(now);
+    });
   }
   setDeckSides(globalCloudDisplay.low,globalCloudDisplay.middle,globalCloudDisplay.high,spawn.altitudeMSL);
-  const warm=renderPipeline.primeMaterials([terrain.material,radiation.sky.material,
+  const warm=hydrosphere.primeSurface(flight.pos,marineDisplay?.surfaceWaveUniforms,()=>renderPipeline.primeMaterials([
+    terrain.material,radiation.sky.material,
     globalCloudDisplay.low.material,globalCloudDisplay.middle.material,globalCloudDisplay.high.material,
-    cloudVolumes.group.children[0].material]);
-  if(!warm&&!cloudVolumes.ready){launch();return;}
+    cloudVolumes.group.children[0].material]));
+  const cloudReady=cloudVolumes.ready||globalCloudDisplay.ready?
+    Promise.all([cloudVolumes.ready,globalCloudDisplay.ready]):null;
+  if(!warm&&!cloudReady){launch();return;}
   canvas.setAttribute('aria-busy','true');
   progress('正在准备云场和光照…');
   const initialEye=flight.pos.clone(),initialForward=new THREE.Vector3(0,0,-1).applyQuaternion(flight.q);
   const primeGround=()=>{
     if(renderPipeline.stopped||environmentLifetime.closed||!initialEye.equals(flight.pos))return;
     if(terrain.primeDeparture(initialEye,initialForward))
-      warmTimer=setTimeout(primeGround,device.mobile?22:10);
+      warmTimer=setTimeout(primeGround,device.mobile?16:5);
   };
   warmTimer=setTimeout(primeGround,0);
-  let pendingLight=!!warm,pendingCloud=!!cloudVolumes.ready;
+  let pendingLight=!!warm,pendingCloud=!!cloudReady;
   const shaderReady=warm?.catch(error=>console.warn('Shader warm-up deferred to first frame',error)).then(()=>{
     pendingLight=false;
     if(pendingCloud)progress('正在生成体积云…');
   });
-  const atlasReady=cloudVolumes.ready?.then(()=>{
+  const atlasReady=cloudReady?.then(()=>{
     pendingCloud=false;
     if(pendingLight)progress('正在编译光照材质…');
   });

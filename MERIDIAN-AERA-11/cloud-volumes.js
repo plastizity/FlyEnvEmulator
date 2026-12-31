@@ -1048,7 +1048,7 @@ export class CloudVolumes{
     this.clearance.needsUpdate=true;
    }
    this.stats.atlasBytes=data.byteLength;
-   this.stats.atlasSource=result?'worker':'fallback';
+   this.stats.atlasSource=result?.source??(result?'worker':'fallback');
   }):null;
  }
  _fallbackColumn2(reason){

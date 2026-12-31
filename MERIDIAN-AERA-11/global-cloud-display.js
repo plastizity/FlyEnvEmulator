@@ -9,31 +9,15 @@ import {DECK_REGIME_GLSL,DECK_PATTERNS_GLSL} from './cloud-deck-regimes.js';
 import {createCloudDecks,createMiddleDeckGeometry} from './atmosphere.js';
 import {DECK_INCIDENT_GLSL} from './cloud-shadow.js';
 import {CLOUD_ADVECTION_GLSL} from './weather.js';
-function seeded(s){return ()=>{s=(s+0x6D2B79F5)>>>0;let a=Math.imul(s^s>>>15,1|s);a^=a+Math.imul(a^a>>>7,61|a);return ((a^a>>>14)>>>0)/4294967296;};}
-function texture(a,w,h,wrap=false){const t=new T.DataTexture(a,w,h,T.RGBAFormat);t.wrapS=T.RepeatWrapping;t.wrapT=wrap?T.RepeatWrapping:T.ClampToEdgeWrapping;t.magFilter=T.LinearFilter;t.minFilter=T.LinearMipmapLinearFilter;t.generateMipmaps=true;t.needsUpdate=true;return t;}
-function cloudsTexture(){
-  const N=256, out=new Uint8Array(N*N*4), rnd=seeded(0x711e8);
-  const lattice=new Float32Array(N*N);for(let i=0;i<lattice.length;i++) lattice[i]=rnd();
-  const sample=(x,y,n,dx,dy)=>{
-    x+=dx;y+=dy;const ix=x|0,iy=y|0;let f=x-ix,g=y-iy;f=f*f*(3-2*f);g=g*g*(3-2*g);
-    const k=n-1, a=lattice[((iy&k)<<8)+(ix&k)], b=lattice[((iy&k)<<8)+((ix+1)&k)];
-    const c=lattice[(((iy+1)&k)<<8)+(ix&k)], d=lattice[(((iy+1)&k)<<8)+((ix+1)&k)];
-    return (a+(b-a)*f)*(1-g)+(c+(d-c)*f)*g;
-  };
-  for(let y=0,i=0;y<N;y++)for(let x=0;x<N;x++,i+=4){let v=0,w=.54,tot=0;
-    for(let o=0,n=4;o<6;o++,n*=2,w*=.51){v+=w*sample(x*n/N,y*n/N,n,17+31*o,8+11*o);tot+=w;}
-    out[i]=Math.round(255*v/tot);out[i+1]=Math.round(255*sample(x*8/N,y*8/N,8,201,95));out[i+2]=Math.round(255*sample(x*32/N,y*32/N,32,167,21));// Anisotropic, seamless cirrus optical mask in the formerly unused alpha channel.
-    // Integer tile frequencies preserve both wrap seams. Clouds never use alpha as opacity implicitly.
-    const bend=sample(x*4/N,y*4/N,4,41,57),broad=sample(x*4/N,y*12/N,4,33,72);
-    // Bend short, separated fibres inside a longer swath. Both the warp
-    // and all the lattice periods close on the atlas seam. No sine comb.
-    const u=x/N+.044*(broad-.5),vWarp=y/N+.112*(bend-.5)+.033*(v/tot-.5);
-    const filament=sample(8*u,32*vWarp,8,55,101),tip=sample(16*u,64*vWarp,16,19,71);
-    const strand=.27*v/tot+.18*broad+.37*filament+.18*tip;
-    out[i+3]=Math.round(255*Math.max(0,Math.min(1,.5+1.65*(strand-.5))));
-  }
-  return texture(out,N,N,true);
+import {beginCloudWorker} from './cloud-atlas.js';
+import {FIELD_URL,FIELD_WORKER,TILE_SIZE,DETAIL_SIZE,BILLOW_SIZE,bakeCloudFields} from './cloud-fields.js';
+
+export function beginCloudFields(WorkerType=globalThis.Worker){
+  const valid=(bytes,n)=>bytes instanceof Uint8Array&&bytes.length===n*4;
+  return beginCloudWorker(WorkerType,FIELD_URL,FIELD_WORKER,fields=>
+    valid(fields?.tile,TILE_SIZE**2)&&valid(fields.detail,DETAIL_SIZE**2)&&valid(fields.billows,BILLOW_SIZE**3));
 }
+function texture(a,w,h,wrap=false){const t=new T.DataTexture(a,w,h,T.RGBAFormat);t.wrapS=T.RepeatWrapping;t.wrapT=wrap?T.RepeatWrapping:T.ClampToEdgeWrapping;t.magFilter=T.LinearFilter;t.minFilter=T.LinearMipmapLinearFilter;t.generateMipmaps=true;t.needsUpdate=true;return t;}
 const cv=`
 #include <common>
 #include <logdepthbuf_pars_vertex>
@@ -218,9 +202,23 @@ void main(){
 
 let nextGeneration=0;
 export class GlobalCloudDisplay{
-  #tile=cloudsTexture();
-  #detail=createCloudDetailTexture();
-  #billows=createCloudBillows();
+  #tile;#detail;#billows;
+  constructor(work=null){
+    // Weather also retains the coarse tile's byte array and upload version.
+    // Fill its existing storage before its first upload, keeping that binding.
+    const fields=work?null:bakeCloudFields();
+    this.#tile=texture(fields?.tile??new Uint8Array(4*TILE_SIZE**2),TILE_SIZE,TILE_SIZE,true);
+    this.#detail=createCloudDetailTexture(fields?.detail??null);
+    this.#billows=createCloudBillows(fields?.billows??null);
+    this.ready=work?work.ready.then(result=>{
+      if(this.#state==='disposed')return;
+      const {tile,detail,billows}=result??bakeCloudFields();
+      this.#tile.image.data.set(tile);
+      this.#detail.image.data=detail;
+      this.#billows.image.data=billows;
+      this.#detail.needsUpdate=this.#billows.needsUpdate=true;
+    }):null;
+  }
   #decks=null;
   #bindings=null;
   #owned=null;
